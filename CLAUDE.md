@@ -1,0 +1,124 @@
+# CLAUDE.md — shipment-monitoring-agents
+
+Read this file at the start of every session. It is the standing brief for this repository.
+
+## What this project is
+
+A single Python repository that implements **every build, write-up and checkpoint** of the
+4-week "AI Agent Developer Track" (`docs/curriculum/AI_Agent_Developer_Track.md`) and ends in a
+production-grade capstone: a multi-carrier **shipment-exception triage system**.
+
+- Exception events (EDI 214 style) arrive → a supervisor routes them to a carrier specialist
+  (DHL / Maersk / regional ground) → the specialist gathers evidence via MCP tools → returns a
+  schema-validated `TriageResult` → any `recommend_reroute` pauses for **durable human approval**.
+- Everything is traced (OpenTelemetry → Langfuse), evaluated (promptfoo + DeepEval), security
+  reviewed, containerised, cost-optimised (prompt caching + model routing) and CI-gated.
+
+The repo must tell the *whole story* of the curriculum: a reader should be able to map every
+section of the document to code, a write-up, or a proof. `docs/PROJECT_SPEC.md` holds the full
+spec and the section→path map. `docs/PROGRESS.md` is the live tracker.
+
+## How we work (rules for you, Claude)
+
+1. **One phase at a time.** Work comes from `docs/phases/PHASE_XX_*.md`. Before coding, read:
+   that phase file → the curriculum sections it cites → `docs/PROJECT_SPEC.md` (relevant parts).
+   Do not start the next phase unless asked.
+2. **Plan before you build.** For each phase, first post a short plan (files to create/change,
+   libraries + versions, open questions). Wait for approval if a decision is ambiguous or costly.
+3. **Verify every third-party API before using it.** The curriculum's snippets were written
+   mid-2026 and some are approximate (it says so itself). After installing a library, check the
+   real surface (`uv pip show <pkg>`, read the installed package source / docstrings, or the
+   official docs) and adapt. Note every deviation from the curriculum in the phase's
+   "Deviations" section of `docs/PROGRESS.md`.
+4. **Mock mode must always work.** `LLM_MODE=mock` runs the whole system offline with
+   deterministic, scripted model responses (no API key, no cost). Every test that does not need
+   a real model must pass in mock mode. Live-model tests are marked `@pytest.mark.live`.
+5. **Definition of done** for a phase = every acceptance command in the phase file passes,
+   `uv run poe check` (lint + types + tests) is green, docs listed in the phase are updated,
+   `docs/PROGRESS.md` is updated, and you report a short summary (what was built, how to run
+   it, deviations, anything I must do manually such as adding a key).
+6. **Small, reviewable commits** using Conventional Commits, e.g.
+   `feat(week2): langgraph supervisor with postgres checkpointer`. Do not push unless asked.
+7. **Never** commit secrets, never hardcode keys, never disable TLS verification, never write
+   real customer data. Fixtures are synthetic.
+8. If something in the curriculum is impossible or clearly outdated (e.g. a package was renamed),
+   stop, explain the options briefly, recommend one, and continue with the recommendation unless
+   it changes scope.
+
+## Environment
+
+- Developer machine: **Windows** (cmd / PowerShell), Docker Desktop, Git for Windows.
+  All scripts must be cross-platform: prefer Python scripts run via `uv run` or `poe` tasks over
+  bash-only scripts. If the curriculum asks for a `.sh` file, add it **and** a Python equivalent.
+- Python **3.12**, managed with **uv**. Node 20+ only for promptfoo, MCP Inspector and the
+  optional TypeScript raw loop.
+- Use `pathlib` for paths, never hardcoded `/` or `\\` separators.
+
+## Stack (decided — do not swap without asking)
+
+| Concern | Choice |
+|---|---|
+| Models | Anthropic API (`anthropic` SDK). IDs come from env: `MODEL_FAST`, `MODEL_STRONG`, `MODEL_JUDGE` |
+| Raw loop | `anthropic` Messages API (Python); optional TS with `@anthropic-ai/sdk` |
+| Agent SDK | `claude-agent-sdk` (Python) |
+| Structured output | Pydantic v2 + native strict tool use, and `instructor` |
+| Orchestration (production) | LangGraph + `langgraph-checkpoint-postgres` |
+| Orchestration (comparison) | CrewAI (Crew + Flow) — isolated project, own venv |
+| Tools | MCP Python SDK (`mcp`), server in `app/mcp_server/` |
+| Evals | promptfoo (via `npx`, Python provider) + DeepEval (pytest) |
+| Observability | OpenTelemetry SDK + GenAI semantic conventions → Langfuse (OTLP) + JSONL fallback |
+| API | FastAPI + uvicorn (SSE streaming) |
+| UI | Streamlit "Shipment Desk" |
+| Storage | Postgres 16 (checkpoints, cases); SQLite allowed only as a dev fallback |
+| Container / CI | Docker + docker compose, GitHub Actions |
+| Quality | ruff (lint + format), mypy (app + core), pytest, poethepoet task runner |
+| Bonus | Microsoft Agent Framework (Python) agent consuming our MCP server — isolated project |
+
+## Repository map (target)
+
+```
+packages/core/        shipdesk_core: schemas, settings, fixtures loader, tool impls, LLM factory (live|mock), redaction
+fixtures/             synthetic shipments, customs calendar, carrier scorecards, sample events
+weeks/                learning builds that are NOT part of production (raw loop, Agent SDK, structured outputs, CrewAI, MAF bonus)
+app/                  production system: graph/, mcp_server/, api/, ui/, routing.py, caching.py, concurrency.py
+evals/                promptfoo/, deepeval/, golden_cases/, run_evals.py
+observability/        otel_config.py, instrumentation, bug-injection demo
+infra/                RUNBOOK.md, rollout scripts, baselines
+docs/                 curriculum, spec, progress, phases, comparisons/, checkpoints/, industry_variations.md
+tests/                schema/, unit/, integration/
+```
+
+Shared domain code lives **only** in `packages/core`. Week builds and `app/` import from it;
+never copy-paste schemas or tool implementations between folders.
+
+## Commands (keep this list current as you add tasks)
+
+```
+uv sync                         # install root workspace
+uv run poe check                # ruff + mypy + pytest (mock mode)
+uv run poe test                 # pytest only
+uv run poe fmt                  # ruff format + fix
+docker compose up -d postgres   # local Postgres
+```
+
+## Domain glossary
+
+- **EDI 214 codes**: PU pickup, DE delay, AR arrived, DL delivered, RT rerouted, HE held at
+  customs, AD ETA updated, XL exception/explain late. Plus synthetic `CC` = cold-chain breach.
+- **Exception types**: `customs_hold`, `missed_scan`, `cold_chain`, `carrier_delay`, `other`.
+- **Actions**: `no_action`, `notify_customer`, `escalate_carrier`, `recommend_reroute`,
+  `needs_human_review`. Only `recommend_reroute` requires human approval; the agent never
+  executes actions itself.
+- **Cascade**: a reroute creates a scan gap that looks like a new exception. The correct
+  behaviour is to recognise it as a downstream effect, not to reroute again.
+- **Lethal trifecta**: private data + untrusted content + an exfiltration path in one agent.
+
+## Style
+
+- Type hints everywhere, Pydantic v2 models for every boundary, no bare `dict` in public APIs.
+- Small modules, pure functions where possible, dependency injection for the LLM client and
+  stores so tests can swap in mocks.
+- Structured errors (typed error models), never raw stack traces to the model or the client.
+- Docstrings: one line on *why*, not what. README-level prose goes in `docs/`, not in code.
+- Every write-up (comparisons, checkpoints, security review) cites the curriculum section and
+  uses **our own measured numbers** (tokens, latency, lines of code, pass rates) where it asks for them.

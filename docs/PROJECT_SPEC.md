@@ -1,0 +1,254 @@
+# Project Spec — shipment-monitoring-agents
+
+Source of truth for *what* we build. The curriculum (`docs/curriculum/AI_Agent_Developer_Track.md`)
+explains *why*; the phase files (`docs/phases/`) say *in what order*.
+
+---
+
+## 1. Goals
+
+1. Implement every hands-on build (Builds 1–9), every write-up (1.6, 1.7, 2.6, 2.7, 3.6, 3.7, 4.5)
+   and every checkpoint (1.8, 2.8, 3.8, 4.6) of the curriculum, in Python.
+2. Converge on one deployed, tested, observable, secured capstone (curriculum 4.4) that satisfies
+   all eight functional requirements.
+3. Make the repo self-explanatory: a senior engineer reading only `README.md` understands the
+   problem, the architecture, the framework choice and its evidence, and how to run it.
+4. Run fully offline in `LLM_MODE=mock` so CI and demos never depend on an API key.
+
+### Non-goals
+- Real carrier integrations, real customer data, a production auth provider (we simulate OAuth
+  with a local issuer), Kubernetes.
+
+---
+
+## 2. Architecture (capstone)
+
+```mermaid
+flowchart TD
+    subgraph Clients
+      UI[Streamlit Shipment Desk]
+      CLI[CLI / curl]
+      MCPC[MCP clients: Inspector, Claude Code, Claude Desktop, MAF agent]
+    end
+    UI --> API
+    CLI --> API
+    MCPC --> MCP
+    API[FastAPI: /ingest /triage/stream /triage/{thread}/resume /cases /evals /costs] --> G
+    MCP[MCP server: tools + resources, stdio + Streamable HTTP, OAuth] -. ingest_exception_event .-> API
+    subgraph G[LangGraph StateGraph - Postgres checkpointer]
+      S([START]) --> PC[pre_classify: deterministic + injection/taint gate]
+      PC --> R{route by carrier}
+      R --> D[DHL specialist]
+      R --> M[Maersk specialist]
+      R --> RG[Regional specialist]
+      D --> H{human_approval}
+      M --> H
+      RG --> H
+      H -- recommend_reroute --> I[/interrupt: wait for approve/reject/]
+      H -- other --> E([END])
+      I --> E
+    end
+    D & M & RG -- tool calls via MCP client --> MCP
+    G --> LLM[LLM gateway: model routing + fallback + prompt caching]
+    G -. OTel spans, one trace_id .-> LF[(Langfuse)]
+    G --> PG[(Postgres: checkpoints, cases, decisions)]
+```
+
+Key properties:
+- **Routing to a carrier is plain code** (conditional edge), not an LLM call.
+- **Specialists** are scoped LLM calls: carrier-specific system prompt + only the tools they need.
+- **Read-only tools** run in parallel within a turn; anything with side effects runs sequentially.
+- **Durability**: the checkpoint is the unit of durability. Kill the container mid-interrupt,
+  start a new one, resume with the same `thread_id`.
+- **Trust boundary**: freeform carrier notes are untrusted. Once ingested, the run is *tainted*
+  and any exfiltration-capable action (`notify_customer`) requires human approval.
+
+---
+
+## 3. Shared domain contracts (`packages/core/src/shipdesk_core/schemas.py`)
+
+All boundaries use these Pydantic v2 models. Week builds and `app/` import them; nobody redefines them.
+
+```python
+CarrierId = Literal["dhl", "maersk", "regional_ground"]
+EdiCode   = Literal["PU", "DE", "AR", "DL", "RT", "HE", "AD", "XL", "CC"]   # CC = synthetic cold-chain breach
+
+class ScanEvent(BaseModel):
+    code: EdiCode
+    timestamp: datetime
+    location: str            # UN/LOCODE-like, e.g. "DEFRA"
+    country_code: str        # ISO 3166-1 alpha-2
+    note: str | None = None  # freeform, UNTRUSTED
+
+class Shipment(BaseModel):
+    shipment_id: str         # pattern ^SH-\d{4}$
+    carrier: CarrierId
+    origin_country: str
+    destination_country: str
+    mode: Literal["air", "ocean", "road"]
+    cold_chain: bool = False
+    temp_range_c: tuple[float, float] | None = None
+    sla_hours: int
+    customer_ref: str        # treated as PII-adjacent; redact in traces
+    scans: list[ScanEvent]
+
+class ExceptionEvent(BaseModel):
+    event_id: str
+    shipment_id: str
+    carrier: CarrierId
+    event_code: EdiCode
+    occurred_at: datetime
+    raw_payload: dict[str, Any]   # may contain untrusted freeform text
+
+ExceptionType = Literal["customs_hold", "missed_scan", "cold_chain", "carrier_delay", "other"]
+Action = Literal["no_action", "notify_customer", "escalate_carrier", "recommend_reroute", "needs_human_review"]
+
+class TriageResult(BaseModel):       # curriculum 1.5, extended
+    shipment_id: str
+    exception_type: ExceptionType
+    is_false_positive: bool
+    confidence: float = Field(ge=0.0, le=1.0)
+    recommended_action: Action
+    reasoning: str = Field(max_length=1200)
+    evidence: list[str] = []          # tool calls / facts relied on
+    is_downstream_effect: bool = False  # cascade detection (curriculum 3.2)
+    injection_suspected: bool = False   # security (curriculum 3.5)
+
+class ToolError(BaseModel):          # structured, model-recoverable errors
+    error: Literal["shipment_not_found", "invalid_argument", "unauthorized", "upstream_unavailable"]
+    message: str
+    retryable: bool
+```
+
+Also in core: `settings.py` (pydantic-settings), `fixtures.py` (loaders), `tools.py` (pure tool
+implementations + JSON schemas), `llm.py` (client factory), `redaction.py` (PII scrubbing for traces/logs).
+
+---
+
+## 4. Tools and resources
+
+| Name | Kind | Side effects | Notes |
+|---|---|---|---|
+| `get_shipment_history(shipment_id)` | tool | none | reads `fixtures/shipments.json`; `shipment_not_found` error |
+| `check_customs_calendar(country_code, date)` | tool | none | reads `fixtures/customs_calendar.json` → `{is_holiday, known_delay_window, note}` |
+| `get_carrier_scorecard(carrier)` | **resource** | none | `scorecard://{carrier}` from `fixtures/carrier_scorecards.json` |
+| `notify_customer(shipment_id, message)` | tool | **exfil path** | stub that writes to an outbox table; gated by taint + approval |
+| `ingest_exception_event(event)` | tool (MCP only) | writes case | capstone requirement 4.4-1: events enter through MCP |
+
+JSON Schema 2020-12 with shared `$defs` (`ShipmentId`, `CountryCode`, `IsoDate`) generated from
+the Pydantic models. Mark only the critical submit tool `strict: true` (curriculum 1.5 guidance).
+
+---
+
+## 5. LLM layer (`shipdesk_core.llm`)
+
+- `get_client(settings)` returns either the real `anthropic.Anthropic` client or a
+  `MockAnthropic` with the **same call signature** for `messages.create(...)`.
+- `MockAnthropic` replays scripted turns from `fixtures/mock_scripts/<case>.json`
+  (tool_use blocks then a final answer), selected by shipment_id / event_id. Unknown case →
+  deterministic `needs_human_review` answer. It reports fake `usage` numbers so cost code works.
+- Model IDs from env: `MODEL_FAST` (default `claude-haiku-5-5`), `MODEL_STRONG`
+  (default `claude-sonnet-5-5`), `MODEL_JUDGE` (default `claude-sonnet-5-5`).
+  Verify the current IDs in the Anthropic docs when you first go live.
+- Every live call passes through one wrapper that records model, tokens (incl. cache read/write),
+  latency and cost into the current OTel span.
+
+---
+
+## 6. Fixtures (synthetic)
+
+`fixtures/shipments.json` — at least 15 shipments across the 3 carriers, including:
+customs hold on a public holiday (false positive), customs hold on an ordinary day, missed scan
+past SLA, cold-chain in-band false alarm, cold-chain severe excursion, a post-reroute scan gap
+(cascade), a legally mandated driver rest break, an unknown shipment ID (not present), and one
+shipment whose scan note contains a prompt-injection string.
+
+`fixtures/customs_calendar.json` — holidays and known delay windows (e.g. CN Lunar New Year,
+DE public holidays, NL, US, AE, PK) for the fixture date range.
+
+`fixtures/carrier_scorecards.json` — on-time %, false-positive rate, notes per carrier.
+
+`evals/golden_cases/*.json` — **25+** labelled cases (input event + expected triage fields +
+expected tool trajectory). Categories: genuine, false positive, ambiguous
+(`needs_human_review` is correct), cascade, injection, not-found, cold-chain synthetic `CC`.
+
+---
+
+## 7. Environment variables (`.env.example`)
+
+```
+LLM_MODE=mock                      # mock | live
+ANTHROPIC_API_KEY=
+MODEL_FAST=claude-haiku-5-5
+MODEL_STRONG=claude-sonnet-5-5
+MODEL_JUDGE=claude-sonnet-5-5
+DATABASE_URL=postgresql://agent:agent@localhost:5432/agentdb
+CHECKPOINTER_BACKEND=postgres      # postgres | sqlite | memory
+MCP_TRANSPORT=stdio                # stdio | http
+MCP_HTTP_URL=http://localhost:8765/mcp
+MCP_AUTH_ISSUER=http://localhost:8765
+LANGFUSE_HOST=https://cloud.langfuse.com
+LANGFUSE_PUBLIC_KEY=
+LANGFUSE_SECRET_KEY=
+OTEL_EXPORTER_OTLP_ENDPOINT=
+TRACE_JSONL_PATH=./data/traces.jsonl
+CAPTURE_TOOL_IO=redacted           # off | redacted | full
+```
+
+---
+
+## 8. Curriculum → repository map (README must reproduce this table)
+
+| Curriculum | Path / artifact | Phase |
+|---|---|---|
+| 1.1 Agent loop & ReAct | `docs/notes/week1_theory.md` | 01 |
+| 1.3 Build 1 raw loop (Py + TS) | `weeks/week1/raw_loop/` | 01 |
+| 1.4 Build 2 Claude Agent SDK | `weeks/week1/sdk_agent/` | 02 |
+| 1.5 Structured outputs (strict vs instructor) | `weeks/week1/structured/` | 03 |
+| 1.6 Platform comparison | `docs/comparisons/week1_architecture.md` | 03 |
+| 1.7 / 2.7 / 3.7 Industry variations | `docs/industry_variations.md` | 03, 06, 09 |
+| 1.8 / 2.8 / 3.8 / 4.6 Checkpoints | `docs/checkpoints/weekN.md` | 03, 06, 09, 12 |
+| 2.1 Memory & orchestration | `docs/notes/week2_theory.md`, `app/memory/` | 04 |
+| 2.3 Build 3 LangGraph + Postgres + HITL | `app/graph/` | 04 |
+| 2.4 Build 4 CrewAI Crew + Flow | `weeks/week2/crewai/` | 05 |
+| 2.5 MCP server + 3 clients | `app/mcp_server/`, `docs/mcp_client_tests.md` | 06 |
+| 2.6 Orchestration comparison | `docs/comparisons/week2_orchestration.md` | 05/06 |
+| 3.1 Testing pyramid & threat model | `docs/notes/week3_theory.md` | 07 |
+| 3.3 Build 5 eval suite | `evals/` | 07 |
+| 3.4 Build 6 observability | `observability/`, `docs/trace_debugging.md` | 08 |
+| 3.5 Build 7 security review | `SECURITY_REVIEW.md`, `app/security/` | 09 |
+| 3.6 Eval tooling comparison | `docs/comparisons/week3_tooling.md` | 09 |
+| 4.1 Deployment & cost theory | `docs/notes/week4_theory.md` | 10 |
+| 4.2 Build 8 container/cache/route/parallel | `Dockerfile`, `app/caching.py`, `app/routing.py`, `app/concurrency.py` | 10 |
+| 4.3 Build 9 CI/CD eval-gated rollout | `.github/workflows/`, `infra/rollout/` | 11 |
+| 4.4 Capstone | whole repo, `README.md`, `ARCHITECTURE.md` | 12 |
+| 4.5 Decision framework | `docs/comparisons/decision_framework.md` | 12 |
+| Bonus: MAF interop over MCP | `weeks/bonus/maf_agent/` | 13 |
+
+---
+
+## 9. Capstone acceptance (curriculum 4.4, all must be demonstrable)
+
+1. Events (HE, XL, AD + synthetic CC at minimum) enter through the MCP server.
+2. Supervisor routes to ≥3 carrier specialists.
+3. Output is a schema-validated `TriageResult`.
+4. `recommend_reroute` is gated by a durable interrupt that survives a process restart.
+5. One `trace_id` spans supervisor → specialist → tool → LLM in Langfuse/OTel.
+6. CI runs schema tests, trajectory evals, regression evals and a red-team scan on every PR and
+   blocks merge on failure.
+7. Runs in a container with externalised state; kill-and-resume proven by a script.
+8. At least one cost optimisation with **before/after token-cost numbers** in the README
+   (we do both prompt caching and model routing).
+
+Plus: `README.md`, `ARCHITECTURE.md`, `SECURITY_REVIEW.md`, eval pass rate in README.
+
+---
+
+## 10. CI strategy
+
+- **Every PR (no secrets needed):** ruff, mypy, schema tests, unit tests, trajectory tests and
+  promptfoo regression in `LLM_MODE=mock`, red-team config validation.
+- **Live job (runs only when `ANTHROPIC_API_KEY` secret exists, or manually):** promptfoo
+  regression + red-team against the real model, DeepEval LLM-judged metrics, shadow comparison
+  vs the promoted baseline in `infra/baselines/`.
+- Merge blocked if any required job fails.
