@@ -1,0 +1,69 @@
+# Shipment Monitoring Agents
+
+Logistics teams get a constant stream of carrier status events. Most are routine. A few are real
+problems, such as a shipment stuck at customs, a missing scan or a cold-chain breach. Others only
+look like problems, such as a customs hold on a public holiday. This project triages those
+exceptions across three carriers: DHL, Maersk and a regional ground carrier. It gathers the
+evidence, returns a schema-validated recommendation, and waits for a person to approve costly
+actions such as a reroute.
+
+> Status: early build. Only the shared core package, the test data and the mock model client exist
+> so far. All shipments, customers and carrier data here are synthetic.
+
+## Quick start
+
+You need [uv](https://docs.astral.sh/uv/) and Docker. uv installs Python 3.12 if it's missing.
+
+```
+uv sync
+uv run poe check
+docker compose up -d postgres
+```
+
+No API key is needed: the default `LLM_MODE=mock` replays scripted model answers. For live mode, copy
+`.env.example` to `.env`, set `ANTHROPIC_API_KEY` and change `LLM_MODE` to `live`.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `uv run poe check` | Lint, type check and tests |
+| `uv run poe test` | Tests only |
+| `uv run poe fmt` | Format and autofix |
+
+## Curriculum map
+
+| Curriculum | Path / artifact | Phase | Status |
+|---|---|---|---|
+| 1.1 Agent loop & ReAct | `docs/notes/week1_theory.md` | 01 | planned |
+| 1.3 Build 1 raw loop (Py + TS) | `weeks/week1/raw_loop/` | 01 | planned |
+| 1.4 Build 2 Claude Agent SDK | `weeks/week1/sdk_agent/` | 02 | planned |
+| 1.5 Structured outputs (strict vs instructor) | `weeks/week1/structured/` | 03 | planned |
+| 1.6 Platform comparison | `docs/comparisons/week1_architecture.md` | 03 | planned |
+| 1.7 / 2.7 / 3.7 Industry variations | `docs/industry_variations.md` | 03, 06, 09 | planned |
+| 1.8 / 2.8 / 3.8 / 4.6 Checkpoints | `docs/checkpoints/weekN.md` | 03, 06, 09, 12 | planned |
+| 2.1 Memory & orchestration | `docs/notes/week2_theory.md`, `app/memory/` | 04 | planned |
+| 2.3 Build 3 LangGraph + Postgres + HITL | `app/graph/` | 04 | planned |
+| 2.4 Build 4 CrewAI Crew + Flow | `weeks/week2/crewai/` | 05 | planned |
+| 2.5 MCP server + 3 clients | `app/mcp_server/`, `docs/mcp_client_tests.md` | 06 | planned |
+| 2.6 Orchestration comparison | `docs/comparisons/week2_orchestration.md` | 05/06 | planned |
+| 3.1 Testing pyramid & threat model | `docs/notes/week3_theory.md` | 07 | planned |
+| 3.3 Build 5 eval suite | `evals/` | 07 | planned |
+| 3.4 Build 6 observability | `observability/`, `docs/trace_debugging.md` | 08 | planned |
+| 3.5 Build 7 security review | `SECURITY_REVIEW.md`, `app/security/` | 09 | planned |
+| 3.6 Eval tooling comparison | `docs/comparisons/week3_tooling.md` | 09 | planned |
+| 4.1 Deployment & cost theory | `docs/notes/week4_theory.md` | 10 | planned |
+| 4.2 Build 8 container/cache/route/parallel | `Dockerfile`, `app/caching.py`, `app/routing.py`, `app/concurrency.py` | 10 | planned |
+| 4.3 Build 9 CI/CD eval-gated rollout | `.github/workflows/`, `infra/rollout/` | 11 | planned |
+| 4.4 Capstone | whole repo, `README.md`, `ARCHITECTURE.md` | 12 | planned |
+| 4.5 Decision framework | `docs/comparisons/decision_framework.md` | 12 | planned |
+| Bonus: MAF interop over MCP | `weeks/bonus/maf_agent/` | 13 | planned |
+
+## Documentation
+
+- [Project spec](docs/PROJECT_SPEC.md)
+- [Progress, decisions and deviations](docs/PROGRESS.md)
+
+## License
+
+[MIT](LICENSE)

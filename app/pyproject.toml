@@ -1,0 +1,22 @@
+[project]
+name = "shipdesk-app"
+version = "0.1.0"
+description = "Production shipment triage app"
+requires-python = ">=3.12"
+dependencies = ["shipdesk-core"]
+
+[tool.uv.sources]
+shipdesk-core = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# note: the folder is the package itself, so it has to land under app/
+[tool.hatch.build.targets.wheel]
+only-include = ["."]
+exclude = ["pyproject.toml"]
+dev-mode-dirs = [".."]
+
+[tool.hatch.build.targets.wheel.sources]
+"" = "app"
