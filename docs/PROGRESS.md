@@ -10,7 +10,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | Phase | Scope | Curriculum | Status | Commit / tag | Notes |
 |---|---|---|---|---|---|
 | 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Done | branch `week1` | 16 shipments, 17 events, 9 mock scripts, 118 tests. CI passes locally, first GitHub run pending |
-| 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 148 tests in total, 30 for the loop. Works in mock mode; live acceptance is `TODO (live)` |
+| 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 148 tests in total, 30 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
 | 02 | Build 2 Claude Agent SDK agent | 1.4 | Not Started | | |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Not Started | | tag `week1-done` |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Not Started | | |
@@ -61,12 +61,12 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 
 ## Measured numbers (fill in as you go — these feed the write-ups and README)
 
-Builds run in mock mode for now. `TODO (live)` = needs a run with `LLM_MODE=live`; mock numbers never
+Builds run in mock mode by default. `TODO (live)` = needs a run with `LLM_MODE=live`; mock numbers never
 go in those cells.
 
 | Metric | Value | Where measured |
 |---|---|---|
-| Raw loop: tokens for one live run | TODO (live) | Phase 01 |
+| Raw loop: tokens for one live run | 3,933 input + 1,240 output = 5,173 (SH-0003, 3 turns, `claude-sonnet-5-5`, 2026-12-14) | Phase 01, Python loop |
 | Raw loop vs SDK: lines of code | | Phase 02 |
 | Strict vs instructor: p50 latency, retries on bad input | TODO (live) | Phase 03 |
 | LangGraph vs CrewAI Crew vs Flow: LOC, time-to-correct, tokens per triage | tokens: TODO (live) | Phase 05 |
