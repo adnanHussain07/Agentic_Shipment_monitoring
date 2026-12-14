@@ -19,6 +19,13 @@
           "name": "check_customs_calendar",
           "input": {
             "country_code": "US",
+            "date": "2026-03-08"
+          }
+        },
+        {
+          "name": "check_customs_calendar",
+          "input": {
+            "country_code": "US",
             "date": "2026-03-11"
           }
         }
@@ -31,10 +38,11 @@
     "is_false_positive": false,
     "confidence": 0.86,
     "recommended_action": "escalate_carrier",
-    "reasoning": "The shipment has been held at USJFK for three days. No holiday or delay window explains it and the 96 hour SLA has passed.",
+    "reasoning": "The shipment has been held at USJFK for three days. The hold started on a Sunday, but it is still open on Wednesday with no holiday or delay window to explain it, and the 96 hour SLA has passed.",
     "evidence": [
       "HE scan at USJFK on 2026-03-08",
-      "US customs calendar: ordinary working day on 2026-03-11"
+      "US customs calendar: 2026-03-08 is a Sunday, no holiday or delay window",
+      "US customs calendar: no holiday or delay window on 2026-03-11"
     ]
   }
 }

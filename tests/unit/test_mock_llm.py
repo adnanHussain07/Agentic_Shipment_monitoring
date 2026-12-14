@@ -2,7 +2,7 @@ import inspect
 from typing import Any
 
 import pytest
-from anthropic import Anthropic
+from anthropic import Anthropic, AsyncAnthropic
 from anthropic.resources.messages import Messages
 from anthropic.types import TextBlock, ToolUseBlock
 from pydantic import SecretStr
@@ -11,14 +11,16 @@ from shipdesk_core.llm import (
     MockAnthropic,
     MockMessages,
     MockScript,
+    get_async_client,
     get_client,
     load_mock_scripts,
 )
 from shipdesk_core.schemas import ToolError, TriageResult
 from shipdesk_core.settings import Settings
-from shipdesk_core.tools import DISPATCH, TOOLS
+from shipdesk_core.tools import TOOLS, call_tool
 
 SCRIPTS = load_mock_scripts()
+SUBMIT = {"name": "submit", "input_schema": {"type": "object"}}
 
 
 def ask(messages: list[dict[str, Any]], **kwargs: Any) -> Any:
@@ -29,6 +31,17 @@ def ask(messages: list[dict[str, Any]], **kwargs: Any) -> Any:
 
 def user(text: str) -> dict[str, Any]:
     return {"role": "user", "content": text}
+
+
+def tool_results(*ids: str) -> dict[str, Any]:
+    blocks = [{"type": "tool_result", "tool_use_id": i, "content": "{}"} for i in ids]
+    return {"role": "user", "content": blocks}
+
+
+def after_first_call() -> tuple[list[dict[str, Any]], str]:
+    reply = ask([user("SH-0007")], tools=TOOLS)
+    history = [user("SH-0007"), {"role": "assistant", "content": reply.content}]
+    return history, reply.content[0].id
 
 
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda s: s.case)
@@ -43,10 +56,10 @@ def test_script_replays_to_its_final_answer(script: MockScript) -> None:
         for call in calls:
             assert call.id not in seen_ids
             seen_ids.add(call.id)
-            outcome = DISPATCH[call.name](**call.input)
+            outcome = call_tool(call.name, call.input)
             assert isinstance(outcome, ToolError) == (script.case == "shipment_not_found")
         messages.append({"role": "assistant", "content": reply.content})
-        messages.append(user("tool results"))
+        messages.append(tool_results(*(call.id for call in calls)))
     reply = ask(messages, tools=TOOLS)
     assert reply.stop_reason == "end_turn"
     assert isinstance(reply.content[0], TextBlock)
@@ -59,11 +72,52 @@ def test_scripts_cover_parallel_tool_calls() -> None:
 
 
 def test_forced_tool_returns_the_final_answer_as_tool_input() -> None:
-    reply = ask([user("SH-0007")], tool_choice={"type": "tool", "name": "submit"})
+    reply = ask([user("SH-0007")], tools=[SUBMIT], tool_choice={"type": "tool", "name": "submit"})
     block = reply.content[0]
     assert isinstance(block, ToolUseBlock)
     assert block.name == "submit"
     assert TriageResult.model_validate(block.input).recommended_action == "recommend_reroute"
+
+
+def test_bad_tool_results_are_rejected() -> None:
+    history, call_id = after_first_call()
+    for bad in (
+        history,
+        [*history, user("no results")],
+        [*history, tool_results("wrong")],
+        [*history, tool_results(call_id, "extra")],
+        [tool_results("orphan")],
+    ):
+        with pytest.raises(ValueError, match="tool_"):
+            ask(bad, tools=TOOLS)
+    dumped = [history[0], {"role": "assistant", "content": [history[1]["content"][0].model_dump()]}]
+    assert ask([*dumped, tool_results(call_id)], tools=TOOLS).stop_reason == "end_turn"
+
+
+def test_tool_choice_and_offered_tools_are_respected() -> None:
+    assert ask([user("SH-0007")], tools=[SUBMIT]).stop_reason == "end_turn"
+    assert ask([user("SH-0007")], tools=TOOLS, tool_choice={"type": "none"}).stop_reason == (
+        "end_turn"
+    )
+    with pytest.raises(ValueError, match="not in tools"):
+        ask([user("SH-0007")], tools=TOOLS, tool_choice={"type": "tool", "name": "submit"})
+
+
+def test_any_tool_choice_always_returns_a_tool_call() -> None:
+    choice = {"type": "any"}
+    first = ask([user("SH-0007")], tools=[*TOOLS, SUBMIT], tool_choice=choice)
+    assert first.content[0].name == "get_shipment_history"
+    history, call_id = after_first_call()
+    history.append(tool_results(call_id))
+    last = ask(history, tools=[*TOOLS, SUBMIT], tool_choice=choice)
+    assert last.content[0].name == "submit"
+    with pytest.raises(ValueError, match="submit tool"):
+        ask(history, tools=TOOLS, tool_choice=choice)
+
+
+def test_event_id_wins_over_shipment_id() -> None:
+    reply = ask([user("EV-0007 mentions SH-0001")])
+    assert TriageResult.model_validate_json(reply.content[0].text).shipment_id == "SH-0007"
 
 
 def test_text_blocks_work_as_user_content() -> None:
@@ -109,6 +163,8 @@ def test_factory_follows_llm_mode() -> None:
     assert isinstance(get_client(), MockAnthropic)
     live = Settings(llm_mode="live", anthropic_api_key=SecretStr("not-a-real-key"))
     assert isinstance(get_client(live), Anthropic)
+    assert isinstance(get_async_client(), AsyncMockAnthropic)
+    assert isinstance(get_async_client(live), AsyncAnthropic)
 
 
 def test_live_mode_without_a_key_fails_early() -> None:

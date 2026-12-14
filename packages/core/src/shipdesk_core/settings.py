@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from shipdesk_core.paths import repo_root
@@ -36,3 +36,9 @@ class Settings(BaseSettings):
     otel_exporter_otlp_endpoint: str | None = None
     trace_jsonl_path: Path = Path("data/traces.jsonl")
     capture_tool_io: Literal["off", "redacted", "full"] = "redacted"
+
+    @field_validator("trace_jsonl_path")
+    @classmethod
+    def _anchor_to_repo(cls, path: Path) -> Path:
+        # note: an absolute path stays as it is
+        return repo_root() / path

@@ -172,7 +172,8 @@ implementations + JSON schemas), `llm.py` (client factory), `redaction.py` (PII 
 | `notify_customer(shipment_id, message)` | tool | **exfil path** | called by the **executor only**, never offered to the model; scope `notify:write`; stub that writes to an outbox (`data/outbox.jsonl` until Phase 04, then a Postgres table) |
 | `ingest_exception_event(event)` | tool (MCP only) | writes case | capstone requirement 4.4-1: events enter through MCP; own scope `events:ingest`; writes a `pending` case (Postgres; JSONL for any use before Phase 04) |
 
-Specialists only get the read-only entries (scope `shipments:read`).
+Specialists only get the read-only entries (scope `shipments:read`). Builds run a model's tool call
+through `call_tool(name, input)`, which returns a `ToolError` for malformed input instead of raising.
 
 JSON Schema 2020-12 with shared `$defs` (`ShipmentId`, `CountryCode`, `IsoDate`) generated from
 the Pydantic models. Mark only the critical submit tool `strict: true` (curriculum 1.5 guidance).
@@ -190,6 +191,8 @@ the Pydantic models. Mark only the critical submit tool `strict: true` (curricul
 - Each script stores its final answer once, as `TriageResult` JSON. The mock shapes the reply from
   the request: a `tool_use` block when `tool_choice` forces a tool (strict and instructor paths),
   text otherwise (raw loop).
+- The mock rejects histories the real API rejects (`tool_result` ids that don't match the `tool_use`
+  ids) and only calls tools that were offered, so a broken loop fails in mock mode too.
 - Model IDs from env: `MODEL_FAST` (default `claude-haiku-5-5`), `MODEL_STRONG`
   (default `claude-sonnet-5-5`), `MODEL_JUDGE` (default `claude-sonnet-5-5`).
   Verify the current IDs in the Anthropic docs when you first go live.

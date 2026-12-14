@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Final, get_args
 
 from anthropic.types import ToolParam
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from shipdesk_core.fixtures import load_customs_calendar, load_scorecards, load_shipments
 from shipdesk_core.paths import repo_root
@@ -31,7 +31,7 @@ def _invalid(message: str) -> ToolError:
 
 
 def _bad_input(exc: ValidationError) -> ToolError:
-    problems = (f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
+    problems = (f"{'.'.join(map(str, e['loc'])) or 'input'}: {e['msg']}" for e in exc.errors())
     return _invalid("; ".join(problems))
 
 
@@ -73,12 +73,15 @@ def check_customs_calendar(country_code: str, date: str) -> CustomsCheck | ToolE
             f"The calendar only covers {calendar.coverage_start} to {calendar.coverage_end}."
         )
     hits = [e for e in entries if e.start <= args.date <= e.end]
+    notes = [e.note for e in hits] or ["No holiday or delay window listed."]
+    if args.date.weekday() >= 5:
+        notes.append(f"{args.date:%A}: customs may be closed or run reduced hours.")
     return CustomsCheck(
         country_code=args.country_code,
         date=args.date,
         is_holiday=any(e.kind == "holiday" for e in hits),
         known_delay_window=any(e.kind == "delay_window" for e in hits),
-        note="; ".join(e.note for e in hits) or "Ordinary working day for customs.",
+        note=" ".join(n if n.endswith(".") else f"{n}." for n in notes),
     )
 
 
@@ -128,3 +131,19 @@ DISPATCH: Final[Mapping[str, Callable[..., Shipment | CustomsCheck | ToolError]]
     "get_shipment_history": get_shipment_history,
     "check_customs_calendar": check_customs_calendar,
 }
+
+_INPUTS: Final[Mapping[str, type[BaseModel]]] = {
+    "get_shipment_history": GetShipmentHistoryInput,
+    "check_customs_calendar": CheckCustomsCalendarInput,
+}
+
+
+def call_tool(name: str, tool_input: object) -> Shipment | CustomsCheck | ToolError:
+    """Run a model's tool call; a malformed one comes back as an error it can fix."""
+    if name not in DISPATCH:
+        return _invalid(f"Unknown tool {name!r}. Use one of: {', '.join(DISPATCH)}.")
+    try:
+        args = _INPUTS[name].model_validate(tool_input)
+    except ValidationError as exc:
+        return _bad_input(exc)
+    return DISPATCH[name](**args.model_dump(mode="json"))
