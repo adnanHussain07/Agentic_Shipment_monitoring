@@ -1,17 +1,39 @@
 """Shared domain contracts, so every build validates the same shapes."""
 
 import datetime as dt
+import re
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    model_validator,
+)
 from pydantic.json_schema import models_json_schema
 
+
+def _iso_date_only(value: object) -> object:
+    # note: pydantic also takes unix timestamps and datetimes, the schema doesn't
+    if type(value) is dt.date:
+        return value
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return value
+    raise ValueError("use YYYY-MM-DD")
+
+
 # note: named "type" aliases end up in $defs, plain Annotated ones get inlined
-type ShipmentId = Annotated[str, Field(pattern=r"^SH-\d{4}$", description="e.g. SH-0001")]
+type ShipmentId = Annotated[str, Field(pattern=r"^SH-[0-9]{4}$", description="e.g. SH-0001")]
 type CountryCode = Annotated[
     str, Field(pattern=r"^[A-Z]{2}$", description="ISO 3166-1 alpha-2 code")
 ]
-type IsoDate = Annotated[dt.date, Field(description="ISO 8601 date, YYYY-MM-DD")]
+type IsoDate = Annotated[
+    dt.date,
+    BeforeValidator(_iso_date_only),
+    Field(description="ISO 8601 date, YYYY-MM-DD"),
+]
 
 CarrierId = Literal["dhl", "maersk", "regional_ground"]
 EdiCode = Literal["PU", "DE", "AR", "DL", "RT", "HE", "AD", "XL", "CC"]
@@ -71,7 +93,7 @@ class RawPayload(Contract):
 
 
 class ExceptionEvent(Contract):
-    event_id: str = Field(pattern=r"^EV-\d{4}$")
+    event_id: str = Field(pattern=r"^EV-[0-9]{4}$")
     shipment_id: ShipmentId
     carrier: CarrierId
     event_code: EdiCode

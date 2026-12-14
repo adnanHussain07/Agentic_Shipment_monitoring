@@ -7,8 +7,8 @@ exceptions across three carriers: DHL, Maersk and a regional ground carrier. It 
 evidence, returns a schema-validated recommendation, and waits for a person to approve costly
 actions such as a reroute.
 
-> Status: early build. Only the shared core package, the test data and the mock model client exist
-> so far. All shipments, customers and carrier data here are synthetic.
+> Status: early build. The shared core package, the test data, the mock model client and the first
+> learning build (a raw agent loop) exist so far. All shipments, customers and carrier data here are synthetic.
 
 ## Quick start
 
@@ -30,13 +30,14 @@ No API key is needed: the default `LLM_MODE=mock` replays scripted model answers
 | `uv run poe check` | Lint, type check and tests |
 | `uv run poe test` | Tests only |
 | `uv run poe fmt` | Format and autofix |
+| `uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0003` | Triage one sample event with the raw loop |
 
 ## Curriculum map
 
 | Curriculum | Path / artifact | Phase | Status |
 |---|---|---|---|
-| 1.1 Agent loop & ReAct | `docs/notes/week1_theory.md` | 01 | planned |
-| 1.3 Build 1 raw loop (Py + TS) | `weeks/week1/raw_loop/` | 01 | planned |
+| 1.1 Agent loop & ReAct | [`docs/notes/week1_theory.md`](docs/notes/week1_theory.md) | 01 | done |
+| 1.3 Build 1 raw loop (Py + TS) | [`weeks/week1/raw_loop/`](weeks/week1/raw_loop/README.md) | 01 | done |
 | 1.4 Build 2 Claude Agent SDK | `weeks/week1/sdk_agent/` | 02 | planned |
 | 1.5 Structured outputs (strict vs instructor) | `weeks/week1/structured/` | 03 | planned |
 | 1.6 Platform comparison | `docs/comparisons/week1_architecture.md` | 03 | planned |

@@ -13,6 +13,7 @@ from pydantic import Field, JsonValue
 from shipdesk_core.paths import fixtures_dir
 from shipdesk_core.schemas import Contract, ShipmentId, TriageResult
 from shipdesk_core.settings import Settings
+from shipdesk_core.tools import DISPATCH
 
 
 class MockToolCall(Contract):
@@ -46,6 +47,41 @@ def _first_user_text(messages: Sequence[Mapping[str, Any]]) -> str:
     return " ".join(b.get("text", "") for b in content if isinstance(b, Mapping))
 
 
+def _block_ids(message: Mapping[str, Any], block_type: str, id_field: str) -> list[str]:
+    content = message["content"]
+    if isinstance(content, str):
+        return []
+    blocks = (b if isinstance(b, Mapping) else b.model_dump() for b in content)
+    return [b[id_field] for b in blocks if b["type"] == block_type]
+
+
+def _check_tool_results(history: Sequence[Mapping[str, Any]]) -> None:
+    """Fail like the real API does, so a broken loop can't pass in mock mode."""
+    pending: list[str] = []
+    for message in history:
+        answered = _block_ids(message, "tool_result", "tool_use_id")
+        if sorted(answered) != sorted(pending):
+            raise ValueError(f"tool_result ids {answered} do not match tool_use ids {pending}")
+        pending = _block_ids(message, "tool_use", "id") if message["role"] == "assistant" else []
+    if pending:
+        raise ValueError(f"tool_use ids {pending} have no tool_result")
+
+
+def _answer_tool(choice: Mapping[str, Any], offered: Sequence[str]) -> str | None:
+    """Name the tool that has to carry the final answer, if there is one."""
+    if choice["type"] == "tool":
+        if choice["name"] not in offered:
+            raise ValueError(f"tool_choice names {choice['name']!r}, which is not in tools")
+        return str(choice["name"])
+    if choice["type"] == "any":
+        # note: the final answer only fits a submit tool, never a lookup tool
+        submit = next((name for name in offered if name not in DISPATCH), None)
+        if submit is None:
+            raise ValueError("tool_choice 'any' needs a submit tool once the script is done")
+        return submit
+    return None
+
+
 def _fake_tokens(payload: object) -> int:
     # note: about 4 chars per token, good enough for cost code to have something to add up
     return max(1, len(json.dumps(payload, default=str)) // 4)
@@ -72,8 +108,8 @@ class MockMessages:
         self._scripts = scripts
 
     def _pick(self, text: str) -> MockScript:
-        event = re.search(r"\bEV-\d{4}\b", text)
-        shipment = re.search(r"\bSH-\d{4}\b", text)
+        event = re.search(r"\bEV-[0-9]{4}\b", text)
+        shipment = re.search(r"\bSH-[0-9]{4}\b", text)
         if event:
             for script in self._scripts:
                 if script.event_id == event.group():
@@ -99,24 +135,18 @@ class MockMessages:
         if stream:
             raise NotImplementedError("the mock client does not stream")
         history = list(messages)
+        _check_tool_results(history)
         tool_list = list(tools or [])
         script = self._pick(_first_user_text(history))
         turn = sum(1 for m in history if m["role"] == "assistant")
         call_id = f"{script.case}_{turn}"
+        choice = tool_choice or {"type": "auto"}
+        offered = [tool["name"] for tool in tool_list]
+        step = script.turns[turn] if turn < len(script.turns) else None
+        calls = [c for c in step.tool_calls if c.name in offered] if step else []
 
         content: list[TextBlock | ToolUseBlock] = []
-        if tool_choice and tool_choice.get("type") == "tool":
-            final_input = script.final.model_dump(mode="json")
-            content.append(
-                ToolUseBlock(
-                    id=f"toolu_mock_{call_id}_0",
-                    name=tool_choice["name"],
-                    input=final_input,
-                    type="tool_use",
-                )
-            )
-        elif tool_list and turn < len(script.turns):
-            step = script.turns[turn]
+        if step and calls and choice["type"] in ("auto", "any"):
             if step.text:
                 content.append(TextBlock(text=step.text, type="text"))
             content.extend(
@@ -126,7 +156,16 @@ class MockMessages:
                     input=dict(call.input),
                     type="tool_use",
                 )
-                for i, call in enumerate(step.tool_calls)
+                for i, call in enumerate(calls)
+            )
+        elif answer_tool := _answer_tool(choice, offered):
+            content.append(
+                ToolUseBlock(
+                    id=f"toolu_mock_{call_id}_0",
+                    name=answer_tool,
+                    input=script.final.model_dump(mode="json"),
+                    type="tool_use",
+                )
             )
         else:
             content.append(TextBlock(text=script.final.model_dump_json(), type="text"))

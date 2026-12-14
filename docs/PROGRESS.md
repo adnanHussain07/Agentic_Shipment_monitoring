@@ -9,8 +9,8 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 
 | Phase | Scope | Curriculum | Status | Commit / tag | Notes |
 |---|---|---|---|---|---|
-| 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Done | branch `week1` | 16 shipments, 17 events, 9 mock scripts, 79 tests. CI passes locally, first GitHub run pending |
-| 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Not Started | | |
+| 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Done | branch `week1` | 16 shipments, 17 events, 9 mock scripts, 118 tests. CI passes locally, first GitHub run pending |
+| 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 148 tests in total, 30 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
 | 02 | Build 2 Claude Agent SDK agent | 1.4 | Not Started | | |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Not Started | | tag `week1-done` |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Not Started | | |
@@ -28,9 +28,9 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 
 | # | Activity | Hrs | Status | Evidence (path) |
 |---|---|---|---|---|
-| 1.1 | Theory: ReAct pattern & agent-loop internals | 4 | Not Started | |
-| 1.3a | Build 1: raw loop — Python | 2 | Not Started | |
-| 1.3b | Build 1: raw loop — TypeScript | 2 | Not Started | |
+| 1.1 | Theory: ReAct pattern & agent-loop internals | 4 | Done | `docs/notes/week1_theory.md` |
+| 1.3a | Build 1: raw loop — Python | 2 | Done | `weeks/week1/raw_loop/python/`, `tests/unit/test_raw_loop.py` |
+| 1.3b | Build 1: raw loop — TypeScript | 2 | Done | `weeks/week1/raw_loop/ts/` |
 | 1.4 | Build 2: Claude Agent SDK | 4 | Not Started | |
 | 1.5 | Structured outputs: strict + instructor/Pydantic | 4 | Not Started | |
 | 1.6 | Platform comparison write-up | 1 | Not Started | |
@@ -61,12 +61,12 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 
 ## Measured numbers (fill in as you go — these feed the write-ups and README)
 
-Builds run in mock mode for now. `TODO (live)` = needs a run with `LLM_MODE=live`; mock numbers never
+Builds run in mock mode by default. `TODO (live)` = needs a run with `LLM_MODE=live`; mock numbers never
 go in those cells.
 
 | Metric | Value | Where measured |
 |---|---|---|
-| Raw loop: tokens for one live run | TODO (live) | Phase 01 |
+| Raw loop: tokens for one live run | 3,933 input + 1,240 output = 5,173 (SH-0003, 3 turns, `claude-sonnet-5-5`, 2026-12-14) | Phase 01, Python loop |
 | Raw loop vs SDK: lines of code | | Phase 02 |
 | Strict vs instructor: p50 latency, retries on bad input | TODO (live) | Phase 03 |
 | LangGraph vs CrewAI Crew vs Flow: LOC, time-to-correct, tokens per triage | tokens: TODO (live) | Phase 05 |
@@ -95,7 +95,7 @@ files where they disagree; "Affects" lists the phases to watch.
 | 16 | `raw_payload` is a typed `RawPayload` with a freeform `notes` field | 00 |
 | 17 | `notify_customer` outbox is a JSONL file until Phase 04, then Postgres | 00, 04 |
 | 18 | CrewAI and MAF projects are excluded from the uv workspace | 00, 05, 13 |
-| – | TypeScript raw loop is included: minimal, loop only | 01 |
+| – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
 
@@ -109,6 +109,12 @@ Record every place the real library API or a decision differs from the document,
 | 00 | 1.3: unknown shipment returns `{"error": "not_found"}` | Typed `ToolError` with code `shipment_not_found`, a message and `retryable` | The model can recover from it, and it is the shape 2.5 asks for |
 | 00 | Phase file: export all tools in `TOOLS` / `DISPATCH` | Only the two read-only tools are in there; `notify_customer` and `get_carrier_scorecard` are plain functions | Decision 6: the model must not reach `notify_customer`. The scorecard becomes an MCP resource in Phase 06 |
 | 00 | 1.3: the customs calendar returns flags for any country/date | A country or date without data returns a `ToolError` | "No data" must not look like "no holiday" |
+| 00 | 1.3: the loop calls `DISPATCH[block.name](**block.input)` | Builds use `call_tool(name, input)`, which validates first | A missing or extra argument must come back as a `ToolError`, not crash the loop |
+| 01 | 1.3: `claude-sonnet-4-6`, `max_tokens=1024` | `MODEL_STRONG` from the environment, `max_tokens=16000` | The configured model thinks by default and thinking counts towards the limit, so 1024 could cut the answer off |
+| 01 | 1.3: results must be in the same order as the calls or the API rejects them | The loop keeps that order and checks it, but only the IDs are a hard rule | The current docs require one result per call, matched by ID and placed before any text. They state no order |
+| 01 | 1.3: any stop reason other than `tool_use` is the final answer | Only `end_turn` with text is; everything else returns `needs_human_review` | A refusal or a cut-off answer is not a recommendation |
+| 01 | 1.3: `run_agent(user_message: str)` | Takes an `ExceptionEvent` | Phase file; the input is validated before the loop starts |
+| 01 | 1.3: a `fixtures/` copy and `tools.py` per language | Python imports `shipdesk_core`; TypeScript repeats the two lookups but reads the shared `fixtures/` | One copy of the data. TypeScript can't import the Python package |
 | 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
 
 ### Library notes to verify
@@ -127,6 +133,14 @@ installed package or the official docs.
 
 ## Open questions / manual steps for the developer
 
+- Phase 03, start here: Claude Sonnet 5.5 (our `MODEL_STRONG` and `MODEL_JUDGE`) rejects a forced
+  `tool_choice` (`any` or `tool`) with a 400, according to the API docs. Not tried live yet. Our mock
+  accepts it, so a forced call would pass every mock test and fail live.
+  - Strict path: use `tool_choice: auto` with `strict: true` and tell the model to call the submit
+    tool, or use native structured outputs (`output_config.format`).
+  - `instructor` path: check which modes force a tool call, and pick one that doesn't.
+  - Mock: decide whether it should reject a forced `tool_choice` for these models, and how it returns
+    the final answer with `auto`. It sends text today (decision 14).
 - Phase 04: who writes the `notify_customer` message? `TriageResult` has no message field.
   Suggestion: the executor fills a fixed template, so model text never reaches the customer.
 - Phase 06: an external MCP client that can call `notify_customer` would bypass the approval gate.
