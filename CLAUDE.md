@@ -104,6 +104,7 @@ uv run poe lint                 # ruff check + format check
 uv run poe types                # mypy (strict)
 uv run poe fmt                  # ruff format + fix
 docker compose up -d postgres   # local Postgres
+uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0003   # raw loop (Phase 01)
 ```
 
 ## Domain glossary
