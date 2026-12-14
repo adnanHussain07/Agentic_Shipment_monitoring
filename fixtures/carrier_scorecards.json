@@ -1,0 +1,29 @@
+[
+  {
+    "carrier": "dhl",
+    "on_time_pct": 94.2,
+    "false_positive_rate": 0.18,
+    "notes": [
+      "HE on a public holiday usually clears on the next working day.",
+      "Gate transfers at AEDXB trigger short in-band sensor alerts."
+    ]
+  },
+  {
+    "carrier": "maersk",
+    "on_time_pct": 81.5,
+    "false_positive_rate": 0.31,
+    "notes": [
+      "HE at Chinese ports around Lunar New Year is usually staffing, not a document problem.",
+      "After an RT event, expect no scan until the new route's first stop."
+    ]
+  },
+  {
+    "carrier": "regional_ground",
+    "on_time_pct": 88.7,
+    "false_positive_rate": 0.27,
+    "notes": [
+      "A long stop with a DE code is often a mandatory driver rest break.",
+      "Cross-dock scans are sometimes uploaded late."
+    ]
+  }
+]

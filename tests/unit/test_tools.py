@@ -1,0 +1,103 @@
+import json
+from pathlib import Path
+
+import pytest
+from shipdesk_core.schemas import (
+    CarrierScorecard,
+    CustomsCheck,
+    NotificationReceipt,
+    Shipment,
+    ToolError,
+)
+from shipdesk_core.tools import (
+    DISPATCH,
+    TOOLS,
+    check_customs_calendar,
+    get_carrier_scorecard,
+    get_shipment_history,
+    notify_customer,
+)
+
+
+def test_history_found() -> None:
+    shipment = get_shipment_history("SH-0001")
+    assert isinstance(shipment, Shipment)
+    assert shipment.carrier == "dhl"
+    assert shipment.scans[-1].code == "HE"
+
+
+def test_history_is_a_copy() -> None:
+    first = get_shipment_history("SH-0001")
+    assert isinstance(first, Shipment)
+    first.scans.clear()
+    second = get_shipment_history("SH-0001")
+    assert isinstance(second, Shipment)
+    assert second.scans
+
+
+def test_history_not_found() -> None:
+    error = get_shipment_history("SH-9999")
+    assert isinstance(error, ToolError)
+    assert error.error == "shipment_not_found"
+    assert error.retryable is False
+
+
+def test_history_bad_id() -> None:
+    error = get_shipment_history("not-an-id")
+    assert isinstance(error, ToolError)
+    assert error.error == "invalid_argument"
+
+
+@pytest.mark.parametrize(
+    ("country", "date", "holiday", "delay"),
+    [
+        ("DE", "2026-01-01", True, False),
+        ("CN", "2026-02-17", True, True),
+        ("CN", "2026-02-10", False, True),
+        ("CN", "2026-03-03", False, True),
+        ("CN", "2026-03-04", False, False),
+        ("US", "2026-03-11", False, False),
+    ],
+)
+def test_calendar(country: str, date: str, holiday: bool, delay: bool) -> None:
+    check = check_customs_calendar(country, date)
+    assert isinstance(check, CustomsCheck)
+    assert (check.is_holiday, check.known_delay_window) == (holiday, delay)
+    assert check.note
+
+
+@pytest.mark.parametrize(
+    ("country", "date"),
+    [("FR", "2026-01-01"), ("DE", "2026-12-25"), ("DE", "yesterday"), ("Germany", "2026-01-01")],
+)
+def test_calendar_says_when_it_does_not_know(country: str, date: str) -> None:
+    error = check_customs_calendar(country, date)
+    assert isinstance(error, ToolError)
+    assert error.error == "invalid_argument"
+
+
+def test_scorecard() -> None:
+    card = get_carrier_scorecard("maersk")
+    assert isinstance(card, CarrierScorecard)
+    assert card.carrier == "maersk"
+    assert isinstance(get_carrier_scorecard("acme"), ToolError)
+
+
+def test_notify_customer_appends_to_outbox(tmp_path: Path) -> None:
+    outbox = tmp_path / "data" / "outbox.jsonl"
+    for text in ("Delayed by a day", "Verzögert"):
+        assert isinstance(notify_customer("SH-0009", text, outbox=outbox), NotificationReceipt)
+    lines = outbox.read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line)["message"] for line in lines] == ["Delayed by a day", "Verzögert"]
+
+
+@pytest.mark.parametrize(("shipment_id", "text"), [("SH-9999", "hi"), ("SH-0009", "  ")])
+def test_notify_customer_rejects_bad_input(shipment_id: str, text: str, tmp_path: Path) -> None:
+    outbox = tmp_path / "outbox.jsonl"
+    assert isinstance(notify_customer(shipment_id, text, outbox=outbox), ToolError)
+    assert not outbox.exists()
+
+
+def test_model_only_gets_read_only_tools() -> None:
+    names = {tool["name"] for tool in TOOLS}
+    assert names == set(DISPATCH) == {"get_shipment_history", "check_customs_calendar"}

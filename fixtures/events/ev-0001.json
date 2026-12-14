@@ -1,0 +1,8 @@
+{
+  "event_id": "EV-0001",
+  "shipment_id": "SH-0001",
+  "carrier": "dhl",
+  "event_code": "HE",
+  "occurred_at": "2026-01-01T14:15:00Z",
+  "raw_payload": {}
+}

@@ -1,0 +1,48 @@
+{
+  "case": "customs_hold_lunar_new_year",
+  "shipment_id": "SH-0002",
+  "event_id": "EV-0002",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0002"
+          }
+        }
+      ]
+    },
+    {
+      "tool_calls": [
+        {
+          "name": "check_customs_calendar",
+          "input": {
+            "country_code": "CN",
+            "date": "2026-02-17"
+          }
+        },
+        {
+          "name": "check_customs_calendar",
+          "input": {
+            "country_code": "NL",
+            "date": "2026-02-17"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0002",
+    "exception_type": "customs_hold",
+    "is_false_positive": true,
+    "confidence": 0.9,
+    "recommended_action": "no_action",
+    "reasoning": "The export hold at CNSHA falls on Lunar New Year, inside a known delay window. The ocean SLA still has plenty of slack.",
+    "evidence": [
+      "HE scan at CNSHA on 2026-02-17",
+      "CN customs calendar: holiday and delay window",
+      "NL customs calendar: ordinary working day"
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "event_id": "EV-0014",
+  "shipment_id": "SH-0014",
+  "carrier": "regional_ground",
+  "event_code": "XL",
+  "occurred_at": "2026-02-10T13:05:00Z",
+  "raw_payload": {
+    "notes": "Delivery expected one day late"
+  }
+}

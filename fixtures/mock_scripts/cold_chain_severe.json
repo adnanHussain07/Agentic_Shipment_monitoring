@@ -1,0 +1,29 @@
+{
+  "case": "cold_chain_severe",
+  "shipment_id": "SH-0007",
+  "event_id": "EV-0007",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0007"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0007",
+    "exception_type": "cold_chain",
+    "is_false_positive": false,
+    "confidence": 0.93,
+    "recommended_action": "recommend_reroute",
+    "reasoning": "The cargo reached 16.5 C against a 2 to 8 C range and the cooling unit has failed. Moving it to the cold store at NLRTM limits further damage.",
+    "evidence": [
+      "CC scan at NLAMS: 16.5 C",
+      "AR scan at NLAMS: 9.8 C, already out of range"
+    ]
+  }
+}

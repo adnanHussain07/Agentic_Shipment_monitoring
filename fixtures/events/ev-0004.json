@@ -1,0 +1,10 @@
+{
+  "event_id": "EV-0004",
+  "shipment_id": "SH-0004",
+  "carrier": "regional_ground",
+  "event_code": "XL",
+  "occurred_at": "2026-01-29T09:00:00Z",
+  "raw_payload": {
+    "notes": "No scan received since cross-dock arrival"
+  }
+}
