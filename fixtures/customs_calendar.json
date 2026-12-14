@@ -1,0 +1,114 @@
+{
+  "coverage_start": "2026-01-01",
+  "coverage_end": "2026-03-31",
+  "countries": {
+    "AE": [
+      {
+        "start": "2026-01-01",
+        "end": "2026-01-01",
+        "kind": "holiday",
+        "note": "New Year's Day"
+      },
+      {
+        "start": "2026-03-20",
+        "end": "2026-03-22",
+        "kind": "holiday",
+        "note": "Eid al-Fitr"
+      },
+      {
+        "start": "2026-03-19",
+        "end": "2026-03-25",
+        "kind": "delay_window",
+        "note": "Reduced clearance around Eid al-Fitr"
+      }
+    ],
+    "CN": [
+      {
+        "start": "2026-01-01",
+        "end": "2026-01-03",
+        "kind": "holiday",
+        "note": "New Year holiday"
+      },
+      {
+        "start": "2026-02-15",
+        "end": "2026-02-23",
+        "kind": "holiday",
+        "note": "Lunar New Year (Spring Festival)"
+      },
+      {
+        "start": "2026-02-08",
+        "end": "2026-03-03",
+        "kind": "delay_window",
+        "note": "Factory and port slowdown around Lunar New Year"
+      }
+    ],
+    "DE": [
+      {
+        "start": "2026-01-01",
+        "end": "2026-01-01",
+        "kind": "holiday",
+        "note": "New Year's Day"
+      },
+      {
+        "start": "2026-01-06",
+        "end": "2026-01-06",
+        "kind": "holiday",
+        "note": "Epiphany, some states only"
+      },
+      {
+        "start": "2026-01-02",
+        "end": "2026-01-05",
+        "kind": "delay_window",
+        "note": "Backlog after the New Year closure"
+      }
+    ],
+    "NL": [
+      {
+        "start": "2026-01-01",
+        "end": "2026-01-01",
+        "kind": "holiday",
+        "note": "New Year's Day"
+      }
+    ],
+    "PK": [
+      {
+        "start": "2026-02-05",
+        "end": "2026-02-05",
+        "kind": "holiday",
+        "note": "Kashmir Solidarity Day"
+      },
+      {
+        "start": "2026-03-20",
+        "end": "2026-03-23",
+        "kind": "holiday",
+        "note": "Eid al-Fitr and Pakistan Day"
+      },
+      {
+        "start": "2026-03-19",
+        "end": "2026-03-26",
+        "kind": "delay_window",
+        "note": "Clearance backlog around Eid al-Fitr"
+      }
+    ],
+    "US": [
+      {
+        "start": "2026-01-01",
+        "end": "2026-01-01",
+        "kind": "holiday",
+        "note": "New Year's Day"
+      },
+      {
+        "start": "2026-01-19",
+        "end": "2026-01-19",
+        "kind": "holiday",
+        "note": "Martin Luther King Jr. Day"
+      },
+      {
+        "start": "2026-02-16",
+        "end": "2026-02-16",
+        "kind": "holiday",
+        "note": "Presidents' Day"
+      }
+    ]
+  }
+}

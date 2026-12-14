@@ -1,0 +1,130 @@
+"""The one implementation of every domain tool; builds only wrap these."""
+
+import datetime as dt
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Final, get_args
+
+from anthropic.types import ToolParam
+from pydantic import ValidationError
+
+from shipdesk_core.fixtures import load_customs_calendar, load_scorecards, load_shipments
+from shipdesk_core.paths import repo_root
+from shipdesk_core.schemas import (
+    CarrierId,
+    CarrierScorecard,
+    CheckCustomsCalendarInput,
+    CustomsCheck,
+    GetShipmentHistoryInput,
+    NotificationReceipt,
+    Shipment,
+    ToolError,
+)
+
+
+class OutboxRecord(NotificationReceipt):
+    message: str
+
+
+def _invalid(message: str) -> ToolError:
+    return ToolError(error="invalid_argument", message=message, retryable=False)
+
+
+def _bad_input(exc: ValidationError) -> ToolError:
+    problems = (f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
+    return _invalid("; ".join(problems))
+
+
+def _find_shipment(shipment_id: str) -> Shipment | ToolError:
+    try:
+        args = GetShipmentHistoryInput(shipment_id=shipment_id)
+    except ValidationError as exc:
+        return _bad_input(exc)
+    shipment = load_shipments().get(args.shipment_id)
+    if shipment is None:
+        return ToolError(
+            error="shipment_not_found",
+            message=f"No shipment with ID {shipment_id}. Check the ID or ask for human review.",
+            retryable=False,
+        )
+    return shipment
+
+
+def get_shipment_history(shipment_id: str) -> Shipment | ToolError:
+    found = _find_shipment(shipment_id)
+    # note: copy it, the loader caches and callers must not change the cache
+    return found.model_copy(deep=True)
+
+
+def check_customs_calendar(country_code: str, date: str) -> CustomsCheck | ToolError:
+    try:
+        args = CheckCustomsCalendarInput.model_validate(
+            {"country_code": country_code, "date": date}
+        )
+    except ValidationError as exc:
+        return _bad_input(exc)
+    calendar = load_customs_calendar()
+    entries = calendar.countries.get(args.country_code)
+    # note: "no data" is not the same as "no holiday", so say it instead of returning false
+    if entries is None:
+        return _invalid(f"No customs calendar for country {args.country_code}.")
+    if not calendar.coverage_start <= args.date <= calendar.coverage_end:
+        return _invalid(
+            f"The calendar only covers {calendar.coverage_start} to {calendar.coverage_end}."
+        )
+    hits = [e for e in entries if e.start <= args.date <= e.end]
+    return CustomsCheck(
+        country_code=args.country_code,
+        date=args.date,
+        is_holiday=any(e.kind == "holiday" for e in hits),
+        known_delay_window=any(e.kind == "delay_window" for e in hits),
+        note="; ".join(e.note for e in hits) or "Ordinary working day for customs.",
+    )
+
+
+def get_carrier_scorecard(carrier: str) -> CarrierScorecard | ToolError:
+    for known in get_args(CarrierId):
+        if carrier == known:
+            return load_scorecards()[known].model_copy(deep=True)
+    return _invalid(f"Unknown carrier {carrier!r}. Use one of: {', '.join(get_args(CarrierId))}.")
+
+
+def notify_customer(
+    shipment_id: str, message: str, *, outbox: Path | None = None
+) -> NotificationReceipt | ToolError:
+    """Only queues to an outbox file, because nothing here may reach a real customer."""
+    found = _find_shipment(shipment_id)
+    if isinstance(found, ToolError):
+        return found
+    if not message.strip():
+        return _invalid("message must not be empty.")
+    receipt = NotificationReceipt(shipment_id=shipment_id, queued_at=dt.datetime.now(dt.UTC))
+    path = outbox or repo_root() / "data" / "outbox.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record = OutboxRecord(**receipt.model_dump(), message=message)
+    with path.open("a", encoding="utf-8", newline="\n") as f:
+        f.write(record.model_dump_json() + "\n")
+    return receipt
+
+
+TOOLS: Final[list[ToolParam]] = [
+    {
+        "name": "get_shipment_history",
+        "description": "Fetch scan history and metadata for a shipment by ID.",
+        "input_schema": GetShipmentHistoryInput.model_json_schema(),
+    },
+    {
+        "name": "check_customs_calendar",
+        "description": (
+            "Check whether a given country/date falls on a customs holiday or known "
+            "processing delay window."
+        ),
+        "input_schema": CheckCustomsCalendarInput.model_json_schema(),
+    },
+]
+
+# note: read-only tools only. notify_customer stays out so the model can never reach it
+DISPATCH: Final[Mapping[str, Callable[..., Shipment | CustomsCheck | ToolError]]] = {
+    "get_shipment_history": get_shipment_history,
+    "check_customs_calendar": check_customs_calendar,
+}

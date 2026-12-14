@@ -1,0 +1,40 @@
+{
+  "case": "customs_hold_holiday",
+  "shipment_id": "SH-0001",
+  "event_id": "EV-0001",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0001"
+          }
+        }
+      ]
+    },
+    {
+      "tool_calls": [
+        {
+          "name": "check_customs_calendar",
+          "input": {
+            "country_code": "DE",
+            "date": "2026-01-01"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0001",
+    "exception_type": "customs_hold",
+    "is_false_positive": true,
+    "confidence": 0.94,
+    "recommended_action": "no_action",
+    "reasoning": "The hold at DEFRA started on New Year's Day, when German customs is closed. It should clear on the next working day and the shipment is still within its SLA.",
+    "evidence": [
+      "HE scan at DEFRA on 2026-01-01",
+      "DE customs calendar: public holiday on 2026-01-01"
+    ]
+  }
+}

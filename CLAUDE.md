@@ -100,6 +100,8 @@ never copy-paste schemas or tool implementations between folders.
 uv sync                         # install root workspace
 uv run poe check                # ruff + mypy + pytest (mock mode)
 uv run poe test                 # pytest only
+uv run poe lint                 # ruff check + format check
+uv run poe types                # mypy (strict)
 uv run poe fmt                  # ruff format + fix
 docker compose up -d postgres   # local Postgres
 ```

@@ -1,0 +1,29 @@
+{
+  "case": "port_congestion_delay",
+  "shipment_id": "SH-0009",
+  "event_id": "EV-0009",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0009"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0009",
+    "exception_type": "carrier_delay",
+    "is_false_positive": false,
+    "confidence": 0.84,
+    "recommended_action": "notify_customer",
+    "reasoning": "The shipment has been delayed at USLAX since 2026-02-07 and the 600 hour SLA has passed. The carrier has already updated the ETA, so the customer should be told.",
+    "evidence": [
+      "DE scan at USLAX on 2026-02-07",
+      "AD scan at USLAX on 2026-02-08"
+    ]
+  }
+}

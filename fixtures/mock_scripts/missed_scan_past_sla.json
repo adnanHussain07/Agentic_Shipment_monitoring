@@ -1,0 +1,29 @@
+{
+  "case": "missed_scan_past_sla",
+  "shipment_id": "SH-0004",
+  "event_id": "EV-0004",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0004"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0004",
+    "exception_type": "missed_scan",
+    "is_false_positive": false,
+    "confidence": 0.88,
+    "recommended_action": "escalate_carrier",
+    "reasoning": "The last scan was at DEDUI on 2026-01-26, 61 hours before this event. The 48 hour SLA has passed with no delivery scan.",
+    "evidence": [
+      "Last scan: AR at DEDUI on 2026-01-26T20:00Z",
+      "Event time: 2026-01-29T09:00Z"
+    ]
+  }
+}

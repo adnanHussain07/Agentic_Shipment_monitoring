@@ -1,0 +1,10 @@
+{
+  "event_id": "EV-0008",
+  "shipment_id": "SH-0008",
+  "carrier": "maersk",
+  "event_code": "XL",
+  "occurred_at": "2026-02-07T16:00:00Z",
+  "raw_payload": {
+    "notes": "No scan at DEHAM as originally planned"
+  }
+}

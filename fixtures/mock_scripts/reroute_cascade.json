@@ -1,0 +1,30 @@
+{
+  "case": "reroute_cascade",
+  "shipment_id": "SH-0008",
+  "event_id": "EV-0008",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0008"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0008",
+    "exception_type": "missed_scan",
+    "is_false_positive": true,
+    "confidence": 0.91,
+    "recommended_action": "no_action",
+    "reasoning": "The missing scan at DEHAM is a result of the reroute on 2026-02-05. The next scan is due on 2026-02-09 on the new route, so no second reroute is needed.",
+    "evidence": [
+      "RT scan at NLRTM on 2026-02-05",
+      "Event time is before the next expected scan"
+    ],
+    "is_downstream_effect": true
+  }
+}

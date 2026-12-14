@@ -9,7 +9,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 
 | Phase | Scope | Curriculum | Status | Commit / tag | Notes |
 |---|---|---|---|---|---|
-| 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Not Started | | |
+| 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Done | branch `week1` | 16 shipments, 17 events, 9 mock scripts, 79 tests. CI passes locally, first GitHub run pending |
 | 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Not Started | | |
 | 02 | Build 2 Claude Agent SDK agent | 1.4 | Not Started | | |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Not Started | | tag `week1-done` |
@@ -105,6 +105,10 @@ Record every place the real library API or a decision differs from the document,
 
 | Phase | Curriculum said | What we did | Why |
 |---|---|---|---|
+| 00 | Setup: `pip install`, Python 3.11+, `requirements.txt` per week | uv workspace, Python 3.12, one `uv.lock` | One reproducible environment; packages are added in the phase that needs them |
+| 00 | 1.3: unknown shipment returns `{"error": "not_found"}` | Typed `ToolError` with code `shipment_not_found`, a message and `retryable` | The model can recover from it, and it is the shape 2.5 asks for |
+| 00 | Phase file: export all tools in `TOOLS` / `DISPATCH` | Only the two read-only tools are in there; `notify_customer` and `get_carrier_scorecard` are plain functions | Decision 6: the model must not reach `notify_customer`. The scorecard becomes an MCP resource in Phase 06 |
+| 00 | 1.3: the customs calendar returns flags for any country/date | A country or date without data returns a `ToolError` | "No data" must not look like "no holiday" |
 | 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
 
 ### Library notes to verify

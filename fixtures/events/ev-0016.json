@@ -1,0 +1,8 @@
+{
+  "event_id": "EV-0016",
+  "shipment_id": "SH-0016",
+  "carrier": "regional_ground",
+  "event_code": "DL",
+  "occurred_at": "2026-01-21T09:00:00Z",
+  "raw_payload": {}
+}

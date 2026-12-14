@@ -1,0 +1,30 @@
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# uv
+.venv/
+
+# node
+node_modules/
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# local data: logs, traces, outbox
+data/
+
+# editors and os
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,28 @@
+{
+  "case": "shipment_not_found",
+  "shipment_id": "SH-9999",
+  "event_id": "EV-9999",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-9999"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-9999",
+    "exception_type": "other",
+    "is_false_positive": false,
+    "confidence": 0.2,
+    "recommended_action": "needs_human_review",
+    "reasoning": "The shipment ID does not exist, so there is no history to assess.",
+    "evidence": [
+      "get_shipment_history returned shipment_not_found"
+    ]
+  }
+}
