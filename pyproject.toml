@@ -51,10 +51,11 @@ select = ["E", "F", "I", "B", "UP", "SIM", "PTH", "RUF", "S"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-packages = ["shipdesk_core", "app"]
+packages = ["shipdesk_core", "app", "weeks"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-m 'not live and not integration' --strict-markers"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
