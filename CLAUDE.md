@@ -10,7 +10,8 @@ production-grade capstone: a multi-carrier **shipment-exception triage system**.
 
 - Exception events (EDI 214 style) arrive → a supervisor routes them to a carrier specialist
   (DHL / Maersk / regional ground) → the specialist gathers evidence via MCP tools → returns a
-  schema-validated `TriageResult` → any `recommend_reroute` pauses for **durable human approval**.
+  schema-validated `TriageResult` → any `recommend_reroute` (and `notify_customer` on a tainted run)
+  pauses for **durable human approval** → an executor node runs the action.
 - Everything is traced (OpenTelemetry → Langfuse), evaluated (promptfoo + DeepEval), security
   reviewed, containerised, cost-optimised (prompt caching + model routing) and CI-gated.
 
@@ -22,7 +23,9 @@ spec and the section→path map. `docs/PROGRESS.md` is the live tracker.
 
 1. **One phase at a time.** Work comes from `docs/phases/PHASE_XX_*.md`. Before coding, read:
    that phase file → the curriculum sections it cites → `docs/PROJECT_SPEC.md` (relevant parts).
-   Do not start the next phase unless asked.
+   Do not start the next phase unless asked. Work goes week by week: Week 1 = 00–03, Week 2 = 04–06,
+   Week 3 = 07–09, Week 4 = 10–12 (+13). Where a phase file disagrees with `docs/PROJECT_SPEC.md`
+   or the Decisions table in `docs/PROGRESS.md`, the spec and the decision win.
 2. **Plan before you build.** For each phase, first post a short plan (files to create/change,
    libraries + versions, open questions). Wait for approval if a decision is ambiguous or costly.
 3. **Verify every third-party API before using it.** The curriculum's snippets were written
@@ -51,7 +54,7 @@ spec and the section→path map. `docs/PROGRESS.md` is the live tracker.
   All scripts must be cross-platform: prefer Python scripts run via `uv run` or `poe` tasks over
   bash-only scripts. If the curriculum asks for a `.sh` file, add it **and** a Python equivalent.
 - Python **3.12**, managed with **uv**. Node 20+ only for promptfoo, MCP Inspector and the
-  optional TypeScript raw loop.
+  minimal TypeScript raw loop (Phase 01).
 - Use `pathlib` for paths, never hardcoded `/` or `\\` separators.
 
 ## Stack (decided — do not swap without asking)
@@ -59,7 +62,7 @@ spec and the section→path map. `docs/PROGRESS.md` is the live tracker.
 | Concern | Choice |
 |---|---|
 | Models | Anthropic API (`anthropic` SDK). IDs come from env: `MODEL_FAST`, `MODEL_STRONG`, `MODEL_JUDGE` |
-| Raw loop | `anthropic` Messages API (Python); optional TS with `@anthropic-ai/sdk` |
+| Raw loop | `anthropic` Messages API (Python); minimal TS parity, loop only, with `@anthropic-ai/sdk` |
 | Agent SDK | `claude-agent-sdk` (Python) |
 | Structured output | Pydantic v2 + native strict tool use, and `instructor` |
 | Orchestration (production) | LangGraph + `langgraph-checkpoint-postgres` |
@@ -107,8 +110,12 @@ docker compose up -d postgres   # local Postgres
   customs, AD ETA updated, XL exception/explain late. Plus synthetic `CC` = cold-chain breach.
 - **Exception types**: `customs_hold`, `missed_scan`, `cold_chain`, `carrier_delay`, `other`.
 - **Actions**: `no_action`, `notify_customer`, `escalate_carrier`, `recommend_reroute`,
-  `needs_human_review`. Only `recommend_reroute` requires human approval; the agent never
-  executes actions itself.
+  `needs_human_review`. The agent only recommends; a separate **executor** node runs actions.
+  Approval is always required for `recommend_reroute`, and for `notify_customer` when the run is
+  tainted.
+- **Tainted**: an untrusted freeform field (scan `note`, event payload `notes`) is non-empty **and**
+  was actually sent to the model. Stays set for the rest of the run.
+- **Injection suspected**: `injection_suspected=true` always forces `needs_human_review`, in code.
 - **Cascade**: a reroute creates a scan gap that looks like a new exception. The correct
   behaviour is to recognise it as a downstream effect, not to reroute again.
 - **Lethal trifecta**: private data + untrusted content + an exfiltration path in one agent.

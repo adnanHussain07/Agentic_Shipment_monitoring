@@ -10,7 +10,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | Phase | Scope | Curriculum | Status | Commit / tag | Notes |
 |---|---|---|---|---|---|
 | 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Not Started | | |
-| 01 | Build 1 raw agent loop (Python, optional TS) + theory notes | 1.1–1.3 | Not Started | | |
+| 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Not Started | | |
 | 02 | Build 2 Claude Agent SDK agent | 1.4 | Not Started | | |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Not Started | | tag `week1-done` |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Not Started | | |
@@ -61,15 +61,43 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 
 ## Measured numbers (fill in as you go — these feed the write-ups and README)
 
+Builds run in mock mode for now. `TODO (live)` = needs a run with `LLM_MODE=live`; mock numbers never
+go in those cells.
+
 | Metric | Value | Where measured |
 |---|---|---|
+| Raw loop: tokens for one live run | TODO (live) | Phase 01 |
 | Raw loop vs SDK: lines of code | | Phase 02 |
-| Strict vs instructor: p50 latency, retries on bad input | | Phase 03 |
-| LangGraph vs CrewAI Crew vs Flow: LOC, time-to-correct, tokens per triage | | Phase 05 |
-| Golden-case pass rate (mock / live) | | Phase 07 |
-| Tokens & cost per triage: before caching / after caching | | Phase 10 |
-| Cost per 100 triages: strong-only vs routed | | Phase 10 |
-| Parallel vs sequential tool calls: wall-clock | | Phase 10 |
+| Strict vs instructor: p50 latency, retries on bad input | TODO (live) | Phase 03 |
+| LangGraph vs CrewAI Crew vs Flow: LOC, time-to-correct, tokens per triage | tokens: TODO (live) | Phase 05 |
+| Golden-case pass rate (mock / live) | live: TODO (live) | Phase 07 |
+| Tokens & cost per triage: before caching / after caching | TODO (live) | Phase 10 |
+| Cost per 100 triages: strong-only vs routed | TODO (live) | Phase 10 |
+| Parallel vs sequential tool calls: wall-clock | TODO (live) | Phase 10 |
+
+## Decisions
+
+Agreed 2026-12-14, before Phase 00. Details are in `docs/PROJECT_SPEC.md`. These win over the phase
+files where they disagree; "Affects" lists the phases to watch.
+
+| # | Decision | Affects |
+|---|---|---|
+| 6 | The agent only recommends; an executor node runs actions. Approval: `recommend_reroute` always, `notify_customer` when tainted | 00, 04, 05, 06, 09 |
+| 7 | Tainted = an untrusted freeform field is non-empty and actually sent to the model. `injection_suspected=true` forces `needs_human_review` | 04, 09 |
+| 8 | `ingest_exception_event` writes a pending case (Postgres; JSONL before Phase 04), the API/worker triages it. Specialists use read-only MCP tools only; ingest has its own scope `events:ingest` | 06, 10 |
+| 9 | Mock CI runs the fixed injection golden cases + red-team config validation. The real red team runs only in the live job, with promptfoo remote generation disabled | 07, 09, 11 |
+| 10 | `ScanEvent.temperature_c` added for cold-chain readings | 00 |
+| 11 | The event's `occurred_at` is "now" for all elapsed-time checks | 00 |
+| 12 | Fixture dates are January–March 2026 | 00 |
+| 13 | The unknown shipment is a sample event with a missing ID, not a shipment record | 00 |
+| 14 | One mock script per case, final answer stored as `TriageResult` JSON, reply shaped from `tools`/`tool_choice`; sync + async clients | 00 |
+| 15 | Strict schema drops unsupported keywords; Pydantic still enforces them | 03 |
+| 16 | `raw_payload` is a typed `RawPayload` with a freeform `notes` field | 00 |
+| 17 | `notify_customer` outbox is a JSONL file until Phase 04, then Postgres | 00, 04 |
+| 18 | CrewAI and MAF projects are excluded from the uv workspace | 00, 05, 13 |
+| – | TypeScript raw loop is included: minimal, loop only | 01 |
+| – | Langfuse Cloud free tier, not self-hosted | 08 |
+| – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
 
 ## Deviations from the curriculum
 
@@ -77,7 +105,27 @@ Record every place the real library API or a decision differs from the document,
 
 | Phase | Curriculum said | What we did | Why |
 |---|---|---|---|
+| 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
+
+### Library notes to verify
+
+Expected deviations, not confirmed yet. Move each one into the table above once checked against the
+installed package or the official docs.
+
+| Phase | Expectation |
+|---|---|
+| 02 | `permission_mode` belongs on the Agent SDK options object, not `AgentDefinition`; the SDK needs the Claude Code CLI |
+| 05 | CrewAI model calls can't be mocked easily, so Crew tests are mostly `live`; Flow pause/resume across a restart may not be supported |
+| 07 | DeepEval's judge defaults to OpenAI; set it to Anthropic via `MODEL_JUDGE` |
+| 07 | Golden cases and trajectory tests live in `evals/`, not `tests/` as in the curriculum's capstone layout |
+| 08 | Langfuse accepts OTLP over HTTP only, so use the HTTP exporter instead of the gRPC one in the snippet |
+| 10 | `max_tokens: 0` pre-warm and the minimum cacheable length for the configured models |
 
 ## Open questions / manual steps for the developer
 
--
+- Phase 04: who writes the `notify_customer` message? `TriageResult` has no message field.
+  Suggestion: the executor fills a fixed template, so model text never reaches the customer.
+- Phase 06: an external MCP client that can call `notify_customer` would bypass the approval gate.
+  Suggestion: give `notify:write` to the executor only and leave the tool out of the stdio server.
+- Phase 08: add the Langfuse Cloud keys to `.env`.
+- Any time: run the `TODO (live)` measurements with `LLM_MODE=live`.
