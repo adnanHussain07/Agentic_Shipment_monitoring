@@ -42,7 +42,7 @@ Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` 
 |---|---|---|---|
 | 1.1 Agent loop & ReAct | [`docs/notes/week1_theory.md`](docs/notes/week1_theory.md) | 01 | done |
 | 1.3 Build 1 raw loop (Py + TS) | [`weeks/week1/raw_loop/`](weeks/week1/raw_loop/README.md) | 01 | done |
-| 1.4 Build 2 Claude Agent SDK | [`weeks/week1/sdk_agent/`](weeks/week1/sdk_agent/README.md) | 02 | live run pending |
+| 1.4 Build 2 Claude Agent SDK | [`weeks/week1/sdk_agent/`](weeks/week1/sdk_agent/README.md) | 02 | done |
 | 1.5 Structured outputs (strict vs instructor) | `weeks/week1/structured/` | 03 | planned |
 | 1.6 Platform comparison | `docs/comparisons/week1_architecture.md` | 03 | planned |
 | 1.7 / 2.7 / 3.7 Industry variations | `docs/industry_variations.md` | 03, 06, 09 | planned |

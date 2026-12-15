@@ -11,7 +11,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 |---|---|---|---|---|---|
 | 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Done | branch `week1` | 16 shipments, 17 events, 9 mock scripts, 118 tests. CI passes locally, first GitHub run pending |
 | 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 152 tests in total, 34 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
-| 02 | Build 2 Claude Agent SDK agent | 1.4 | In Progress | branch `week1` | Offline part done, 216 tests in total. Live run on SH-0001 still to do |
+| 02 | Build 2 Claude Agent SDK agent | 1.4 | Done | branch `week1` | 216 tests in total. Passes in mock mode and in one live run on SH-0001 with the subscription login. `SDK_AUTH=api_key` has not run live |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Not Started | | tag `week1-done` |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Not Started | | |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Not Started | | |
@@ -31,7 +31,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 1.1 | Theory: ReAct pattern & agent-loop internals | 4 | Done | `docs/notes/week1_theory.md` |
 | 1.3a | Build 1: raw loop — Python | 2 | Done | `weeks/week1/raw_loop/python/`, `tests/unit/test_raw_loop.py` |
 | 1.3b | Build 1: raw loop — TypeScript | 2 | Done | `weeks/week1/raw_loop/ts/` |
-| 1.4 | Build 2: Claude Agent SDK | 4 | In Progress | `weeks/week1/sdk_agent/`, `tests/unit/test_sdk_agent.py` |
+| 1.4 | Build 2: Claude Agent SDK | 4 | Done | `weeks/week1/sdk_agent/`, `tests/unit/test_sdk_agent.py` |
 | 1.5 | Structured outputs: strict + instructor/Pydantic | 4 | Not Started | |
 | 1.6 | Platform comparison write-up | 1 | Not Started | |
 | 1.7 | Industry variations reflection | 1 | Not Started | |
@@ -68,6 +68,7 @@ go in those cells.
 |---|---|---|
 | Raw loop: tokens for one live run | 3,933 input + 1,240 output = 5,173 (SH-0003, 3 turns, `claude-sonnet-5-5`, 2026-12-14) | Phase 01, Python loop |
 | Raw loop vs SDK: lines of code (no blanks, comments, docstrings, tests or replay) | 155 vs 308 for the file, 53 vs 25 for `run_agent` | Phase 02. The SDK file also does permissions, tool logging and auth |
+| SDK agent: tokens for one live run | 6,343 input (6 uncached, 2,437 cache write, 3,900 cache read) + 1,153 output = 7,496 (SH-0001, 3 requests, 18 s including startup, `claude-haiku-5-5`, 2026-12-15) | Phase 02. Not comparable with the raw loop run above: other shipment, other model |
 | Strict vs instructor: p50 latency, retries on bad input | TODO (live) | Phase 03 |
 | LangGraph vs CrewAI Crew vs Flow: LOC, time-to-correct, tokens per triage | tokens: TODO (live) | Phase 05 |
 | Golden-case pass rate (mock / live) | live: TODO (live) | Phase 07 |
@@ -83,6 +84,10 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | Date | Phase | Provider | Model | Requests | Tokens in / out | Estimated $ |
 |---|---|---|---|---|---|---|
 | 2026-12-14 | 01 | anthropic (API key) | `claude-sonnet-5-5` | 3 | 3,933 / 1,240 | 0.0203 |
+| 2026-12-15 | 02 | anthropic (subscription) | `claude-haiku-5-5` | 3 | 6,343 / 1,153 | 0.0013, no API credit used |
+
+The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
+writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
 
 Prices per million tokens, from the official pricing page on 2026-12-15:
 
