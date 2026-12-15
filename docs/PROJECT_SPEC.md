@@ -193,9 +193,13 @@ the Pydantic models. Mark only the critical submit tool `strict: true` (curricul
   text otherwise (raw loop).
 - The mock rejects histories the real API rejects (`tool_result` ids that don't match the `tool_use`
   ids) and only calls tools that were offered, so a broken loop fails in mock mode too.
-- Model IDs from env: `MODEL_FAST` (default `claude-haiku-5-5`), `MODEL_STRONG`
-  (default `claude-sonnet-5-5`), `MODEL_JUDGE` (default `claude-sonnet-5-5`).
+- Model IDs from env: `MODEL_FAST`, `MODEL_STRONG` and `MODEL_JUDGE`, all `claude-haiku-5-5` by
+  default (model policy in `docs/PROGRESS.md`). Builds call `Settings.model_for("fast" | "strong")`.
   Verify the current IDs in the Anthropic docs when you first go live.
+- `LLM_PROVIDER=openrouter` points the same client at OpenRouter with its own key and free models.
+  Retries are capped at two and follow the wait the provider asks for; a used-up daily quota is not
+  retried. Strict tool use and prompt caching raise an error there instead of being ignored.
+- The Agent SDK has its own login: `SDK_AUTH=subscription` (default) or `api_key`.
 - Every live call passes through one wrapper that records model, tokens (incl. cache read/write),
   latency and cost into the current OTel span.
 
@@ -229,10 +233,16 @@ expected tool trajectory). Categories: genuine, false positive, ambiguous
 
 ```
 LLM_MODE=mock                      # mock | live
+LLM_PROVIDER=anthropic             # anthropic | openrouter (everything except the Agent SDK)
 ANTHROPIC_API_KEY=
 MODEL_FAST=claude-haiku-5-5
-MODEL_STRONG=claude-sonnet-5-5
-MODEL_JUDGE=claude-sonnet-5-5
+MODEL_STRONG=claude-haiku-5-5
+MODEL_JUDGE=claude-haiku-5-5
+OPENROUTER_API_KEY=
+OPENROUTER_MODEL_FAST=nvidia/nemotron-3.5-lightning:free
+OPENROUTER_MODEL_STRONG=nvidia/nemotron-3-ultra-550b-a55b:free
+SDK_AUTH=subscription              # subscription | api_key
+SDK_MODEL=claude-haiku-5-5
 DATABASE_URL=postgresql://agent:agent@localhost:5432/agentdb
 CHECKPOINTER_BACKEND=postgres      # postgres | sqlite | memory
 MCP_TRANSPORT=stdio                # stdio | http

@@ -11,7 +11,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 |---|---|---|---|---|---|
 | 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Done | branch `week1` | 16 shipments, 17 events, 9 mock scripts, 118 tests. CI passes locally, first GitHub run pending |
 | 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 152 tests in total, 34 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
-| 02 | Build 2 Claude Agent SDK agent | 1.4 | Not Started | | |
+| 02 | Build 2 Claude Agent SDK agent | 1.4 | In Progress | branch `week1` | Offline part done, 216 tests in total. Live run on SH-0001 still to do |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Not Started | | tag `week1-done` |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Not Started | | |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Not Started | | |
@@ -31,7 +31,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 1.1 | Theory: ReAct pattern & agent-loop internals | 4 | Done | `docs/notes/week1_theory.md` |
 | 1.3a | Build 1: raw loop — Python | 2 | Done | `weeks/week1/raw_loop/python/`, `tests/unit/test_raw_loop.py` |
 | 1.3b | Build 1: raw loop — TypeScript | 2 | Done | `weeks/week1/raw_loop/ts/` |
-| 1.4 | Build 2: Claude Agent SDK | 4 | Not Started | |
+| 1.4 | Build 2: Claude Agent SDK | 4 | In Progress | `weeks/week1/sdk_agent/`, `tests/unit/test_sdk_agent.py` |
 | 1.5 | Structured outputs: strict + instructor/Pydantic | 4 | Not Started | |
 | 1.6 | Platform comparison write-up | 1 | Not Started | |
 | 1.7 | Industry variations reflection | 1 | Not Started | |
@@ -67,13 +67,49 @@ go in those cells.
 | Metric | Value | Where measured |
 |---|---|---|
 | Raw loop: tokens for one live run | 3,933 input + 1,240 output = 5,173 (SH-0003, 3 turns, `claude-sonnet-5-5`, 2026-12-14) | Phase 01, Python loop |
-| Raw loop vs SDK: lines of code | | Phase 02 |
+| Raw loop vs SDK: lines of code (no blanks, comments, docstrings, tests or replay) | 155 vs 308 for the file, 53 vs 25 for `run_agent` | Phase 02. The SDK file also does permissions, tool logging and auth |
 | Strict vs instructor: p50 latency, retries on bad input | TODO (live) | Phase 03 |
 | LangGraph vs CrewAI Crew vs Flow: LOC, time-to-correct, tokens per triage | tokens: TODO (live) | Phase 05 |
 | Golden-case pass rate (mock / live) | live: TODO (live) | Phase 07 |
 | Tokens & cost per triage: before caching / after caching | TODO (live) | Phase 10 |
 | Cost per 100 triages: strong-only vs routed | TODO (live) | Phase 10 |
 | Parallel vs sequential tool calls: wall-clock | TODO (live) | Phase 10 |
+
+## Live-spend log
+
+Every run against a real model goes here. API credit is about $4 in total. Estimates use the official
+prices below; a subscription run costs no API credit but counts towards the plan's usage limits.
+
+| Date | Phase | Provider | Model | Requests | Tokens in / out | Estimated $ |
+|---|---|---|---|---|---|---|
+| 2026-12-14 | 01 | anthropic (API key) | `claude-sonnet-5-5` | 3 | 3,933 / 1,240 | 0.0203 |
+
+Prices per million tokens, from the official pricing page on 2026-12-15:
+
+| Model | Input | 5 min cache write | Cache read | Output |
+|---|---|---|---|---|
+| `claude-haiku-5-5`, prompt up to 100,000 tokens | $0.10 | $0.125 | $0.01 | $0.50 |
+| `claude-haiku-5-5`, longer prompt | $0.50 | $0.625 | $0.05 | $2.50 |
+| `claude-sonnet-5-5` | $2.00 | $2.50 | $0.10 | $10.00 |
+
+## Model policy
+
+- Every live Anthropic call uses `claude-haiku-5-5`, `MODEL_STRONG` and `MODEL_JUDGE` included.
+- Sonnet only where a measurement needs two models (Phase 10 routing). Even there, measure tokens on
+  Haiku first and calculate the Sonnet cost from the table. Mark each number as measured or calculated.
+- Before a live run: state provider, model, request count and estimated cost, and wait for an OK.
+
+What Haiku 5.5 supports, read in the official docs on 2026-12-15. Not tried live unless it says so.
+
+| Feature | Haiku 5.5 | Phases |
+|---|---|---|
+| Strict tool use and structured outputs | Supported, listed on both pages | 03 |
+| Forced `tool_choice` (`any`, `tool`) | Accepted, and the reply then skips thinking. Sonnet 5.5 rejects it with a 400 | 03 |
+| Prompt caching | Minimum 512 tokens. A shorter prompt is not cached and gives no error | 10 |
+| Pre-warm with `max_tokens: 0` | Documented. Rejected together with a forced `tool_choice`, structured outputs or streaming | 10 |
+| Thinking | Adaptive and on by default. `budget_tokens` gives a 400. Default effort is `medium` | all |
+| `max_tokens` | Up to 128,000, and thinking counts towards it. Our 16,000 stays | all |
+| `temperature`, `top_p`, `top_k` | Rejected, so leave them out of judge and eval settings | 07 |
 
 ## Decisions
 
@@ -95,6 +131,10 @@ files where they disagree; "Affects" lists the phases to watch.
 | 16 | `raw_payload` is a typed `RawPayload` with a freeform `notes` field | 00 |
 | 17 | `notify_customer` outbox is a JSONL file until Phase 04, then Postgres | 00, 04 |
 | 18 | CrewAI and MAF projects are excluded from the uv workspace | 00, 05, 13 |
+| 19 | `SDK_AUTH=subscription` (default) or `api_key`. With `subscription` the API key never reaches the CLI | 02 |
+| 20 | `LLM_PROVIDER=anthropic` (default) or `openrouter` for everything except the Agent SDK. Builds ask `Settings.model_for(tier)` for the model ID | 01, 03–12 |
+| 21 | Strict tool use, prompt caching and the Agent SDK stop with "requires LLM_PROVIDER=anthropic" on another provider. The client checks this on every request | 02, 03, 10 |
+| 22 | Logs and spans record provider and model | 01, 02, 08 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -115,6 +155,13 @@ Record every place the real library API or a decision differs from the document,
 | 01 | 1.3: any stop reason other than `tool_use` is the final answer | Only `end_turn` with text is; everything else returns `needs_human_review` | A refusal or a cut-off answer is not a recommendation |
 | 01 | 1.3: `run_agent(user_message: str)` | Takes an `ExceptionEvent` | Phase file; the input is validated before the loop starts |
 | 01 | 1.3: a `fixtures/` copy and `tools.py` per language | Python imports `shipdesk_core`; TypeScript repeats the two lookups but reads the shared `fixtures/` | One copy of the data. TypeScript can't import the Python package |
+| 02 | 1.4: `AgentDefinition(name=..., system_prompt=..., permission_mode=...)` | `query()` with `ClaudeAgentOptions` | `AgentDefinition` describes subagents and has no `name` or `system_prompt`. The main agent is set up through the options |
+| 02 | 1.4: `permission_mode="acceptEdits"`, tools listed by name | `permission_mode="default"`, `tools=[]`, `allowed_tools` left empty | Anything in `allowed_tools` is approved before the callback is asked |
+| 02 | 1.4: the callback blocks every tool the agent shouldn't need | The callback plus a check of the session's tool list | The CLI refuses tools it doesn't have on its own, without asking the callback or the hooks. Those calls are logged from the message stream |
+| 02 | 1.4: a hook logs every call and result | `PostToolUse` and `PostToolUseFailure` | A tool that returns an error only fires the second one |
+| 02 | Nothing about the CLI | The package includes the Claude Code CLI, version 2.1.347 | The SDK runs it as a subprocess, so the dev install is about 150 MB larger. It is in its own `week1` group |
+| 02 | Phase file: mock tests for the callback and hook only | Mock mode also replays a whole run offline | Mock mode must always work |
+| 02 | 1.3 / 1.4: Sonnet | Haiku 5.5 for every live call, see the model policy | Budget |
 | 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
 
 ### Library notes to verify
@@ -124,7 +171,6 @@ installed package or the official docs.
 
 | Phase | Expectation |
 |---|---|
-| 02 | `permission_mode` belongs on the Agent SDK options object, not `AgentDefinition`; the SDK needs the Claude Code CLI |
 | 05 | CrewAI model calls can't be mocked easily, so Crew tests are mostly `live`; Flow pause/resume across a restart may not be supported |
 | 07 | DeepEval's judge defaults to OpenAI; set it to Anthropic via `MODEL_JUDGE` |
 | 07 | Golden cases and trajectory tests live in `evals/`, not `tests/` as in the curriculum's capstone layout |
@@ -133,9 +179,9 @@ installed package or the official docs.
 
 ## Open questions / manual steps for the developer
 
-- Phase 03, start here: Claude Sonnet 5.5 (our `MODEL_STRONG` and `MODEL_JUDGE`) rejects a forced
-  `tool_choice` (`any` or `tool`) with a 400, according to the API docs. Not tried live yet. Our mock
-  accepts it, so a forced call would pass every mock test and fail live.
+- Phase 03, start here: Claude Haiku 5.5, our current model, accepts a forced `tool_choice` (`any` or
+  `tool`), but Sonnet 5.5 rejects it with a 400, according to the API docs. Not tried live yet. Our mock
+  accepts it, so a forced call would pass every mock test and break when `MODEL_STRONG` becomes Sonnet.
   - Strict path: use `tool_choice: auto` with `strict: true` and tell the model to call the submit
     tool, or use native structured outputs (`output_config.format`).
   - `instructor` path: check which modes force a tool call, and pick one that doesn't.
@@ -148,5 +194,10 @@ installed package or the official docs.
   Suggestion: the executor fills a fixed template, so model text never reaches the customer.
 - Phase 06: an external MCP client that can call `notify_customer` would bypass the approval gate.
   Suggestion: give `notify:write` to the executor only and leave the tool out of the stdio server.
+- Phase 07: `MODEL_JUDGE` has no OpenRouter counterpart yet. Decide whether the judge may use one.
+- Phase 08: put provider and model on every model span (decision 22).
+- OpenRouter: the two default models list tool support in OpenRouter's model data (checked
+  2026-12-15), but no request has been sent yet. Free models come and go, so check the list again
+  before a run. Their providers may keep prompts; send synthetic data only.
 - Phase 08: add the Langfuse Cloud keys to `.env`.
 - Any time: run the `TODO (live)` measurements with `LLM_MODE=live`.

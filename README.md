@@ -7,8 +7,9 @@ exceptions across three carriers: DHL, Maersk and a regional ground carrier. It 
 evidence, returns a schema-validated recommendation, and waits for a person to approve costly
 actions such as a reroute.
 
-> Status: early build. The shared core package, the test data, the mock model client and the first
-> learning build (a raw agent loop) exist so far. All shipments, customers and carrier data here are synthetic.
+> Status: early build. The shared core package, the test data, the mock model client and the first two
+> learning builds (a raw agent loop and the same agent on the Claude Agent SDK) exist so far. All
+> shipments, customers and carrier data here are synthetic.
 
 ## Quick start
 
@@ -21,7 +22,9 @@ docker compose up -d postgres
 ```
 
 No API key is needed: the default `LLM_MODE=mock` replays scripted model answers. For live mode, copy
-`.env.example` to `.env`, set `ANTHROPIC_API_KEY` and change `LLM_MODE` to `live`.
+`.env.example` to `.env`, set `ANTHROPIC_API_KEY` and change `LLM_MODE` to `live`. Live calls use Claude
+Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` and
+`OPENROUTER_API_KEY`; strict tool use, prompt caching and the Agent SDK need `anthropic`.
 
 ## Commands
 
@@ -31,6 +34,7 @@ No API key is needed: the default `LLM_MODE=mock` replays scripted model answers
 | `uv run poe test` | Tests only |
 | `uv run poe fmt` | Format and autofix |
 | `uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0003` | Triage one sample event with the raw loop |
+| `uv run python -m weeks.week1.sdk_agent.triage_agent --shipment SH-0001` | The same on the Claude Agent SDK (offline replay in mock mode) |
 
 ## Curriculum map
 
@@ -38,7 +42,7 @@ No API key is needed: the default `LLM_MODE=mock` replays scripted model answers
 |---|---|---|---|
 | 1.1 Agent loop & ReAct | [`docs/notes/week1_theory.md`](docs/notes/week1_theory.md) | 01 | done |
 | 1.3 Build 1 raw loop (Py + TS) | [`weeks/week1/raw_loop/`](weeks/week1/raw_loop/README.md) | 01 | done |
-| 1.4 Build 2 Claude Agent SDK | `weeks/week1/sdk_agent/` | 02 | planned |
+| 1.4 Build 2 Claude Agent SDK | [`weeks/week1/sdk_agent/`](weeks/week1/sdk_agent/README.md) | 02 | live run pending |
 | 1.5 Structured outputs (strict vs instructor) | `weeks/week1/structured/` | 03 | planned |
 | 1.6 Platform comparison | `docs/comparisons/week1_architecture.md` | 03 | planned |
 | 1.7 / 2.7 / 3.7 Industry variations | `docs/industry_variations.md` | 03, 06, 09 | planned |
