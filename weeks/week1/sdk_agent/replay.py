@@ -56,7 +56,7 @@ async def replay(
                 "cwd": "",
                 "tool_name": name,
                 "tool_input": tool_input,
-                "tool_response": result,
+                "tool_response": result["content"],
                 "tool_use_id": call_id,
             }
             await callbacks.on_tool_result(data, call_id, {"signal": None})
