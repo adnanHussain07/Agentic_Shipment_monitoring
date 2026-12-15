@@ -10,7 +10,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | Phase | Scope | Curriculum | Status | Commit / tag | Notes |
 |---|---|---|---|---|---|
 | 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Done | branch `week1` | 16 shipments, 17 events, 9 mock scripts, 118 tests. CI passes locally, first GitHub run pending |
-| 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 148 tests in total, 30 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
+| 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 152 tests in total, 34 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
 | 02 | Build 2 Claude Agent SDK agent | 1.4 | Not Started | | |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Not Started | | tag `week1-done` |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Not Started | | |
@@ -141,6 +141,9 @@ installed package or the official docs.
   - `instructor` path: check which modes force a tool call, and pick one that doesn't.
   - Mock: decide whether it should reject a forced `tool_choice` for these models, and how it returns
     the final answer with `auto`. It sends text today (decision 14).
+- Phase 04: should specialists see `customer_ref`? `get_shipment_history` sends it to the model, and
+  the live Phase 01 run repeated it in its answer. The data is synthetic and the turn log leaves it
+  out. Suggestion: drop it from what the model sees and let the executor look it up.
 - Phase 04: who writes the `notify_customer` message? `TriageResult` has no message field.
   Suggestion: the executor fills a fixed template, so model text never reaches the customer.
 - Phase 06: an external MCP client that can call `notify_customer` would bypass the approval gate.
