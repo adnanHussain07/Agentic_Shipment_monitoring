@@ -8,9 +8,13 @@ from anthropic.types import Message, TextBlock, ToolResultBlockParam, ToolUseBlo
 from shipdesk_core.fixtures import load_events
 from shipdesk_core.llm import MockAnthropic, MockMessages, MockScript, load_mock_scripts
 from shipdesk_core.schemas import ToolError, TriageResult
+from shipdesk_core.settings import Settings
+from shipdesk_core.tools import TOOLS
 
 from weeks.week1.raw_loop.python import agent
 from weeks.week1.raw_loop.python.agent import (
+    MAX_TOKENS,
+    SYSTEM,
     NeedsHumanReview,
     check_tool_results,
     main,
@@ -35,10 +39,14 @@ class RecordingMessages(MockMessages):
     def __init__(self, scripts: Sequence[MockScript]) -> None:
         super().__init__(scripts)
         self.requests: list[list[Any]] = []
+        self.settings: list[dict[str, Any]] = []
+        self.replies: list[Message] = []
 
     def create(self, **kwargs: Any) -> Message:
         self.requests.append(list(kwargs["messages"]))
-        return super().create(**kwargs)
+        self.settings.append({k: v for k, v in kwargs.items() if k != "messages"})
+        self.replies.append(super().create(**kwargs))
+        return self.replies[-1]
 
 
 class FixedMessages(MockMessages):
@@ -77,6 +85,11 @@ def result_for(call_id: str) -> ToolResultBlockParam:
     return {"type": "tool_result", "tool_use_id": call_id, "content": "{}"}
 
 
+def recording(*scripts: MockScript) -> tuple[RecordingMessages, MockAnthropic]:
+    messages = RecordingMessages(scripts or list(SCRIPTS.values()))
+    return messages, client_with(messages)
+
+
 def endless_script(turns: int) -> MockScript:
     script = SCRIPTS["customs_hold_ordinary_day"]
     return script.model_copy(update={"turns": [script.turns[0]] * turns})
@@ -91,8 +104,8 @@ def test_every_scripted_case_reaches_its_final_answer(script: MockScript) -> Non
 
 
 def test_parallel_results_are_paired_with_their_calls() -> None:
-    messages = RecordingMessages(list(SCRIPTS.values()))
-    run_agent(EVENTS["EV-0002"], client=client_with(messages))
+    messages, client = recording()
+    run_agent(EVENTS["EV-0002"], client=client)
     assistant, user = messages.requests[-1][-2:]
     calls = [b for b in assistant["content"] if isinstance(b, ToolUseBlock)]
     assert [call.input["country_code"] for call in calls] == ["CN", "NL"]
@@ -102,8 +115,8 @@ def test_parallel_results_are_paired_with_their_calls() -> None:
 
 
 def test_endless_tool_calls_stop_at_max_turns() -> None:
-    messages = RecordingMessages([endless_script(turns=50)])
-    result = run_agent(EVENTS["EV-0003"], max_turns=3, client=client_with(messages))
+    messages, client = recording(endless_script(turns=50))
+    result = run_agent(EVENTS["EV-0003"], max_turns=3, client=client)
     assert result == NeedsHumanReview(reason="max_turns", turns=3, stop_reason="tool_use")
     assert len(messages.requests) == 3
 
@@ -142,8 +155,8 @@ def test_a_crashing_tool_does_not_crash_the_loop(monkeypatch: pytest.MonkeyPatch
         raise RuntimeError("secret path C:/internal")
 
     monkeypatch.setattr(agent, "call_tool", crash)
-    messages = RecordingMessages(list(SCRIPTS.values()))
-    assert isinstance(run_agent(EVENTS["EV-0001"], client=client_with(messages)), str)
+    messages, client = recording()
+    assert isinstance(run_agent(EVENTS["EV-0001"], client=client), str)
     result = messages.requests[-1][-1]["content"][0]
     assert result["is_error"] is True
     assert ToolError.model_validate_json(result["content"]).error == "upstream_unavailable"
@@ -152,13 +165,50 @@ def test_a_crashing_tool_does_not_crash_the_loop(monkeypatch: pytest.MonkeyPatch
 
 @pytest.mark.parametrize(
     ("stop_reason", "text"),
-    [("refusal", "No."), ("max_tokens", "The hold is"), ("end_turn", "  ")],
+    [("refusal", "No."), ("max_tokens", "The hold is"), ("end_turn", "  "), ("tool_use", "Hm.")],
 )
 def test_an_incomplete_response_goes_to_a_human(stop_reason: Any, text: str) -> None:
     client = client_with(FixedMessages(stop_reason, text))
     assert run_agent(EVENTS["EV-0001"], client=client) == NeedsHumanReview(
         reason="incomplete_response", turns=1, stop_reason=stop_reason
     )
+
+
+def test_the_whole_assistant_turn_is_sent_back() -> None:
+    script = SCRIPTS["customs_hold_holiday"]
+    talking = script.model_copy(
+        update={"turns": [t.model_copy(update={"text": "Checking."}) for t in script.turns]}
+    )
+    messages, client = recording(talking)
+    run_agent(EVENTS["EV-0001"], client=client)
+    for reply, request in zip(messages.replies, messages.requests[1:], strict=False):
+        assistant = request[-2]
+        assert assistant == {"role": "assistant", "content": reply.content}
+        assert [b.type for b in assistant["content"]] == ["text", "tool_use"]
+
+
+def test_each_request_carries_the_prompt_tools_and_limits() -> None:
+    messages, client = recording()
+    run_agent(EVENTS["EV-0002"], client=client)
+    assert len(messages.settings) == 3
+    for sent in messages.settings:
+        assert sent["system"] == SYSTEM
+        assert sent["tools"] == TOOLS
+        assert sent["max_tokens"] == MAX_TOKENS
+        assert sent["model"] == Settings().model_strong
+
+
+def test_a_pairing_bug_stops_the_run_before_the_next_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def wrong_id(call: ToolUseBlock) -> ToolResultBlockParam:
+        return result_for("toolu_wrong")
+
+    monkeypatch.setattr(agent, "run_tool", wrong_id)
+    messages, client = recording()
+    with pytest.raises(ValueError, match="toolu_wrong"):
+        run_agent(EVENTS["EV-0001"], client=client)
+    assert len(messages.requests) == 1
 
 
 def test_every_turn_is_logged_without_message_text(log_path: Path) -> None:

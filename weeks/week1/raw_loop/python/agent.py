@@ -143,7 +143,8 @@ def run_agent(
             ),
         )
 
-        if stop_reason == "tool_use":
+        # note: a tool_use stop with no tool block would send the api an empty turn
+        if stop_reason == "tool_use" and calls:
             # note: send back every block, the API wants the thinking blocks too
             messages.append({"role": "assistant", "content": response.content})
             results = [run_tool(call) for call in calls]

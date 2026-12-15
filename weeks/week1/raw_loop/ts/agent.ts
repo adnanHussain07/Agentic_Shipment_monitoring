@@ -62,10 +62,11 @@ async function runAgent(
     });
     stopReason = response.stop_reason;
 
-    if (stopReason === "tool_use") {
+    const calls = response.content.filter((b) => b.type === "tool_use");
+    // note: a tool_use stop with no tool block would send the api an empty turn
+    if (stopReason === "tool_use" && calls.length > 0) {
       messages.push({ role: "assistant", content: response.content });
       // note: map keeps the order, and all results go back in one message
-      const calls = response.content.filter((b) => b.type === "tool_use");
       messages.push({ role: "user", content: calls.map(runTool) });
       continue;
     }
