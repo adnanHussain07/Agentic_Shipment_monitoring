@@ -53,6 +53,7 @@ class TurnLog(Contract):
     event_id: str
     logged_at: dt.datetime
     mode: Literal["mock", "live"]
+    provider: Literal["anthropic", "openrouter"]
     model: str
     turn: int
     role: Literal["assistant"] = "assistant"
@@ -117,7 +118,7 @@ def run_agent(
 
     for turn in range(1, max_turns + 1):
         response = client.messages.create(
-            model=settings.model_strong,
+            model=settings.model_for("strong"),
             max_tokens=MAX_TOKENS,
             system=SYSTEM,
             tools=TOOLS,
@@ -132,6 +133,7 @@ def run_agent(
                 event_id=event.event_id,
                 logged_at=dt.datetime.now(dt.UTC),
                 mode="mock" if isinstance(client, MockAnthropic) else "live",
+                provider=settings.llm_provider,
                 model=response.model,
                 turn=turn,
                 stop_reason=stop_reason,

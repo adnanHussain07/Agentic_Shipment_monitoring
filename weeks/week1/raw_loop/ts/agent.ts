@@ -54,7 +54,7 @@ async function runAgent(
 
   for (let turn = 1; turn <= maxTurns; turn++) {
     const response = await create({
-      model: process.env.MODEL_STRONG || "claude-sonnet-5-5",
+      model: modelId(),
       max_tokens: 16_000,
       system: SYSTEM,
       tools: TOOLS,
@@ -91,8 +91,32 @@ async function runAgent(
   };
 }
 
+function useOpenRouter(): boolean {
+  const provider = process.env.LLM_PROVIDER || "anthropic";
+  if (provider !== "anthropic" && provider !== "openrouter") {
+    throw new Error("LLM_PROVIDER must be anthropic or openrouter");
+  }
+  return provider === "openrouter";
+}
+
+function modelId(): string {
+  return useOpenRouter()
+    ? process.env.OPENROUTER_MODEL_STRONG || "nvidia/nemotron-3-ultra-550b-a55b:free"
+    : process.env.MODEL_STRONG || "claude-haiku-5-5";
+}
+
+function liveClient(): Anthropic {
+  const name = useOpenRouter() ? "OPENROUTER_API_KEY" : "ANTHROPIC_API_KEY";
+  const key = process.env[name];
+  if (!key) throw new Error(`LLM_MODE=live needs ${name}`);
+  // note: no retries here, each one counts towards the free daily quota
+  return useOpenRouter()
+    ? new Anthropic({ authToken: key, baseURL: "https://openrouter.ai/api", maxRetries: 0 })
+    : new Anthropic({ apiKey: key, baseURL: "https://api.anthropic.com" });
+}
+
 function liveCreate(): CreateMessage {
-  const client = new Anthropic();
+  const client = liveClient();
   return (params) => client.messages.create(params);
 }
 

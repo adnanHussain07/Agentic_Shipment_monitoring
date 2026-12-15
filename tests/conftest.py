@@ -5,3 +5,6 @@ import pytest
 def _mock_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     # note: env vars win over .env, so a live .env can't make the tests spend money
     monkeypatch.setenv("LLM_MODE", "mock")
+    # note: same for these, a developer may keep them set to something else
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("SDK_AUTH", "subscription")

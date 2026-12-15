@@ -11,9 +11,14 @@ from anthropic.types import Message, TextBlock, ToolUseBlock, Usage
 from pydantic import Field, JsonValue
 
 from shipdesk_core.paths import fixtures_dir
+from shipdesk_core.providers import OPENROUTER_BASE_URL, OpenRouterMiddleware
 from shipdesk_core.schemas import Contract, ShipmentId, TriageResult
 from shipdesk_core.settings import Settings
 from shipdesk_core.tools import DISPATCH
+
+ANTHROPIC_BASE_URL = "https://api.anthropic.com"
+# note: retries count towards the free daily quota too, so keep this low
+MAX_RETRIES = 2
 
 
 class MockToolCall(Contract):
@@ -208,21 +213,37 @@ class AsyncMockAnthropic:
         self.messages = AsyncMockMessages(load_mock_scripts() if scripts is None else scripts)
 
 
-def _api_key(settings: Settings) -> str:
-    if settings.anthropic_api_key is None:
-        raise ValueError("LLM_MODE=live needs ANTHROPIC_API_KEY. Set it in .env or use mock mode.")
-    return settings.anthropic_api_key.get_secret_value()
+def _live_options(settings: Settings) -> dict[str, Any]:
+    """Pass the key and URL explicitly, so a key never goes to the other provider."""
+    if settings.llm_provider == "openrouter":
+        name, key = "OPENROUTER_API_KEY", settings.openrouter_api_key
+    else:
+        name, key = "ANTHROPIC_API_KEY", settings.anthropic_api_key
+    if key is None:
+        raise ValueError(f"LLM_MODE=live needs {name}. Set it in .env or use mock mode.")
+    if settings.llm_provider == "openrouter":
+        return {
+            "auth_token": key.get_secret_value(),
+            "base_url": OPENROUTER_BASE_URL,
+            "max_retries": MAX_RETRIES,
+            "middleware": [OpenRouterMiddleware()],
+        }
+    return {
+        "api_key": key.get_secret_value(),
+        "base_url": ANTHROPIC_BASE_URL,
+        "max_retries": MAX_RETRIES,
+    }
 
 
 def get_client(settings: Settings | None = None) -> Anthropic | MockAnthropic:
     settings = settings or Settings()
     if settings.llm_mode == "mock":
         return MockAnthropic()
-    return Anthropic(api_key=_api_key(settings))
+    return Anthropic(**_live_options(settings))
 
 
 def get_async_client(settings: Settings | None = None) -> AsyncAnthropic | AsyncMockAnthropic:
     settings = settings or Settings()
     if settings.llm_mode == "mock":
         return AsyncMockAnthropic()
-    return AsyncAnthropic(api_key=_api_key(settings))
+    return AsyncAnthropic(**_live_options(settings))

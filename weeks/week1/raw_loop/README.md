@@ -39,7 +39,7 @@ calls a real model and costs money. A blank `ANTHROPIC_API_KEY` in the shell doe
 in `.env` off; use `LLM_MODE=mock` for that.
 
 Each turn adds a line to `data/week1_raw_loop.jsonl` with the stop reason, tool names and token
-counts. Message text is left out, so no customer data ends up in the log. The `mode` field tells mock
+counts, the provider and the model. Message text is left out, so no customer data ends up in the log. The `mode` field tells mock
 token counts (made up) from live ones.
 
 ## Lesson 1: every tool call needs its own result

@@ -195,7 +195,7 @@ def test_each_request_carries_the_prompt_tools_and_limits() -> None:
         assert sent["system"] == SYSTEM
         assert sent["tools"] == TOOLS
         assert sent["max_tokens"] == MAX_TOKENS
-        assert sent["model"] == Settings().model_strong
+        assert sent["model"] == Settings().model_for("strong")
 
 
 def test_a_pairing_bug_stops_the_run_before_the_next_request(
@@ -219,6 +219,7 @@ def test_every_turn_is_logged_without_message_text(log_path: Path) -> None:
     assert [r["stop_reason"] for r in rows] == ["tool_use", "tool_use", "end_turn"]
     assert [len(r["tools"]) for r in rows] == [1, 2, 0]
     assert all(r["role"] == "assistant" and r["mode"] == "mock" for r in rows)
+    assert all(r["provider"] == "anthropic" and r["model"] for r in rows)
     assert all(r["input_tokens"] > 0 and r["output_tokens"] > 0 for r in rows)
     assert len({r["run_id"] for r in rows}) == 1
     assert "CUST-" not in raw

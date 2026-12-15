@@ -13,7 +13,8 @@ It runs in mock mode unless `LLM_MODE` is `live`, and replays the scripts in
 type check. This folder is not part of CI.
 
 For a live run, set `LLM_MODE` to `live` and `ANTHROPIC_API_KEY` in your shell. Unlike the Python
-version, this one does not read `.env`. Live runs cost money.
+version, this one does not read `.env`. Live runs cost money. `LLM_PROVIDER=openrouter` works here too,
+with `OPENROUTER_API_KEY`.
 
 | File | What is in it |
 |---|---|
