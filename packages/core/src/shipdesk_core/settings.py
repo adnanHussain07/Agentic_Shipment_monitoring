@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     sdk_auth: Literal["subscription", "api_key"] = "subscription"
     sdk_model: str = "claude-haiku-5-5"
 
-    database_url: SecretStr = SecretStr("postgresql://agent:agent@localhost:5432/agentdb")
+    database_url: SecretStr = SecretStr("postgresql://agent:agent@127.0.0.1:5432/agentdb")
     checkpointer_backend: Literal["postgres", "sqlite", "memory"] = "postgres"
 
     mcp_transport: Literal["stdio", "http"] = "stdio"

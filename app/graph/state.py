@@ -1,0 +1,116 @@
+"""Everything a paused run needs to continue in another process."""
+
+import operator
+from typing import Annotated, Literal, Protocol, TypedDict
+
+from pydantic import AwareDatetime, Field, JsonValue
+from shipdesk_core.schemas import (
+    Action,
+    CarrierId,
+    Contract,
+    EdiCode,
+    ExceptionEvent,
+    ExceptionType,
+    ShipmentId,
+    TriageResult,
+)
+
+ReviewReason = Literal[
+    "max_turns",
+    "incomplete_response",
+    "no_tool_call",
+    "invalid_output",
+    "wrong_shipment",
+    "no_successful_lookup",
+]
+DecisionValue = Literal["approved", "rejected"]
+
+
+class PriorVerdict(Contract):
+    """No freeform text, so a carrier note can't reach a later run through memory."""
+
+    shipment_id: ShipmentId
+    carrier: CarrierId
+    event_code: EdiCode
+    occurred_at: AwareDatetime
+    exception_type: ExceptionType
+    is_false_positive: bool
+    recommended_action: Action
+    human_decision: DecisionValue | None
+
+
+class LookupCall(Contract):
+    name: str
+    input: dict[str, JsonValue]
+    is_error: bool
+
+
+class ModelUsage(Contract):
+    provider: Literal["anthropic", "openrouter"]
+    model: str
+    input_tokens: int
+    output_tokens: int
+    cache_creation_input_tokens: int
+    cache_read_input_tokens: int
+
+
+class CarrierFinding(Contract):
+    carrier: CarrierId
+    lookups: list[LookupCall]
+    prior_verdicts: list[PriorVerdict]
+    result: TriageResult
+    review_reason: ReviewReason | None = None
+
+
+class ApprovalRequest(Contract):
+    """What the person sees while the run waits."""
+
+    shipment_id: ShipmentId
+    action: Action
+    tainted: bool
+    triage_result: TriageResult
+
+
+class HumanDecision(Contract):
+    decision: DecisionValue
+    by: str = Field(min_length=1, pattern=r"\S")
+    decided_at: AwareDatetime
+
+
+class Execution(Contract):
+    """What the executor did. No carrier is ever called, so a reroute is only a stub."""
+
+    action: Action
+    status: Literal["queued", "recorded", "recorded_stub", "failed"]
+    detail: str
+
+
+class TriageState(TypedDict, total=False):
+    event: ExceptionEvent
+    thread_id: str
+    trace_id: str
+    tainted: bool
+    model_used: str
+    usage: Annotated[list[ModelUsage], operator.add]
+    # note: the reducer appends, a plain field would be overwritten
+    carrier_findings: Annotated[list[CarrierFinding], operator.add]
+    triage_result: TriageResult | None
+    needs_human_approval: bool
+    human_decision: HumanDecision | None
+    execution: Execution | None
+
+
+class Node(Protocol):
+    # note: langgraph wants the argument to be called state
+    def __call__(self, state: TriageState) -> TriageState: ...
+
+
+# note: the only classes a checkpoint may load. anything else in the table is refused
+CHECKPOINT_TYPES = (
+    ExceptionEvent,
+    TriageResult,
+    ModelUsage,
+    CarrierFinding,
+    HumanDecision,
+    Execution,
+)

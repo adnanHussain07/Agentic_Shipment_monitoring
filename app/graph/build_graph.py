@@ -1,0 +1,31 @@
+"""Wires the nodes together: carrier, approval, executor, case."""
+
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+from shipdesk_core.settings import Settings
+
+from app.graph.approval import after_approval, human_approval_node
+from app.graph.carrier_agents import ModelClient, carrier_agents
+from app.graph.checkpointer import Persistence
+from app.graph.executor import make_close_case, make_executor
+from app.graph.state import TriageState
+from app.graph.supervisor import route_to_carrier
+
+TriageGraph = CompiledStateGraph[TriageState, None, TriageState, TriageState]
+
+
+def build_graph(client: ModelClient, persistence: Persistence, settings: Settings) -> TriageGraph:
+    graph = StateGraph(TriageState)
+    agents = carrier_agents(client, persistence.store, settings)
+    for name, agent in agents.items():
+        graph.add_node(name, agent)
+        graph.add_edge(name, "human_approval")
+    graph.add_node("human_approval", human_approval_node)
+    graph.add_node("executor", make_executor(persistence.store))
+    graph.add_node("close_case", make_close_case(persistence.store))
+
+    graph.add_conditional_edges(START, route_to_carrier, list(agents))
+    graph.add_conditional_edges("human_approval", after_approval, ["executor", "close_case"])
+    graph.add_edge("executor", "close_case")
+    graph.add_edge("close_case", END)
+    return graph.compile(checkpointer=persistence.checkpointer)
