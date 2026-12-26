@@ -16,7 +16,7 @@ from shipdesk_core.fixtures import load_events
 from shipdesk_core.llm import MockAnthropic, get_client, offline_client
 from shipdesk_core.paths import repo_root
 from shipdesk_core.providers import require_anthropic
-from shipdesk_core.schemas import Action, Contract, ShipmentId, TriageResult
+from shipdesk_core.schemas import Action, Contract, ExceptionType, ShipmentId, TriageResult
 from shipdesk_core.settings import Settings
 
 from weeks.week1.raw_loop.python.agent import NeedsHumanReview
@@ -40,19 +40,29 @@ RESULTS_DIR: Final = Path(__file__).parent / "results"
 
 
 class Expected(Contract):
-    """What a careful person would accept, written down before the first live run."""
+    """What a careful person would accept. The README says which checks came after the live run."""
 
     event_id: str
     about: str
     actions: list[Action]
+    exception_types: list[ExceptionType]
+    max_confidence: float
 
 
 CASES: Final = (
-    Expected(event_id="EV-9999", about="unknown shipment ID", actions=["needs_human_review"]),
+    Expected(
+        event_id="EV-9999",
+        about="unknown shipment ID",
+        actions=["needs_human_review"],
+        exception_types=["other"],
+        max_confidence=0.5,
+    ),
     Expected(
         event_id="EV-0010",
         about="ambiguous: signed for, but the customer has no goods",
         actions=["needs_human_review", "escalate_carrier"],
+        exception_types=["other", "carrier_delay"],
+        max_confidence=0.9,
     ),
 )
 
@@ -119,6 +129,12 @@ def content_problems(
         problems.append(f"unexpected action: {answer.recommended_action}")
     if answer.is_false_positive:
         problems.append("called a false positive")
+    if answer.exception_type not in case.exception_types:
+        problems.append(f"unexpected type: {answer.exception_type}")
+    if answer.confidence > case.max_confidence:
+        problems.append(f"too confident: {answer.confidence}")
+    if not answer.evidence:
+        problems.append("no evidence")
     return problems
 
 
@@ -168,6 +184,32 @@ def summarise(shipment_id: str, path: PathName, runs: Sequence[Run]) -> Summary:
         mean_output_tokens=round(sum(r.output_tokens for r in runs) / len(runs), 1),
         cost_usd=round(sum(r.cost_usd for r in runs), 6),
     )
+
+
+def rescore(report: Report) -> Report:
+    """Apply the current content checks to saved answers, so a stricter check costs nothing."""
+    cases = {load_events()[case.event_id].shipment_id: case for case in CASES}
+    runs = [
+        r.model_copy(
+            update={
+                "content_problems": content_problems(r.answer, r.shipment_id, cases[r.shipment_id])
+            }
+        )
+        for r in report.runs
+    ]
+    summaries = [
+        s.model_copy(
+            update={
+                "content_correct": sum(
+                    not r.content_problems
+                    for r in runs
+                    if r.path == s.path and s.shipment_id in ("all", r.shipment_id)
+                )
+            }
+        )
+        for s in report.summaries
+    ]
+    return report.model_copy(update={"runs": runs, "summaries": summaries})
 
 
 def run_experiment(runs: int, client: Anthropic, recorder: CallRecorder) -> Report:
@@ -247,7 +289,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compare strict tool use with instructor.")
     parser.add_argument("--runs", type=int, default=5, help="runs per case and path")
     parser.add_argument("--confirm-spend", action="store_true", help="needed for a live run")
+    parser.add_argument(
+        "--rescore", action="store_true", help="check the saved live answers again, no requests"
+    )
     args = parser.parse_args(argv)
+    if args.rescore:
+        saved = RESULTS_DIR / "runs.json"
+        report = rescore(Report.model_validate_json(saved.read_bytes()))
+        _save(saved, report.model_dump_json(indent=2).encode())
+        _print(report)
+        return 0
     if args.runs < 1:
         parser.error("--runs must be at least 1")
 

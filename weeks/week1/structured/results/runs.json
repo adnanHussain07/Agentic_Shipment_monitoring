@@ -32,7 +32,7 @@
       "path": "instructor",
       "runs": 5,
       "schema_valid": 5,
-      "content_correct": 5,
+      "content_correct": 4,
       "text_replies": 0,
       "runs_with_retries": 0,
       "validation_retries": 0,
@@ -64,7 +64,7 @@
       "path": "instructor",
       "runs": 5,
       "schema_valid": 5,
-      "content_correct": 5,
+      "content_correct": 3,
       "text_replies": 0,
       "runs_with_retries": 0,
       "validation_retries": 0,
@@ -96,7 +96,7 @@
       "path": "instructor",
       "runs": 10,
       "schema_valid": 10,
-      "content_correct": 10,
+      "content_correct": 7,
       "text_replies": 0,
       "runs_with_retries": 0,
       "validation_retries": 0,
@@ -144,7 +144,9 @@
       "run": 1,
       "latency_s": 7.765,
       "schema_valid": true,
-      "content_problems": [],
+      "content_problems": [
+        "no evidence"
+      ],
       "requests": 1,
       "text_replies": 0,
       "validation_retries": 0,
@@ -200,7 +202,9 @@
       "run": 1,
       "latency_s": 4.614,
       "schema_valid": true,
-      "content_problems": [],
+      "content_problems": [
+        "no evidence"
+      ],
       "requests": 1,
       "text_replies": 0,
       "validation_retries": 0,
@@ -434,7 +438,9 @@
       "run": 3,
       "latency_s": 4.408,
       "schema_valid": true,
-      "content_problems": [],
+      "content_problems": [
+        "no evidence"
+      ],
       "requests": 1,
       "text_replies": 0,
       "validation_retries": 0,

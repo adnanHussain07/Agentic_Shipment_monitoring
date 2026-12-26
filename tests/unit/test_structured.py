@@ -16,7 +16,6 @@ from weeks.week1.raw_loop.python.agent import NeedsHumanReview
 from weeks.week1.structured import experiment
 from weeks.week1.structured.evidence import (
     FINAL_SYSTEM,
-    TOOL_CHOICE,
     Evidence,
     final_messages,
     gather_evidence,
@@ -24,10 +23,12 @@ from weeks.week1.structured.evidence import (
 from weeks.week1.structured.experiment import (
     CASES,
     PATHS,
+    Report,
     Triage,
     content_problems,
     main,
     request_limits,
+    rescore,
     run_experiment,
 )
 from weeks.week1.structured.instructor_path import triage_instructor
@@ -37,6 +38,7 @@ from weeks.week1.structured.strict_path import triage_strict
 EVENTS = load_events()
 SCRIPTS = {script.case: script for script in load_mock_scripts()}
 GOOD = SCRIPTS["delivery_dispute"].final.model_dump(mode="json")
+SAVED_RUNS = experiment.RESULTS_DIR / "runs.json"
 both_paths = pytest.mark.parametrize("triage", PATHS.values(), ids=PATHS.keys())
 
 Reply = dict[str, Any] | int
@@ -147,7 +149,8 @@ def test_the_paths_differ_only_in_the_tool(
         assert isinstance(triage(evidence, client), TriageResult)
     tools = [request.pop("tools") for request in sent]
     assert sent[0] == sent[1]
-    assert sent[0]["tool_choice"] == TOOL_CHOICE
+    # note: spelled out, comparing with our own constant would accept a forced choice
+    assert sent[0]["tool_choice"] == {"type": "auto", "disable_parallel_tool_use": True}
     assert sent[0]["system"] == FINAL_SYSTEM
     assert sent[0]["model"] == model
     assert [len(t) for t in tools] == [1, 1]
@@ -204,6 +207,26 @@ def test_instructor_gives_up_after_its_retries(
     assert isinstance(result, NeedsHumanReview)
     assert (result.reason, result.turns) == (reason, requests)
     assert len(sent) == requests
+
+
+@both_paths
+@pytest.mark.parametrize("stop_reason", ["refusal", "max_tokens"])
+def test_a_full_call_in_a_stopped_reply_is_not_an_answer(
+    stop_reason: str, triage: Triage, evidence: Evidence
+) -> None:
+    client, sent = scripted(submit(stop_reason))
+    result = triage(evidence, client)
+    assert isinstance(result, NeedsHumanReview)
+    assert (result.reason, result.turns) == ("incomplete_response", 1)
+    assert result.stop_reason == stop_reason
+    assert len(sent) == 1
+
+
+def test_instructor_counts_its_retries_before_a_refusal(evidence: Evidence) -> None:
+    client, _ = scripted(submit(confidence=7), submit("refusal"))
+    result = triage_instructor(evidence, client)
+    assert isinstance(result, NeedsHumanReview)
+    assert (result.reason, result.turns) == ("incomplete_response", 2)
 
 
 @both_paths
@@ -285,6 +308,45 @@ def test_a_valid_shape_can_still_have_the_wrong_content() -> None:
     assert len(content_problems(wrong, "SH-0010", disputed)) == 3
     review = NeedsHumanReview(reason="no_tool_call", turns=1, stop_reason="end_turn")
     assert content_problems(review, "SH-9999", unknown) == ["no answer"]
+
+
+def test_a_made_up_answer_for_the_unknown_shipment_is_caught() -> None:
+    unknown, _ = CASES
+    answer = SCRIPTS["shipment_not_found"].final
+    assert content_problems(answer, "SH-9999", unknown) == []
+    made_up = answer.model_copy(
+        update={"exception_type": "customs_hold", "confidence": 0.99, "evidence": []}
+    )
+    assert content_problems(made_up, "SH-9999", unknown) == [
+        "unexpected type: customs_hold",
+        "too confident: 0.99",
+        "no evidence",
+    ]
+
+
+def test_the_saved_results_match_the_current_checks() -> None:
+    saved = Report.model_validate_json(SAVED_RUNS.read_bytes())
+    assert rescore(saved) == saved
+
+
+def test_rescoring_replaces_old_scores_without_a_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved = Report.model_validate_json(SAVED_RUNS.read_bytes())
+    old = saved.model_copy(
+        update={
+            "runs": [r.model_copy(update={"content_problems": []}) for r in saved.runs],
+            "summaries": [
+                s.model_copy(update={"content_correct": s.runs}) for s in saved.summaries
+            ],
+        }
+    )
+    target = tmp_path / "results" / "runs.json"
+    target.parent.mkdir()
+    target.write_text(old.model_dump_json(), encoding="utf-8")
+    monkeypatch.setattr(experiment, "get_client", lambda *_: pytest.fail("made a client"))
+    assert main(["--rescore"]) == 0
+    assert Report.model_validate_json(target.read_bytes()) == saved
 
 
 def test_the_experiment_counts_text_replies_and_retries(tmp_path: Path) -> None:

@@ -30,6 +30,8 @@ def _give_up(reply: object, turns: int) -> NeedsHumanReview:
 
 def triage_instructor(evidence: Evidence, client: Anthropic) -> TriageResult | NeedsHumanReview:
     patched = instructor.from_anthropic(client, mode=instructor.Mode.TOOLS)
+    replies: list[Message] = []
+    patched.on("completion:response", replies.append)
     try:
         answer = patched.messages.create(
             model=Settings().model_for("strong"),
@@ -49,5 +51,8 @@ def triage_instructor(evidence: Evidence, client: Anthropic) -> TriageResult | N
         return _give_up(exc.last_completion, exc.n_attempts)
     except IncompleteOutputException as exc:
         return _give_up(exc.last_completion, 1)
+    # note: instructor doesn't check the stop reason, a refused reply can still hold a full call
+    if replies[-1].stop_reason != "tool_use":
+        return _give_up(replies[-1], len(replies))
     # note: instructor returns its own subclass, callers should get the shared model
     return TriageResult.model_validate(answer.model_dump())
