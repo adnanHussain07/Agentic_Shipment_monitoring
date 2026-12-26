@@ -6,14 +6,22 @@ from collections.abc import Iterable, Mapping, Sequence
 from functools import lru_cache
 from typing import Any
 
+import httpx2
 from anthropic import Anthropic, AsyncAnthropic
 from anthropic.types import Message, TextBlock, ToolUseBlock, Usage
 from pydantic import Field, JsonValue
 
 from shipdesk_core.paths import fixtures_dir
+from shipdesk_core.providers import OPENROUTER_BASE_URL, OpenRouterMiddleware
 from shipdesk_core.schemas import Contract, ShipmentId, TriageResult
 from shipdesk_core.settings import Settings
 from shipdesk_core.tools import DISPATCH
+
+ANTHROPIC_BASE_URL = "https://api.anthropic.com"
+# note: retries count towards the free daily quota too, so keep this low
+MAX_RETRIES = 2
+# note: these answer a forced tool_choice with a 400, according to the api docs
+NO_FORCED_TOOL = re.compile(r"claude-((opus|sonnet)-5-[56]|(fable|mythos)-5-[12])\b")
 
 
 class MockToolCall(Contract):
@@ -79,12 +87,19 @@ def _answer_tool(choice: Mapping[str, Any], offered: Sequence[str]) -> str | Non
         if submit is None:
             raise ValueError("tool_choice 'any' needs a submit tool once the script is done")
         return submit
+    if choice["type"] == "auto":
+        # note: with no submit tool on offer the answer is plain text
+        return next((name for name in offered if name not in DISPATCH), None)
     return None
 
 
 def _fake_tokens(payload: object) -> int:
     # note: about 4 chars per token, good enough for cost code to have something to add up
     return max(1, len(json.dumps(payload, default=str)) // 4)
+
+
+def _error(kind: str, message: str) -> dict[str, JsonValue]:
+    return {"type": "error", "error": {"type": kind, "message": message}}
 
 
 def _unknown_case(shipment_id: str) -> MockScript:
@@ -141,6 +156,8 @@ class MockMessages:
         turn = sum(1 for m in history if m["role"] == "assistant")
         call_id = f"{script.case}_{turn}"
         choice = tool_choice or {"type": "auto"}
+        if choice["type"] in ("any", "tool") and NO_FORCED_TOOL.search(model):
+            raise ValueError(f"tool_choice {choice['type']!r} is not supported by {model}")
         offered = [tool["name"] for tool in tool_list]
         step = script.turns[turn] if turn < len(script.turns) else None
         calls = [c for c in step.tool_calls if c.name in offered] if step else []
@@ -201,6 +218,27 @@ class MockAnthropic:
         self.messages = MockMessages(load_mock_scripts() if scripts is None else scripts)
 
 
+def offline_client(mock: MockAnthropic | None = None) -> Anthropic:
+    """A real client that never leaves the process, for libraries that refuse a stand-in."""
+    messages = (mock or MockAnthropic()).messages
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path != "/v1/messages":
+            return httpx2.Response(404, json=_error("not_found_error", "only /v1/messages exists"))
+        try:
+            reply = messages.create(**json.loads(request.content))
+        except ValueError as exc:
+            return httpx2.Response(400, json=_error("invalid_request_error", str(exc)))
+        return httpx2.Response(200, json=reply.model_dump(mode="json"))
+
+    return Anthropic(
+        api_key="offline",
+        base_url=ANTHROPIC_BASE_URL,
+        max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(answer)),
+    )
+
+
 class AsyncMockAnthropic:
     """Async twin of MockAnthropic."""
 
@@ -208,21 +246,37 @@ class AsyncMockAnthropic:
         self.messages = AsyncMockMessages(load_mock_scripts() if scripts is None else scripts)
 
 
-def _api_key(settings: Settings) -> str:
-    if settings.anthropic_api_key is None:
-        raise ValueError("LLM_MODE=live needs ANTHROPIC_API_KEY. Set it in .env or use mock mode.")
-    return settings.anthropic_api_key.get_secret_value()
+def _live_options(settings: Settings) -> dict[str, Any]:
+    """Pass the key and URL explicitly, so a key never goes to the other provider."""
+    if settings.llm_provider == "openrouter":
+        name, key = "OPENROUTER_API_KEY", settings.openrouter_api_key
+    else:
+        name, key = "ANTHROPIC_API_KEY", settings.anthropic_api_key
+    if key is None:
+        raise ValueError(f"LLM_MODE=live needs {name}. Set it in .env or use mock mode.")
+    if settings.llm_provider == "openrouter":
+        return {
+            "auth_token": key.get_secret_value(),
+            "base_url": OPENROUTER_BASE_URL,
+            "max_retries": MAX_RETRIES,
+            "middleware": [OpenRouterMiddleware()],
+        }
+    return {
+        "api_key": key.get_secret_value(),
+        "base_url": ANTHROPIC_BASE_URL,
+        "max_retries": MAX_RETRIES,
+    }
 
 
 def get_client(settings: Settings | None = None) -> Anthropic | MockAnthropic:
     settings = settings or Settings()
     if settings.llm_mode == "mock":
         return MockAnthropic()
-    return Anthropic(api_key=_api_key(settings))
+    return Anthropic(**_live_options(settings))
 
 
 def get_async_client(settings: Settings | None = None) -> AsyncAnthropic | AsyncMockAnthropic:
     settings = settings or Settings()
     if settings.llm_mode == "mock":
         return AsyncMockAnthropic()
-    return AsyncAnthropic(api_key=_api_key(settings))
+    return AsyncAnthropic(**_live_options(settings))

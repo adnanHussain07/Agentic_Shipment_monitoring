@@ -5,6 +5,7 @@ description = "Shared schemas, tools, fixtures and LLM client for the shipment t
 requires-python = ">=3.12"
 dependencies = [
     "anthropic>=2.20,<3",
+    "httpx2>=2.18,<3",
     "pydantic>=2.14,<3",
     "pydantic-settings>=2.16,<3",
 ]

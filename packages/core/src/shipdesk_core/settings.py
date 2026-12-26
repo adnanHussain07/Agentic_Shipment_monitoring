@@ -19,9 +19,18 @@ class Settings(BaseSettings):
 
     llm_mode: Literal["mock", "live"] = "mock"
     anthropic_api_key: SecretStr | None = None
+    # note: haiku everywhere keeps live runs cheap, see the model policy in PROGRESS.md
     model_fast: str = "claude-haiku-5-5"
-    model_strong: str = "claude-sonnet-5-5"
-    model_judge: str = "claude-sonnet-5-5"
+    model_strong: str = "claude-haiku-5-5"
+    model_judge: str = "claude-haiku-5-5"
+
+    llm_provider: Literal["anthropic", "openrouter"] = "anthropic"
+    openrouter_api_key: SecretStr | None = None
+    openrouter_model_fast: str = "z-ai/glm-5.3:free"
+    openrouter_model_strong: str = "z-ai/glm-5.3:free"
+
+    sdk_auth: Literal["subscription", "api_key"] = "subscription"
+    sdk_model: str = "claude-haiku-5-5"
 
     database_url: SecretStr = SecretStr("postgresql://agent:agent@localhost:5432/agentdb")
     checkpointer_backend: Literal["postgres", "sqlite", "memory"] = "postgres"
@@ -36,6 +45,12 @@ class Settings(BaseSettings):
     otel_exporter_otlp_endpoint: str | None = None
     trace_jsonl_path: Path = Path("data/traces.jsonl")
     capture_tool_io: Literal["off", "redacted", "full"] = "redacted"
+
+    def model_for(self, tier: Literal["fast", "strong"]) -> str:
+        """Pick the model here, so a build can't send a Claude ID to another provider."""
+        if self.llm_provider == "openrouter":
+            return self.openrouter_model_fast if tier == "fast" else self.openrouter_model_strong
+        return self.model_fast if tier == "fast" else self.model_strong
 
     @field_validator("trace_jsonl_path")
     @classmethod

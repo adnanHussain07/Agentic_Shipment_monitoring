@@ -5,7 +5,7 @@ import datetime as dt
 import io
 import sys
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Literal
 
@@ -29,6 +29,8 @@ LOG_PATH = repo_root() / "data" / "week1_raw_loop.jsonl"
 # note: thinking counts towards this limit, so a small one can cut the answer off
 MAX_TOKENS = 16_000
 
+ToolObserver = Callable[[Sequence[ToolUseBlock], Sequence[ToolResultBlockParam]], None]
+
 SYSTEM = """You are a shipment-exception triage assistant. Given an exception event, use the \
 available tools to gather context, then produce a triage recommendation. Do not take action \
 yourself, only recommend.
@@ -41,7 +43,7 @@ class NeedsHumanReview(Contract):
     """What the caller gets when there is no answer it can trust."""
 
     status: Literal["needs_human_review"] = "needs_human_review"
-    reason: Literal["max_turns", "incomplete_response"]
+    reason: Literal["max_turns", "incomplete_response", "no_tool_call", "invalid_output"]
     turns: int
     stop_reason: StopReason | None
 
@@ -53,6 +55,7 @@ class TurnLog(Contract):
     event_id: str
     logged_at: dt.datetime
     mode: Literal["mock", "live"]
+    provider: Literal["anthropic", "openrouter"]
     model: str
     turn: int
     role: Literal["assistant"] = "assistant"
@@ -106,6 +109,7 @@ def run_agent(
     *,
     client: Anthropic | MockAnthropic | None = None,
     log_path: Path | None = None,
+    on_tools: ToolObserver | None = None,
 ) -> str | NeedsHumanReview:
     settings = Settings()
     client = client or get_client(settings)
@@ -117,7 +121,7 @@ def run_agent(
 
     for turn in range(1, max_turns + 1):
         response = client.messages.create(
-            model=settings.model_strong,
+            model=settings.model_for("strong"),
             max_tokens=MAX_TOKENS,
             system=SYSTEM,
             tools=TOOLS,
@@ -131,7 +135,8 @@ def run_agent(
                 run_id=run_id,
                 event_id=event.event_id,
                 logged_at=dt.datetime.now(dt.UTC),
-                mode="mock" if isinstance(client, MockAnthropic) else "live",
+                mode="mock" if isinstance(client, MockAnthropic) else settings.llm_mode,
+                provider=settings.llm_provider,
                 model=response.model,
                 turn=turn,
                 stop_reason=stop_reason,
@@ -143,11 +148,14 @@ def run_agent(
             ),
         )
 
-        if stop_reason == "tool_use":
+        # note: a tool_use stop with no tool block would send the api an empty turn
+        if stop_reason == "tool_use" and calls:
             # note: send back every block, the API wants the thinking blocks too
             messages.append({"role": "assistant", "content": response.content})
             results = [run_tool(call) for call in calls]
             check_tool_results(calls, results)
+            if on_tools:
+                on_tools(calls, results)
             messages.append({"role": "user", "content": results})
             continue
 

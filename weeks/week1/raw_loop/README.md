@@ -39,7 +39,7 @@ calls a real model and costs money. A blank `ANTHROPIC_API_KEY` in the shell doe
 in `.env` off; use `LLM_MODE=mock` for that.
 
 Each turn adds a line to `data/week1_raw_loop.jsonl` with the stop reason, tool names and token
-counts. Message text is left out, so no customer data ends up in the log. The `mode` field tells mock
+counts, the provider and the model. Message text is left out, so no customer data ends up in the log. The `mode` field tells mock
 token counts (made up) from live ones.
 
 ## Lesson 1: every tool call needs its own result
@@ -68,7 +68,8 @@ Proof: `test_endless_tool_calls_stop_at_max_turns`, plus
 
 ## What is still missing
 
-- The answer is plain text, so nothing guarantees its fields. Phase 03 adds structured output.
+- The answer is plain text, so nothing guarantees its fields. The
+  [structured output build](../structured/README.md) fixes that.
 - The history lives in memory. A crash loses the run. Phase 04 adds checkpoints.
 - The prompt tells the model to ignore instructions in carrier notes, but nothing enforces it.
   Phases 04 and 09 add the checks in code.
