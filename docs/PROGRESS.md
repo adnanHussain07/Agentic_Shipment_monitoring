@@ -12,7 +12,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Done | branch `week1` | 16 shipments, 17 events, 9 mock scripts, 118 tests. CI passes locally, first GitHub run pending |
 | 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 152 tests in total, 34 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
 | 02 | Build 2 Claude Agent SDK agent | 1.4 | Done | branch `week1` | 216 tests in total. SDK agent passes in mock mode, one live run and the `tests/live` test on SH-0001 (subscription login). `SDK_AUTH=api_key`: TODO (live, used in Phase 10 container). OpenRouter smoke test is optional, see the open questions |
-| 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Done | branch `week1` | 290 tests in total. Both paths pass in mock mode and in one live run (25 requests, $0.0134). Tag `week1-done` after review |
+| 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Done | branch `week1` | 298 tests in total. Both paths pass in mock mode and in one live run (25 requests, $0.0134). Tag `week1-done` after review |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Not Started | | |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Not Started | | |
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Not Started | | tag `week2-done` |
@@ -78,15 +78,16 @@ go in those cells.
 | Parallel vs sequential tool calls: wall-clock | TODO (live) | Phase 10 |
 
 **Strict vs instructor**, live on 2026-12-26, `claude-haiku-5-5`, 5 runs per case and path. Neither path
-replied in text, and `instructor` never needed a retry. Details and limits of these numbers are in
+replied in text, and `instructor` never needed a retry. Its three wrong answers had an empty `evidence`
+list; that check was added after the run and applied to the saved answers. Details and limits of these numbers are in
 `weeks/week1/structured/README.md`.
 
 | Case | Path | Valid | Correct | Replied in text | Needed a retry | p50 (min to max) | Mean tokens in / out | Cost per answer |
 |---|---|---|---|---|---|---|---|---|
 | SH-9999, unknown ID | strict | 5/5 | 5/5 | 0/5 | none by design | 3.5 s (3.0 to 5.9) | 1,204 / 606 | $0.00042 |
-| SH-9999, unknown ID | instructor | 5/5 | 5/5 | 0/5 | 0/5 | 3.5 s (2.9 to 7.8) | 1,193 / 631 | $0.00043 |
+| SH-9999, unknown ID | instructor | 5/5 | 4/5 | 0/5 | 0/5 | 3.5 s (2.9 to 7.8) | 1,193 / 631 | $0.00043 |
 | SH-0010, ambiguous | strict | 5/5 | 5/5 | 0/5 | none by design | 6.3 s (5.9 to 8.2) | 1,676 / 1,263 | $0.00080 |
-| SH-0010, ambiguous | instructor | 5/5 | 5/5 | 0/5 | 0/5 | 4.9 s (4.4 to 7.1) | 1,665 / 1,037 | $0.00068 |
+| SH-0010, ambiguous | instructor | 5/5 | 3/5 | 0/5 | 0/5 | 4.9 s (4.4 to 7.1) | 1,665 / 1,037 | $0.00068 |
 
 ## Live-spend log
 
@@ -195,6 +196,7 @@ Record every place the real library API or a decision differs from the document,
 | 03 | 1.5: `pip install instructor` | Plain `instructor` 1.18, without its `anthropic` extra | The extra pins `anthropic==2.3.0`. It also brings `openai` and moves `jiter` from 0.19 to 0.18 |
 | 03 | Request: `httpx.MockTransport` behind a real client for `instructor` | Done with `httpx2.MockTransport`. `patch_v2` wasn't needed | The SDK is built on `httpx2` and rejects `httpx` clients |
 | 03 | 1.6: CrewAI 0.105+, Crews are not durable, Agent SDK is GA | Updated and dated in the comparison | CrewAI is at 1.15 with Crew checkpoints; the SDK is 0.2 and marked alpha |
+| 04 | 1.5: `TriageResult` has no `evidence` field; ours has one, optional since Phase 00 | Planned: `evidence` required with at least one entry, except when the shipment was not found | With it optional, `instructor` left it empty in 3 of 10 live answers and Pydantic accepted them. A person can't check a recommendation without its evidence. A failed lookup may have none to give |
 | 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
 
 ### Library notes to verify
@@ -213,10 +215,12 @@ installed package or the official docs.
 ## Open questions / manual steps for the developer
 
 - Phase 03: review, then tag `week1-done`. Nothing has been pushed.
-- Phase 04: explain the EDI codes to the model. In the live Phase 03 run it said it doesn't know what `XL`
-  means. Suggestion: add the code's meaning to the event text or the prompt.
-- Phase 04: keep `evidence` required in the schema the specialists get. With it optional, 3 of 10 live
-  answers left it empty.
+- Phase 04, decided: add a legend for the EDI codes (PU, DE, AR, DL, RT, HE, AD, XL, CC) to one shared
+  system prompt in `shipdesk_core`, used by all builds. In the live Phase 03 run the model said it doesn't
+  know what `XL` means.
+- Phase 04, decided: make `TriageResult.evidence` required with `min_length=1`, except for not-found cases.
+  The reason is in Deviations. To settle then: `TriageResult` has no field that says "not found", so the
+  exception needs a rule the validator can check. The mock's answer for an unknown case has no evidence.
 - Phase 04: should specialists see `customer_ref`? `get_shipment_history` sends it to the model, and
   the live Phase 01 run repeated it in its answer. The data is synthetic and the turn log leaves it
   out. Suggestion: drop it from what the model sees and let the executor look it up.
