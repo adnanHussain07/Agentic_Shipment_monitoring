@@ -6,9 +6,7 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, Field
 from shipdesk_core.schemas import Contract, TriageResult
-
-from weeks.week1.structured.schema import strict_schema
-from weeks.week1.structured.strict_path import SUBMIT_TOOL
+from shipdesk_core.strict import SUBMIT_TOOL, strict_schema
 
 REJECTED = {
     "oneOf",
@@ -95,6 +93,7 @@ def test_the_id_format_and_the_limits_survive() -> None:
     assert schema["properties"].keys() == TriageResult.model_fields.keys()
     assert "minimum: 0.0" in schema["properties"]["confidence"]["description"]
     assert schema["properties"]["reasoning"]["maxLength"] == 1200
+    assert schema["properties"]["evidence"]["minItems"] == 1
 
 
 def test_nested_models_are_rewritten_too() -> None:

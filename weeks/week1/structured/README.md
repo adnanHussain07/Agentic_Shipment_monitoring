@@ -32,6 +32,10 @@ checks to the saved live answers again, without any request.
 
 ## Results
 
+These numbers are from before Phase 04, which added a legend for the event codes to the prompt and made
+`evidence` required (at least one entry, on both paths). A run today would send slightly more tokens and could
+no longer return an empty `evidence` list.
+
 Live run on 2026-12-26, `claude-haiku-5-5`, 5 runs per case and path, `anthropic` 2.20.0, `instructor` 1.18.0.
 
 | Case | Path | Valid schema | Correct content | Replied in text | Needed a retry | p50 (min to max) | Mean tokens in / out | Cost per answer |
@@ -106,7 +110,7 @@ suited to an agent loop: it replaces the tool list with its own single tool, so 
 - **`tool_choice` is `auto`, not forced.** Haiku 5.5 accepts a forced choice, but Sonnet and Opus 5.5 and
   5.6 answer it with a 400, according to the docs. `instructor` 1.18.0 still forces it for the 5.6 models, so we set it ourselves.
 - **The SDK has `transform_schema`, but it moves `pattern` into the description.** Strict tools support
-  `pattern`, so our [`schema.py`](schema.py) keeps it and the ID format stays enforced.
+  `pattern`, so our [`strict.py`](../../../packages/core/src/shipdesk_core/strict.py) keeps it and the ID format stays enforced.
 - **Mock mode uses a real client.** `instructor` refuses our mock, so `offline_client()` in
   `shipdesk_core` puts the scripted answers behind `httpx2.MockTransport`. It has to be `httpx2`: the SDK
   no longer accepts `httpx` clients.

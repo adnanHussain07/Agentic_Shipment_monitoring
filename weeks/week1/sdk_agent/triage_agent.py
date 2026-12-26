@@ -37,6 +37,7 @@ from claude_agent_sdk.types import HookJSONOutput
 from pydantic import JsonValue
 from shipdesk_core.fixtures import load_events
 from shipdesk_core.paths import repo_root
+from shipdesk_core.prompts import TRIAGE_SYSTEM
 from shipdesk_core.providers import require_anthropic
 from shipdesk_core.redaction import redact
 from shipdesk_core.schemas import Contract, ExceptionEvent, ToolError
@@ -47,7 +48,7 @@ from weeks.week1.raw_loop.python.agent import NeedsHumanReview
 from weeks.week1.sdk_agent.replay import replay
 
 LOG_PATH = repo_root() / "data" / "week1_sdk_tool_calls.jsonl"
-SYSTEM_PROMPT = (Path(__file__).parent / "system_prompt.md").read_text(encoding="utf-8").strip()
+SYSTEM_PROMPT = TRIAGE_SYSTEM
 SERVER = "shipdesk"
 ALLOWED_TOOLS = frozenset(f"mcp__{SERVER}__{t['name']}" for t in TOOLS)
 MAX_TURNS = 8

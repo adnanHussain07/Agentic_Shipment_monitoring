@@ -2,16 +2,18 @@ import json
 from pathlib import Path
 
 import pytest
+from shipdesk_core.fixtures import load_shipments
 from shipdesk_core.schemas import (
     CarrierScorecard,
     CustomsCheck,
     NotificationReceipt,
-    Shipment,
+    ShipmentHistory,
     ToolError,
 )
 from shipdesk_core.tools import (
     DISPATCH,
     TOOLS,
+    OutboxRecord,
     call_tool,
     check_customs_calendar,
     get_carrier_scorecard,
@@ -22,17 +24,24 @@ from shipdesk_core.tools import (
 
 def test_history_found() -> None:
     shipment = get_shipment_history("SH-0001")
-    assert isinstance(shipment, Shipment)
+    assert isinstance(shipment, ShipmentHistory)
     assert shipment.carrier == "dhl"
     assert shipment.scans[-1].code == "HE"
 
 
+@pytest.mark.parametrize("shipment_id", sorted(load_shipments()))
+def test_the_model_never_sees_the_customer_reference(shipment_id: str) -> None:
+    outcome = call_tool("get_shipment_history", {"shipment_id": shipment_id})
+    assert load_shipments()[shipment_id].customer_ref not in outcome.model_dump_json()
+    assert "customer_ref" not in outcome.model_dump_json()
+
+
 def test_history_is_a_copy() -> None:
     first = get_shipment_history("SH-0001")
-    assert isinstance(first, Shipment)
+    assert isinstance(first, ShipmentHistory)
     first.scans.clear()
     second = get_shipment_history("SH-0001")
-    assert isinstance(second, Shipment)
+    assert isinstance(second, ShipmentHistory)
     assert second.scans
 
 
@@ -108,6 +117,15 @@ def test_notify_customer_appends_to_outbox(tmp_path: Path) -> None:
         assert isinstance(notify_customer("SH-0009", text, outbox=outbox), NotificationReceipt)
     lines = outbox.read_text(encoding="utf-8").splitlines()
     assert [json.loads(line)["message"] for line in lines] == ["Delayed by a day", "Verzögert"]
+
+
+def test_notify_customer_can_write_somewhere_else(tmp_path: Path) -> None:
+    records: list[OutboxRecord] = []
+    outbox = tmp_path / "outbox.jsonl"
+    receipt = notify_customer("SH-0009", "Delayed", outbox=outbox, write=records.append)
+    assert isinstance(receipt, NotificationReceipt)
+    assert [r.message for r in records] == ["Delayed"]
+    assert not outbox.exists()
 
 
 def test_outbox_defaults_to_the_data_folder(

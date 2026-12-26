@@ -1,13 +1,12 @@
 """Path A: the API's grammar guarantees the shape, so a bad reply is never retried."""
 
-from typing import Final
-
 from anthropic import Anthropic
-from anthropic.types import ToolParam, ToolUseBlock
+from anthropic.types import ToolUseBlock
 from pydantic import ValidationError
 from shipdesk_core.providers import require_anthropic
 from shipdesk_core.schemas import TriageResult
 from shipdesk_core.settings import Settings
+from shipdesk_core.strict import SUBMIT_TOOL
 
 from weeks.week1.raw_loop.python.agent import MAX_TOKENS, NeedsHumanReview
 from weeks.week1.structured.evidence import (
@@ -17,14 +16,6 @@ from weeks.week1.structured.evidence import (
     final_messages,
     review_reason,
 )
-from weeks.week1.structured.schema import strict_schema
-
-SUBMIT_TOOL: Final[ToolParam] = {
-    "name": "submit_triage_result",
-    "description": "Submit the final triage recommendation for the exception event.",
-    "input_schema": strict_schema(TriageResult),
-    "strict": True,
-}
 
 
 def triage_strict(evidence: Evidence, client: Anthropic) -> TriageResult | NeedsHumanReview:

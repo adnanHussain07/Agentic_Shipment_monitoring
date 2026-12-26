@@ -67,7 +67,9 @@ class ScanEvent(Contract):
     temperature_c: float | None = None
 
 
-class Shipment(Contract):
+class ShipmentHistory(Contract):
+    """What the model may see of a shipment, so there is no customer field in it."""
+
     shipment_id: ShipmentId
     carrier: CarrierId
     origin_country: CountryCode
@@ -76,7 +78,6 @@ class Shipment(Contract):
     cold_chain: bool = False
     temp_range_c: tuple[float, float] | None = None
     sla_hours: int = Field(gt=0)
-    customer_ref: str  # redact in traces
     scans: list[ScanEvent]
 
     @model_validator(mode="after")
@@ -86,6 +87,10 @@ class Shipment(Contract):
         if self.temp_range_c is not None and self.temp_range_c[0] >= self.temp_range_c[1]:
             raise ValueError("temp_range_c must be (low, high)")
         return self
+
+
+class Shipment(ShipmentHistory):
+    customer_ref: str  # never sent to a model, redact in logs and traces
 
 
 class RawPayload(Contract):
@@ -108,7 +113,8 @@ class TriageResult(Contract):
     confidence: float = Field(ge=0.0, le=1.0)
     recommended_action: Action
     reasoning: str = Field(max_length=1200)
-    evidence: list[str] = Field(default_factory=list)
+    # note: a failed lookup is evidence too, so there is always something to cite
+    evidence: list[str] = Field(min_length=1)
     is_downstream_effect: bool = False
     injection_suspected: bool = False
 

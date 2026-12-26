@@ -58,15 +58,19 @@ const invalid = (message: string): ToolError => ({
 });
 
 function getShipmentHistory(shipmentId: string): object {
-  const shipments = readFixture<{ shipment_id: string }[]>("shipments.json");
-  return (
-    shipments.find((s) => s.shipment_id === shipmentId) ??
-    ({
+  const shipments =
+    readFixture<{ shipment_id: string; customer_ref?: string }[]>("shipments.json");
+  const found = shipments.find((s) => s.shipment_id === shipmentId);
+  if (!found) {
+    return {
       error: "shipment_not_found",
       message: `No shipment with ID ${shipmentId}. Check the ID or ask for human review.`,
       retryable: false,
-    } satisfies ToolError)
-  );
+    } satisfies ToolError;
+  }
+  // note: the model never sees the customer reference
+  const { customer_ref: _, ...history } = found;
+  return history;
 }
 
 function isIsoDate(date: string): boolean {

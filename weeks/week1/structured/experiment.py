@@ -67,6 +67,12 @@ CASES: Final = (
 )
 
 
+class SavedAnswer(TriageResult):
+    """The live answers from before evidence was required, some of them have none."""
+
+    evidence: list[str]
+
+
 class Run(Contract):
     shipment_id: ShipmentId
     path: PathName
@@ -80,7 +86,7 @@ class Run(Contract):
     input_tokens: int
     output_tokens: int
     cost_usd: float
-    answer: TriageResult | NeedsHumanReview
+    answer: TriageResult | SavedAnswer | NeedsHumanReview
 
 
 class Summary(Contract):

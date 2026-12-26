@@ -19,12 +19,12 @@ VALID: dict[str, Any] = {
     "confidence": 0.9,
     "recommended_action": "no_action",
     "reasoning": "Public holiday.",
+    "evidence": ["1 January is a holiday in DE"],
 }
 
 
 def test_valid_result_gets_safe_defaults() -> None:
     result = TriageResult.model_validate(VALID)
-    assert result.evidence == []
     assert result.is_downstream_effect is False
     assert result.injection_suspected is False
 
@@ -43,6 +43,7 @@ def test_confidence_bounds_are_inclusive(confidence: float) -> None:
         ("recommended_action", "reroute_now"),
         ("shipment_id", "0001"),
         ("reasoning", "x" * 1201),
+        ("evidence", []),
         ("made_up_field", 1),
     ],
 )
