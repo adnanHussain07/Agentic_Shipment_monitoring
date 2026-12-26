@@ -26,8 +26,8 @@ class Settings(BaseSettings):
 
     llm_provider: Literal["anthropic", "openrouter"] = "anthropic"
     openrouter_api_key: SecretStr | None = None
-    openrouter_model_fast: str = "nvidia/nemotron-3.5-lightning:free"
-    openrouter_model_strong: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
+    openrouter_model_fast: str = "z-ai/glm-5.3:free"
+    openrouter_model_strong: str = "z-ai/glm-5.3:free"
 
     sdk_auth: Literal["subscription", "api_key"] = "subscription"
     sdk_model: str = "claude-haiku-5-5"

@@ -101,7 +101,7 @@ function useOpenRouter(): boolean {
 
 function modelId(): string {
   return useOpenRouter()
-    ? process.env.OPENROUTER_MODEL_STRONG || "nvidia/nemotron-3-ultra-550b-a55b:free"
+    ? process.env.OPENROUTER_MODEL_STRONG || "z-ai/glm-5.3:free"
     : process.env.MODEL_STRONG || "claude-haiku-5-5";
 }
 
