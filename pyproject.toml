@@ -22,7 +22,7 @@ shipdesk-app = { workspace = true }
 
 [dependency-groups]
 # note: about 150 MB, the sdk wheel bundles the claude code cli. the app container skips it
-week1 = ["claude-agent-sdk>=0.2.194,<0.3"]
+week1 = ["claude-agent-sdk>=0.2.194,<0.3", "instructor>=1.18,<1.19"]
 dev = [
     "mypy>=2.4",
     "poethepoet>=0.49",

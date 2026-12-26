@@ -1,0 +1,30 @@
+{
+  "case": "delivery_dispute",
+  "shipment_id": "SH-0010",
+  "event_id": "EV-0010",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0010"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0010",
+    "exception_type": "other",
+    "is_false_positive": false,
+    "confidence": 0.4,
+    "recommended_action": "needs_human_review",
+    "reasoning": "The records disagree: the shipment was signed for in USORD, then scanned in USJFK eight hours later with a piece count mismatch, and the consignee says it did not arrive.",
+    "evidence": [
+      "DL scan 2026-03-17T11:00Z in USORD, signed for at dock 4",
+      "AR scan 2026-03-17T19:00Z in USJFK, piece count mismatch",
+      "Event note: consignee reports goods not received"
+    ]
+  }
+}

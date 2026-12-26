@@ -2,7 +2,7 @@ import inspect
 from typing import Any
 
 import pytest
-from anthropic import Anthropic, AsyncAnthropic
+from anthropic import Anthropic, AsyncAnthropic, BadRequestError, NotFoundError
 from anthropic.resources.messages import Messages
 from anthropic.types import TextBlock, ToolUseBlock
 from pydantic import SecretStr
@@ -14,6 +14,7 @@ from shipdesk_core.llm import (
     get_async_client,
     get_client,
     load_mock_scripts,
+    offline_client,
 )
 from shipdesk_core.schemas import ToolError, TriageResult
 from shipdesk_core.settings import Settings
@@ -95,12 +96,73 @@ def test_bad_tool_results_are_rejected() -> None:
 
 
 def test_tool_choice_and_offered_tools_are_respected() -> None:
-    assert ask([user("SH-0007")], tools=[SUBMIT]).stop_reason == "end_turn"
     assert ask([user("SH-0007")], tools=TOOLS, tool_choice={"type": "none"}).stop_reason == (
         "end_turn"
     )
     with pytest.raises(ValueError, match="not in tools"):
         ask([user("SH-0007")], tools=TOOLS, tool_choice={"type": "tool", "name": "submit"})
+
+
+def test_auto_answers_through_a_submit_tool_when_there_is_one() -> None:
+    assert ask([user("SH-0007")], tools=[*TOOLS, SUBMIT]).content[0].name == "get_shipment_history"
+    history, call_id = after_first_call()
+    history.append(tool_results(call_id))
+    assert ask(history, tools=[*TOOLS, SUBMIT]).content[0].name == "submit"
+    assert ask(history, tools=TOOLS).stop_reason == "end_turn"
+
+
+@pytest.mark.parametrize(
+    ("model", "accepted"),
+    [
+        ("claude-haiku-5-5", True),
+        ("claude-sonnet-5", True),
+        ("claude-sonnet-5-5", False),
+        ("claude-sonnet-5-6", False),
+        ("claude-opus-5-6", False),
+        ("claude-fable-5-2", False),
+    ],
+)
+def test_forced_tool_choice_depends_on_the_model(model: str, accepted: bool) -> None:
+    request: dict[str, Any] = {
+        "model": model,
+        "max_tokens": 1024,
+        "messages": [user("SH-0007")],
+        "tools": [SUBMIT],
+    }
+    for choice in ({"type": "any"}, {"type": "tool", "name": "submit"}):
+        if accepted:
+            reply = MockAnthropic().messages.create(**request, tool_choice=choice)
+            assert reply.stop_reason == "tool_use"
+        else:
+            with pytest.raises(ValueError, match="not supported"):
+                MockAnthropic().messages.create(**request, tool_choice=choice)
+    assert MockAnthropic().messages.create(**request).stop_reason == "tool_use"
+
+
+def test_offline_client_gives_the_same_reply_over_http() -> None:
+    request: dict[str, Any] = {
+        "model": "claude-haiku-5-5",
+        "max_tokens": 1024,
+        "messages": [user("SH-0002")],
+        "tools": TOOLS,
+    }
+    client = offline_client()
+    assert isinstance(client, Anthropic)
+    assert client.messages.create(**request) == MockAnthropic().messages.create(**request)
+
+
+def test_offline_client_turns_mock_errors_into_api_errors() -> None:
+    client = offline_client()
+    with pytest.raises(BadRequestError, match="not supported"):
+        client.messages.create(
+            model="claude-sonnet-5-6",
+            max_tokens=1024,
+            messages=[{"role": "user", "content": "SH-0007"}],
+            tools=[{"name": "submit", "input_schema": {"type": "object"}}],
+            tool_choice={"type": "any"},
+        )
+    with pytest.raises(NotFoundError):
+        client.models.list()
 
 
 def test_any_tool_choice_always_returns_a_tool_call() -> None:
