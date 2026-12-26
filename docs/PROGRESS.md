@@ -11,7 +11,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 |---|---|---|---|---|---|
 | 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Done | branch `week1` | 16 shipments, 17 events, 9 mock scripts, 118 tests. CI passes locally, first GitHub run pending |
 | 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 152 tests in total, 34 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
-| 02 | Build 2 Claude Agent SDK agent | 1.4 | In Progress | branch `week1` | 216 tests in total. SDK agent passes in mock mode, one live run and the `tests/live` test on SH-0001 (subscription login). Open: OpenRouter smoke request, blocked on the key. `SDK_AUTH=api_key`: TODO (live, used in Phase 10 container) |
+| 02 | Build 2 Claude Agent SDK agent | 1.4 | Done | branch `week1` | 216 tests in total. SDK agent passes in mock mode, one live run and the `tests/live` test on SH-0001 (subscription login). `SDK_AUTH=api_key`: TODO (live, used in Phase 10 container). OpenRouter smoke request moved to Phase 04 prerequisites |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Not Started | | tag `week1-done` |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Not Started | | |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Not Started | | |
@@ -88,6 +88,10 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-15 | 02 | anthropic (subscription) | `claude-haiku-5-5` | 3 | 6,343 / 1,153 | 0.0013, no API credit used |
 | 2026-12-26 | 02 | anthropic (subscription) | `claude-haiku-5-5` | 3 | 6,459 / 1,006 | 0.0013, no API credit used (`tests/live` test) |
 | 2026-12-26 | 02 | openrouter | `nvidia/nemotron-3-ultra-550b-a55b:free` | 1 | 0 / 0, rejected with 401 | 0 |
+| 2026-12-26 | 02 | openrouter (new key) | `nvidia/nemotron-3-ultra-550b-a55b:free` | 1 | 0 / 0, 404 "Function not found for account" | 0 |
+| 2026-12-26 | 02 | openrouter | `z-ai/glm-5.3:free` | 1 | 0 / 0, 429 from the provider | 0 |
+| 2026-12-26 | 02 | openrouter | `google/gemma-4-31b-it:free` | 1 | 0 / 0, 429 from the provider | 0 |
+| 2026-12-26 | 02 | openrouter | `prime-intellect/intellect-4:free` | 1 | 0 / 0, 429 from the provider | 0 |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
@@ -204,11 +208,14 @@ installed package or the official docs.
   Suggestion: give `notify:write` to the executor only and leave the tool out of the stdio server.
 - Phase 07: `MODEL_JUDGE` has no OpenRouter counterpart yet. Decide whether the judge may use one.
 - Phase 08: put provider and model on every model span (decision 22).
-- OpenRouter: the two default models list tool support in OpenRouter's model data (checked again
-  2026-12-26). The one smoke request on 2026-12-26 got `401 Missing Authentication header`. Our client
-  does send `Authorization: Bearer` (checked against a local server), and the `OPENROUTER_API_KEY` in
-  `.env` doesn't have the `sk-or-v1-` form, so it needs a real OpenRouter key. Then rerun:
-  `LLM_MODE=live LLM_PROVIDER=openrouter uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0001 --max-turns 1`. Free models come and go, so check the list again
-  before a run. Their providers may keep prompts; send synthetic data only.
+- **Phase 04 prerequisite: OpenRouter smoke request.** No model has answered through `/api/v1/messages` yet.
+  On 2026-12-26 the new key authenticated, but `nemotron-3-ultra` returned 404 (its only provider was down:
+  status -5, 0% uptime), and the next three candidates each returned a 429 from their provider. The key showed
+  0 usage, so it wasn't our daily cap: the shared free capacity was full. This says nothing yet about whether
+  `/messages` works with these models. Defaults are now `z-ai/glm-5.3:free` (Z.ai runs its own
+  Anthropic-compatible API), then `google/gemma-4-31b-it:free` and `prime-intellect/intellect-4:free`. Retry
+  at a quieter time, one request each, stop at the first tool call:
+  `LLM_MODE=live LLM_PROVIDER=openrouter uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0001 --max-turns 1`.
+  Their providers may keep prompts; send synthetic data only.
 - Phase 08: add the Langfuse Cloud keys to `.env`.
 - Any time: run the `TODO (live)` measurements with `LLM_MODE=live`.
