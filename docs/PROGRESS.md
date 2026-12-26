@@ -196,7 +196,7 @@ Record every place the real library API or a decision differs from the document,
 | 03 | 1.5: `pip install instructor` | Plain `instructor` 1.18, without its `anthropic` extra | The extra pins `anthropic==2.3.0`. It also brings `openai` and moves `jiter` from 0.19 to 0.18 |
 | 03 | Request: `httpx.MockTransport` behind a real client for `instructor` | Done with `httpx2.MockTransport`. `patch_v2` wasn't needed | The SDK is built on `httpx2` and rejects `httpx` clients |
 | 03 | 1.6: CrewAI 0.105+, Crews are not durable, Agent SDK is GA | Updated and dated in the comparison | CrewAI is at 1.15 with Crew checkpoints; the SDK is 0.2 and marked alpha |
-| 04 | 1.5: `TriageResult` has no `evidence` field; ours has one, optional since Phase 00 | Planned: `evidence` required with at least one entry, except when the shipment was not found | With it optional, `instructor` left it empty in 3 of 10 live answers and Pydantic accepted them. A person can't check a recommendation without its evidence. A failed lookup may have none to give |
+| 04 | 1.5: `TriageResult` has no `evidence` field; ours has one, optional since Phase 00 | Planned: `evidence` required with at least one entry in every case (`min_length=1`) | With it optional, `instructor` left it empty in 3 of 10 live answers and Pydantic accepted them. A person can't check a recommendation without its evidence. A failed lookup is itself evidence, so there is no exception for a shipment that was not found |
 | 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
 
 ### Library notes to verify
@@ -218,9 +218,14 @@ installed package or the official docs.
 - Phase 04, decided: add a legend for the EDI codes (PU, DE, AR, DL, RT, HE, AD, XL, CC) to one shared
   system prompt in `shipdesk_core`, used by all builds. In the live Phase 03 run the model said it doesn't
   know what `XL` means.
-- Phase 04, decided: make `TriageResult.evidence` required with `min_length=1`, except for not-found cases.
-  The reason is in Deviations. To settle then: `TriageResult` has no field that says "not found", so the
-  exception needs a rule the validator can check. The mock's answer for an unknown case has no evidence.
+- Phase 04, decided 2026-12-27: make `TriageResult.evidence` required with `min_length=1` in every case. A
+  failed lookup is itself evidence. The reason is in Deviations.
+  - A result made without a tool call must cite its reason as evidence. That covers the mock's fallback for
+    an unknown case (`_unknown_case` in `llm.py`, empty today) and the injection gate.
+  - Strict mode accepts `minItems` of 0 or 1 and rejects anything higher, according to the schema rules in
+    the API docs (read 2026-12-27, not tried live). `strict_schema()` still moves every `minItems` into the
+    description, so let it keep 0 and 1. Pydantic stays the final check.
+  - Update the `TriageResult` block in `docs/PROJECT_SPEC.md`, which still shows an empty default.
 - Phase 04: should specialists see `customer_ref`? `get_shipment_history` sends it to the model, and
   the live Phase 01 run repeated it in its answer. The data is synthetic and the turn log leaves it
   out. Suggestion: drop it from what the model sees and let the executor look it up.
