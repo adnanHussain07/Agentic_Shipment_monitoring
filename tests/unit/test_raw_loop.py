@@ -114,6 +114,18 @@ def test_parallel_results_are_paired_with_their_calls() -> None:
     assert [json.loads(r["content"])["country_code"] for r in user["content"]] == ["CN", "NL"]
 
 
+def test_the_observer_sees_every_call_with_its_result() -> None:
+    seen: list[tuple[str, str]] = []
+    run_agent(
+        EVENTS["EV-0002"],
+        on_tools=lambda calls, results: seen.extend(
+            (c.id, r["tool_use_id"]) for c, r in zip(calls, results, strict=True)
+        ),
+    )
+    assert len(seen) == 3
+    assert all(call_id == result_id for call_id, result_id in seen)
+
+
 def test_endless_tool_calls_stop_at_max_turns() -> None:
     messages, client = recording(endless_script(turns=50))
     result = run_agent(EVENTS["EV-0003"], max_turns=3, client=client)
