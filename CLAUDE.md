@@ -52,6 +52,9 @@ spec and the section→path map. `docs/PROGRESS.md` is the live tracker.
 
 - Before **any** live run, state the provider, model, request count and estimated cost, and wait for
   an OK. This includes tests marked `live`.
+- Live runs outside the Agent SDK use `LLM_PROVIDER=anthropic` with `claude-haiku-5-5` by default.
+  A triage costs about $0.001, so the API credit covers the project. OpenRouter is optional: use it
+  only when asked.
 - Every live Anthropic call uses `claude-haiku-5-5`, `MODEL_STRONG` and `MODEL_JUDGE` included, until
   told otherwise. Sonnet only where a measurement needs a model comparison (Phase 10 routing); prefer
   measured Haiku tokens and a calculated Sonnet cost, and say which numbers are which.
@@ -75,7 +78,7 @@ spec and the section→path map. `docs/PROGRESS.md` is the live tracker.
 | Concern | Choice |
 |---|---|
 | Models | Anthropic API (`anthropic` SDK). IDs come from env: `MODEL_FAST`, `MODEL_STRONG`, `MODEL_JUDGE`; builds get them from `Settings.model_for(tier)` |
-| LLM provider | `LLM_PROVIDER=anthropic` (default) or `openrouter` (free models, same client). Not for the Agent SDK |
+| LLM provider | `LLM_PROVIDER=anthropic` (default) or `openrouter` (optional, free models, same client). Not for the Agent SDK |
 | Raw loop | `anthropic` Messages API (Python); minimal TS parity, loop only, with `@anthropic-ai/sdk` |
 | Agent SDK | `claude-agent-sdk` (Python), `SDK_AUTH=subscription` (default) or `api_key` |
 | Structured output | Pydantic v2 + native strict tool use, and `instructor` |

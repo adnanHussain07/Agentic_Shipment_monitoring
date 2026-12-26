@@ -11,7 +11,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 |---|---|---|---|---|---|
 | 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Done | branch `week1` | 16 shipments, 17 events, 9 mock scripts, 118 tests. CI passes locally, first GitHub run pending |
 | 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 152 tests in total, 34 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
-| 02 | Build 2 Claude Agent SDK agent | 1.4 | Done | branch `week1` | 216 tests in total. SDK agent passes in mock mode, one live run and the `tests/live` test on SH-0001 (subscription login). `SDK_AUTH=api_key`: TODO (live, used in Phase 10 container). OpenRouter smoke request moved to Phase 04 prerequisites |
+| 02 | Build 2 Claude Agent SDK agent | 1.4 | Done | branch `week1` | 216 tests in total. SDK agent passes in mock mode, one live run and the `tests/live` test on SH-0001 (subscription login). `SDK_AUTH=api_key`: TODO (live, used in Phase 10 container). OpenRouter smoke test is optional, see the open questions |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Not Started | | tag `week1-done` |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Not Started | | |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Not Started | | |
@@ -106,6 +106,8 @@ Prices per million tokens, from the official pricing page on 2026-12-15:
 
 ## Model policy
 
+- Live runs outside the Agent SDK use `LLM_PROVIDER=anthropic` with `claude-haiku-5-5` by default. A triage
+  costs about $0.001 (measured in Phase 02), so the API credit covers the project. OpenRouter is optional.
 - Every live Anthropic call uses `claude-haiku-5-5`, `MODEL_STRONG` and `MODEL_JUDGE` included.
 - Sonnet only where a measurement needs two models (Phase 10 routing). Even there, measure tokens on
   Haiku first and calculate the Sonnet cost from the table. Mark each number as measured or calculated.
@@ -147,6 +149,7 @@ files where they disagree; "Affects" lists the phases to watch.
 | 20 | `LLM_PROVIDER=anthropic` (default) or `openrouter` for everything except the Agent SDK. Builds ask `Settings.model_for(tier)` for the model ID | 01, 03–12 |
 | 21 | Strict tool use, prompt caching and the Agent SDK stop with "requires LLM_PROVIDER=anthropic" on another provider. The client checks this on every request | 02, 03, 10 |
 | 22 | Logs and spans record provider and model | 01, 02, 08 |
+| 23 | 2026-12-26: live runs use Anthropic with Haiku 5.5 by default. OpenRouter stays as an optional provider, not a gate for any phase | 03–12 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -208,7 +211,8 @@ installed package or the official docs.
   Suggestion: give `notify:write` to the executor only and leave the tool out of the stdio server.
 - Phase 07: `MODEL_JUDGE` has no OpenRouter counterpart yet. Decide whether the judge may use one.
 - Phase 08: put provider and model on every model span (decision 22).
-- **Phase 04 prerequisite: OpenRouter smoke request.** No model has answered through `/api/v1/messages` yet.
+- **Optional: OpenRouter smoke test, retry when convenient.** Not a blocker for any phase (decision 23).
+  No model has answered through `/api/v1/messages` yet.
   On 2026-12-26 the new key authenticated, but `nemotron-3-ultra` returned 404 (its only provider was down:
   status -5, 0% uptime), and the next three candidates each returned a 429 from their provider. The key showed
   0 usage, so it wasn't our daily cap: the shared free capacity was full. This says nothing yet about whether
