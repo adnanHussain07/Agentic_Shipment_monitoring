@@ -11,7 +11,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 |---|---|---|---|---|---|
 | 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Done | branch `week1` | 16 shipments, 17 events, 9 mock scripts, 118 tests. CI passes locally, first GitHub run pending |
 | 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 152 tests in total, 34 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
-| 02 | Build 2 Claude Agent SDK agent | 1.4 | Done | branch `week1` | 216 tests in total. Passes in mock mode and in one live run on SH-0001 with the subscription login. `SDK_AUTH=api_key` has not run live |
+| 02 | Build 2 Claude Agent SDK agent | 1.4 | In Progress | branch `week1` | 216 tests in total. SDK agent passes in mock mode, one live run and the `tests/live` test on SH-0001 (subscription login). Open: OpenRouter smoke request, blocked on the key. `SDK_AUTH=api_key`: TODO (live, used in Phase 10 container) |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Not Started | | tag `week1-done` |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Not Started | | |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Not Started | | |
@@ -69,6 +69,7 @@ go in those cells.
 | Raw loop: tokens for one live run | 3,933 input + 1,240 output = 5,173 (SH-0003, 3 turns, `claude-sonnet-5-5`, 2026-12-14) | Phase 01, Python loop |
 | Raw loop vs SDK: lines of code (no blanks, comments, docstrings, tests or replay) | 155 vs 308 for the file, 53 vs 25 for `run_agent` | Phase 02. The SDK file also does permissions, tool logging and auth |
 | SDK agent: tokens for one live run | 6,343 input (6 uncached, 2,437 cache write, 3,900 cache read) + 1,153 output = 7,496 (SH-0001, 3 requests, 18 s including startup, `claude-haiku-5-5`, 2026-12-15) | Phase 02. Not comparable with the raw loop run above: other shipment, other model |
+| SDK agent with `SDK_AUTH=api_key` | TODO (live, used in Phase 10 container) | Phase 10 |
 | Strict vs instructor: p50 latency, retries on bad input | TODO (live) | Phase 03 |
 | LangGraph vs CrewAI Crew vs Flow: LOC, time-to-correct, tokens per triage | tokens: TODO (live) | Phase 05 |
 | Golden-case pass rate (mock / live) | live: TODO (live) | Phase 07 |
@@ -85,6 +86,8 @@ prices below; a subscription run costs no API credit but counts towards the plan
 |---|---|---|---|---|---|---|
 | 2026-12-14 | 01 | anthropic (API key) | `claude-sonnet-5-5` | 3 | 3,933 / 1,240 | 0.0203 |
 | 2026-12-15 | 02 | anthropic (subscription) | `claude-haiku-5-5` | 3 | 6,343 / 1,153 | 0.0013, no API credit used |
+| 2026-12-26 | 02 | anthropic (subscription) | `claude-haiku-5-5` | 3 | 6,459 / 1,006 | 0.0013, no API credit used (`tests/live` test) |
+| 2026-12-26 | 02 | openrouter | `nvidia/nemotron-3-ultra-550b-a55b:free` | 1 | 0 / 0, rejected with 401 | 0 |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
@@ -201,8 +204,11 @@ installed package or the official docs.
   Suggestion: give `notify:write` to the executor only and leave the tool out of the stdio server.
 - Phase 07: `MODEL_JUDGE` has no OpenRouter counterpart yet. Decide whether the judge may use one.
 - Phase 08: put provider and model on every model span (decision 22).
-- OpenRouter: the two default models list tool support in OpenRouter's model data (checked
-  2026-12-15), but no request has been sent yet. Free models come and go, so check the list again
+- OpenRouter: the two default models list tool support in OpenRouter's model data (checked again
+  2026-12-26). The one smoke request on 2026-12-26 got `401 Missing Authentication header`. Our client
+  does send `Authorization: Bearer` (checked against a local server), and the `OPENROUTER_API_KEY` in
+  `.env` doesn't have the `sk-or-v1-` form, so it needs a real OpenRouter key. Then rerun:
+  `LLM_MODE=live LLM_PROVIDER=openrouter uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0001 --max-turns 1`. Free models come and go, so check the list again
   before a run. Their providers may keep prompts; send synthetic data only.
 - Phase 08: add the Langfuse Cloud keys to `.env`.
 - Any time: run the `TODO (live)` measurements with `LLM_MODE=live`.
