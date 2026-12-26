@@ -116,7 +116,7 @@ class Shipment(BaseModel):
     cold_chain: bool = False
     temp_range_c: tuple[float, float] | None = None
     sla_hours: int
-    customer_ref: str        # treated as PII-adjacent; redact in traces
+    customer_ref: str        # PII-adjacent; never sent to a model, redact in traces
     scans: list[ScanEvent]
 
 class RawPayload(BaseModel):          # extra="forbid": no undeclared text can skip the taint check
@@ -140,7 +140,7 @@ class TriageResult(BaseModel):       # curriculum 1.5, extended
     confidence: float = Field(ge=0.0, le=1.0)
     recommended_action: Action
     reasoning: str = Field(max_length=1200)
-    evidence: list[str] = []          # tool calls / facts relied on
+    evidence: list[str] = Field(min_length=1)  # tool calls / facts relied on, a failed lookup counts
     is_downstream_effect: bool = False  # cascade detection (curriculum 3.2)
     injection_suspected: bool = False   # security (curriculum 3.5)
 
@@ -154,7 +154,8 @@ Contract notes:
 - **Deterministic clock**: elapsed-time checks (missed scan vs `sla_hours`) use the event's
   `occurred_at` as "now", never the wall clock.
 - **Strict mode**: the schema sent with `strict: true` is derived from `TriageResult`. `ge`/`le` are
-  rejected by the API, so they move into the description; `max_length` is accepted but not enforced. All
+  rejected by the API, so they move into the description; `max_length` is accepted but not enforced;
+  `minItems` is kept for 0 and 1, the only values the API takes. All
   fields are required. Pydantic still enforces every limit when the response is validated.
 
 Also in core: `settings.py` (pydantic-settings), `fixtures.py` (loaders), `tools.py` (pure tool
@@ -166,7 +167,7 @@ implementations + JSON schemas), `llm.py` (client factory), `redaction.py` (PII 
 
 | Name | Kind | Side effects | Notes |
 |---|---|---|---|
-| `get_shipment_history(shipment_id)` | tool | none | reads `fixtures/shipments.json`; `shipment_not_found` error |
+| `get_shipment_history(shipment_id)` | tool | none | reads `fixtures/shipments.json`, returns everything except `customer_ref`; `shipment_not_found` error |
 | `check_customs_calendar(country_code, date)` | tool | none | reads `fixtures/customs_calendar.json` → `{is_holiday, known_delay_window, note}` |
 | `get_carrier_scorecard(carrier)` | **resource** | none | `scorecard://{carrier}` from `fixtures/carrier_scorecards.json` |
 | `notify_customer(shipment_id, message)` | tool | **exfil path** | called by the **executor only**, never offered to the model; scope `notify:write`; stub that writes to an outbox (`data/outbox.jsonl` until Phase 04, then a Postgres table) |
@@ -245,7 +246,7 @@ OPENROUTER_MODEL_FAST=z-ai/glm-5.3:free
 OPENROUTER_MODEL_STRONG=z-ai/glm-5.3:free
 SDK_AUTH=subscription              # subscription | api_key
 SDK_MODEL=claude-haiku-5-5
-DATABASE_URL=postgresql://agent:agent@localhost:5432/agentdb
+DATABASE_URL=postgresql://agent:agent@127.0.0.1:5432/agentdb
 CHECKPOINTER_BACKEND=postgres      # postgres | sqlite | memory
 MCP_TRANSPORT=stdio                # stdio | http
 MCP_HTTP_URL=http://localhost:8765/mcp

@@ -13,7 +13,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 152 tests in total, 34 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
 | 02 | Build 2 Claude Agent SDK agent | 1.4 | Done | branch `week1` | 216 tests in total. SDK agent passes in mock mode, one live run and the `tests/live` test on SH-0001 (subscription login). `SDK_AUTH=api_key`: TODO (live, used in Phase 10 container). OpenRouter smoke test is optional, see the open questions |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Done | branch `week1` | 298 tests in total. Both paths pass in mock mode and in one live run (25 requests, $0.0134). Tag `week1-done` after review |
-| 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Not Started | | |
+| 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | In Progress | branch `week2` | Built, 457 tests in total: 448 in mock mode, 6 on Postgres, 3 live. Restart proof passes on Postgres. Live check pending |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Not Started | | |
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Not Started | | tag `week2-done` |
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Not Started | | |
@@ -36,8 +36,8 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 1.6 | Platform comparison write-up | 1 | Done | `docs/comparisons/week1_architecture.md` |
 | 1.7 | Industry variations reflection | 1 | Done | `docs/industry_variations.md` |
 | 1.8 | Week 1 checkpoint | 1 | Done | `docs/checkpoints/week1.md` |
-| 2.1 | Theory: memory & multi-agent orchestration | 4 | Not Started | |
-| 2.3 | Build 3: LangGraph (StateGraph + Postgres + HITL) | 4 | Not Started | |
+| 2.1 | Theory: memory & multi-agent orchestration | 4 | Done | `docs/notes/week2_theory.md`, `app/memory/` |
+| 2.3 | Build 3: LangGraph (StateGraph + Postgres + HITL) | 4 | Done | `app/graph/`, `scripts/prove_restart.py`, `tests/integration/test_graph_postgres.py` |
 | 2.4 | Build 4: CrewAI (Crew + Flow) | 3 | Not Started | |
 | 2.5a | Custom MCP server (schema, transports, auth, errors) | 3 | Not Started | |
 | 2.5b | Test MCP server vs Inspector, Claude Code, Claude Desktop | 2 | Not Started | |
@@ -71,6 +71,7 @@ go in those cells.
 | SDK agent: tokens for one live run | 6,343 input (6 uncached, 2,437 cache write, 3,900 cache read) + 1,153 output = 7,496 (SH-0001, 3 requests, 18 s including startup, `claude-haiku-5-5`, 2026-12-15) | Phase 02. Not comparable with the raw loop run above: other shipment, other model |
 | SDK agent with `SDK_AUTH=api_key` | TODO (live, used in Phase 10 container) | Phase 10 |
 | Strict vs instructor | See the table below (live, 2026-12-26) | Phase 03, `weeks/week1/structured/` |
+| LangGraph version: lines of code (same count as above) | 922 in total: graph and nodes 369, runner guards 110, state 83, storage and checkpointer 275, memory 16, CLI 69. Prompts not counted | Phase 04, `app/` |
 | LangGraph vs CrewAI Crew vs Flow: LOC, time-to-correct, tokens per triage | tokens: TODO (live) | Phase 05 |
 | Golden-case pass rate (mock / live) | live: TODO (live) | Phase 07 |
 | Tokens & cost per triage: before caching / after caching | TODO (live) | Phase 10 |
@@ -163,6 +164,11 @@ files where they disagree; "Affects" lists the phases to watch.
 | 21 | Strict tool use, prompt caching and the Agent SDK stop with "requires LLM_PROVIDER=anthropic" on another provider. The client checks this on every request | 02, 03, 10 |
 | 22 | Logs and spans record provider and model | 01, 02, 08 |
 | 23 | 2026-12-26: live runs use Anthropic with Haiku 5.5 by default. OpenRouter stays as an optional provider, not a gate for any phase | 03–12 |
+| 24 | 2026-12-27: no model sees `customer_ref`. `get_shipment_history` leaves it out in every build; redaction in logs and output stays as a second layer | 04, 06, 08 |
+| 25 | 2026-12-27: the executor writes customer messages from a fixed template, so model text never reaches a customer | 04, 06 |
+| 26 | 2026-12-27: memory is advisory. Prior verdicts are typed fields plus the human decision, and a verdict without a successful lookup goes to a person | 04, 07 |
+| 27 | 2026-12-27: an approved reroute is only recorded as a stub. No carrier is contacted | 04, 12 |
+| 28 | 2026-12-27: integration tests and the restart proof use a separate database whose name must end in `_test` | 04, 06, 11 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -196,7 +202,16 @@ Record every place the real library API or a decision differs from the document,
 | 03 | 1.5: `pip install instructor` | Plain `instructor` 1.18, without its `anthropic` extra | The extra pins `anthropic==2.3.0`. It also brings `openai` and moves `jiter` from 0.19 to 0.18 |
 | 03 | Request: `httpx.MockTransport` behind a real client for `instructor` | Done with `httpx2.MockTransport`. `patch_v2` wasn't needed | The SDK is built on `httpx2` and rejects `httpx` clients |
 | 03 | 1.6: CrewAI 0.105+, Crews are not durable, Agent SDK is GA | Updated and dated in the comparison | CrewAI is at 1.15 with Crew checkpoints; the SDK is 0.2 and marked alpha |
-| 04 | 1.5: `TriageResult` has no `evidence` field; ours has one, optional since Phase 00 | Planned: `evidence` required with at least one entry in every case (`min_length=1`) | With it optional, `instructor` left it empty in 3 of 10 live answers and Pydantic accepted them. A person can't check a recommendation without its evidence. A failed lookup is itself evidence, so there is no exception for a shipment that was not found |
+| 04 | 1.5: `TriageResult` has no `evidence` field; ours has one, optional since Phase 00 | `evidence` is required with at least one entry in every case (`min_length=1`) | With it optional, `instructor` left it empty in 3 of 10 live answers and Pydantic accepted them. A person can't check a recommendation without its evidence. A failed lookup is itself evidence, so there is no exception for a shipment that was not found |
+| 04 | 2.3: `PostgresSaver.from_conn_string(...)` assigned to a variable | A `ConnectionPool` passed to `PostgresSaver`, opened and closed by a context manager | `from_conn_string` is a context manager in 3.3, so the snippet fails. The pool is shared with the case store |
+| 04 | 2.3 and phase file: a `route` node, then `human_approval`, then END | `route_to_carrier` is the conditional edge on START; `executor` and `close_case` follow the approval | Spec and decision 6. A node that only passes state on adds a checkpoint for nothing |
+| 04 | 2.3 and phase file: interrupt only for `recommend_reroute` | Also for `notify_customer` on a tainted run | Decision 6 |
+| 04 | 2.3: resume with `Command(resume={"decision": "approved"})` | A runner checks the thread, the decision and who decided first, under a lock | LangGraph accepts a resume on any thread: an unknown one starts a new run, and a used one keeps its old approval |
+| 04 | 2.3: `raw_payload: dict`, findings as `list[dict]` | Typed models, and the checkpoint may only load those classes | Loading unregistered classes is deprecated in LangGraph and would let a planted row load any class |
+| 04 | 2.1: long-term memory in Redis with vector search | A query on the `cases` table | Lookups are by shipment and event code, and Postgres is already there |
+| 04 | Nothing about async | The graph is synchronous | Async `psycopg` doesn't run on the default Windows event loop. Look at this again for streaming in Phase 10 |
+| 04 | Nothing about tracing | LangSmith tracing is switched off around every run | LangGraph brings `langsmith` along, and a leftover `LANGSMITH_TRACING=true` would upload shipment data |
+| 04 | `localhost` in the database URL | `127.0.0.1` in the defaults | On Windows `localhost` tries IPv6 first, which took 2 seconds per connection |
 | 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
 
 ### Library notes to verify
@@ -215,22 +230,13 @@ installed package or the official docs.
 ## Open questions / manual steps for the developer
 
 - Phase 03: review, then tag `week1-done`. Nothing has been pushed.
-- Phase 04, decided: add a legend for the EDI codes (PU, DE, AR, DL, RT, HE, AD, XL, CC) to one shared
-  system prompt in `shipdesk_core`, used by all builds. In the live Phase 03 run the model said it doesn't
-  know what `XL` means.
-- Phase 04, decided 2026-12-27: make `TriageResult.evidence` required with `min_length=1` in every case. A
-  failed lookup is itself evidence. The reason is in Deviations.
-  - A result made without a tool call must cite its reason as evidence. That covers the mock's fallback for
-    an unknown case (`_unknown_case` in `llm.py`, empty today) and the injection gate.
-  - Strict mode accepts `minItems` of 0 or 1 and rejects anything higher, according to the schema rules in
-    the API docs (read 2026-12-27, not tried live). `strict_schema()` still moves every `minItems` into the
-    description, so let it keep 0 and 1. Pydantic stays the final check.
-  - Update the `TriageResult` block in `docs/PROJECT_SPEC.md`, which still shows an empty default.
-- Phase 04: should specialists see `customer_ref`? `get_shipment_history` sends it to the model, and
-  the live Phase 01 run repeated it in its answer. The data is synthetic and the turn log leaves it
-  out. Suggestion: drop it from what the model sees and let the executor look it up.
-- Phase 04: who writes the `notify_customer` message? `TriageResult` has no message field.
-  Suggestion: the executor fills a fixed template, so model text never reaches the customer.
+- Phase 04: if your `.env` has `DATABASE_URL` with `localhost`, change it to `127.0.0.1`. It works either way,
+  but on Windows each connection takes 2 seconds longer.
+- **Until Phase 09, `injection_suspected` depends on the model setting it.** The code forces
+  `needs_human_review` once it is set, but nothing checks the notes themselves yet. If the model misses an
+  injection, what still holds is: read-only tools, approval for every reroute and for messages on a tainted run,
+  template messages, and no freeform text in memory. `escalate_carrier` needs no approval, but it only adds a
+  note to the case. The deterministic check in `pre_classify` comes in Phase 09.
 - Phase 06: an external MCP client that can call `notify_customer` would bypass the approval gate.
   Suggestion: give `notify:write` to the executor only and leave the tool out of the stdio server.
 - Phase 07: `MODEL_JUDGE` has no OpenRouter counterpart yet. Decide whether the judge may use one.
