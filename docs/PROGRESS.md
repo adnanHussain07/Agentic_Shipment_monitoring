@@ -13,7 +13,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 152 tests in total, 34 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
 | 02 | Build 2 Claude Agent SDK agent | 1.4 | Done | branch `week1` | 216 tests in total. SDK agent passes in mock mode, one live run and the `tests/live` test on SH-0001 (subscription login). `SDK_AUTH=api_key`: TODO (live, used in Phase 10 container). OpenRouter smoke test is optional, see the open questions |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Done | branch `week1` | 298 tests in total. Both paths pass in mock mode and in one live run (25 requests, $0.0134). Tag `week1-done` after review |
-| 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | In Progress | branch `week2` | Built, 457 tests in total: 448 in mock mode, 6 on Postgres, 3 live. Restart proof passes on Postgres. Live check pending |
+| 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | In Progress | branch `week2` | Built, 457 tests in total: 448 in mock mode, 6 on Postgres, 3 live. Restart proof passes on Postgres. Live check ran once and failed on the SH-0002 verdict (`docs/notes/phase04_live_check.md`). Fix proposed, waiting for a decision |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Not Started | | |
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Not Started | | tag `week2-done` |
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Not Started | | |
@@ -106,6 +106,7 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-26 | 02 | openrouter | `google/gemma-4-31b-it:free` | 1 | 0 / 0, 429 from the provider | 0 | Next fallback model |
 | 2026-12-26 | 02 | openrouter | `prime-intellect/intellect-4:free` | 1 | 0 / 0, 429 from the provider | 0 | Last fallback model, then stopped |
 | 2026-12-26 | 03 | anthropic (API key) | `claude-haiku-5-5` | 25 | 34,750 / 19,913 | 0.0134 | Strict vs instructor: 5 requests for the shared evidence, 10 strict and 10 instructor answers for p50 and validity. Reason per request: `weeks/week1/structured/results/LIVE_CALLS.md` |
+| 2026-12-26 | 04 | anthropic (API key) | `claude-haiku-5-5` | 8 | 19,695 / 4,564 | 0.0043 | One triage per carrier through the graph, with false-positive memories for SH-0003. Failed on SH-0002. Reason per request: `docs/notes/phase04_live_check.md` |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
@@ -131,7 +132,7 @@ What Haiku 5.5 supports, read in the official docs on 2026-12-15. Not tried live
 
 | Feature | Haiku 5.5 | Phases |
 |---|---|---|
-| Strict tool use and structured outputs | Strict tool use works, tried live on 2026-12-26. At most 20 strict tools and 24 optional parameters per request; `maxLength` is accepted but not enforced | 03 |
+| Strict tool use and structured outputs | Strict tool use works, tried live on 2026-12-26. At most 20 strict tools and 24 optional parameters per request; `maxLength` is accepted but not enforced. `minItems: 1` is accepted, enforcement not proven | 03, 04 |
 | Forced `tool_choice` (`any`, `tool`) | Accepted, and the reply then skips thinking. Sonnet and Opus 5.5 and 5.6 reject it with a 400, so we use `auto` | 03 |
 | Prompt caching | Minimum 512 tokens. A shorter prompt is not cached and gives no error | 10 |
 | Pre-warm with `max_tokens: 0` | Documented. Rejected together with a forced `tool_choice`, structured outputs or streaming | 10 |
