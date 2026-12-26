@@ -153,9 +153,9 @@ class ToolError(BaseModel):          # structured, model-recoverable errors
 Contract notes:
 - **Deterministic clock**: elapsed-time checks (missed scan vs `sla_hours`) use the event's
   `occurred_at` as "now", never the wall clock.
-- **Strict mode**: the schema sent with `strict: true` is derived from `TriageResult` with unsupported
-  keywords removed (expected: `ge`/`le`, `max_length`; confirm in Phase 03). Pydantic still enforces
-  them when the response is validated.
+- **Strict mode**: the schema sent with `strict: true` is derived from `TriageResult`. `ge`/`le` are
+  rejected by the API, so they move into the description; `max_length` is accepted but not enforced. All
+  fields are required. Pydantic still enforces every limit when the response is validated.
 
 Also in core: `settings.py` (pydantic-settings), `fixtures.py` (loaders), `tools.py` (pure tool
 implementations + JSON schemas), `llm.py` (client factory), `redaction.py` (PII scrubbing for traces/logs).
@@ -189,8 +189,10 @@ the Pydantic models. Mark only the critical submit tool `strict: true` (curricul
   (tool_use blocks then a final answer), selected by shipment_id / event_id. Unknown case →
   deterministic `needs_human_review` answer. It reports fake `usage` numbers so cost code works.
 - Each script stores its final answer once, as `TriageResult` JSON. The mock shapes the reply from
-  the request: a `tool_use` block when `tool_choice` forces a tool (strict and instructor paths),
-  text otherwise (raw loop).
+  the request: a `tool_use` block when a submit tool is offered (strict and instructor paths), text
+  otherwise (raw loop). It rejects a forced `tool_choice` for the models that reject it.
+- `offline_client()` is a real `Anthropic` client over `httpx2.MockTransport` that serves the same scripted
+  answers, for libraries such as `instructor` that refuse a stand-in.
 - The mock rejects histories the real API rejects (`tool_result` ids that don't match the `tool_use`
   ids) and only calls tools that were offered, so a broken loop fails in mock mode too.
 - Model IDs from env: `MODEL_FAST`, `MODEL_STRONG` and `MODEL_JUDGE`, all `claude-haiku-5-5` by

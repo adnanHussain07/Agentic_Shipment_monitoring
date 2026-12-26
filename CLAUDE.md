@@ -58,7 +58,7 @@ spec and the section→path map. `docs/PROGRESS.md` is the live tracker.
 - Every live Anthropic call uses `claude-haiku-5-5`, `MODEL_STRONG` and `MODEL_JUDGE` included, until
   told otherwise. Sonnet only where a measurement needs a model comparison (Phase 10 routing); prefer
   measured Haiku tokens and a calculated Sonnet cost, and say which numbers are which.
-- Log every live run in the live-spend log in `docs/PROGRESS.md`. API credit is about $4 in total.
+- Log every live run in the live-spend log in `docs/PROGRESS.md`, and every request with the reason it was needed. API credit is about $4 in total.
 - Check that Haiku 5.5 supports what a phase needs and record it under "Model policy" there.
 - Claude-only features (strict tool use, prompt caching, Agent SDK) must fail with "requires
   LLM_PROVIDER=anthropic" on another provider, never silently. Use `require_anthropic` outside the client.
@@ -123,6 +123,7 @@ uv run poe fmt                  # ruff format + fix
 docker compose up -d postgres   # local Postgres
 uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0003   # raw loop (Phase 01)
 uv run python -m weeks.week1.sdk_agent.triage_agent --shipment SH-0001  # Agent SDK (Phase 02)
+uv run python -m weeks.week1.structured.experiment          # strict vs instructor (Phase 03)
 ```
 
 ## Domain glossary

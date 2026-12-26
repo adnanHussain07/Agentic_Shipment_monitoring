@@ -68,7 +68,8 @@ Proof: `test_endless_tool_calls_stop_at_max_turns`, plus
 
 ## What is still missing
 
-- The answer is plain text, so nothing guarantees its fields. Phase 03 adds structured output.
+- The answer is plain text, so nothing guarantees its fields. The
+  [structured output build](../structured/README.md) fixes that.
 - The history lives in memory. A crash loses the run. Phase 04 adds checkpoints.
 - The prompt tells the model to ignore instructions in carrier notes, but nothing enforces it.
   Phases 04 and 09 add the checks in code.

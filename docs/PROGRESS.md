@@ -12,7 +12,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 00 | Bootstrap: repo, uv workspace, core package, fixtures, mock LLM, CI skeleton | Setup | Done | branch `week1` | 16 shipments, 17 events, 9 mock scripts, 118 tests. CI passes locally, first GitHub run pending |
 | 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 152 tests in total, 34 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
 | 02 | Build 2 Claude Agent SDK agent | 1.4 | Done | branch `week1` | 216 tests in total. SDK agent passes in mock mode, one live run and the `tests/live` test on SH-0001 (subscription login). `SDK_AUTH=api_key`: TODO (live, used in Phase 10 container). OpenRouter smoke test is optional, see the open questions |
-| 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Not Started | | tag `week1-done` |
+| 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Done | branch `week1` | 290 tests in total. Both paths pass in mock mode and in one live run (25 requests, $0.0134). Tag `week1-done` after review |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Not Started | | |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Not Started | | |
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Not Started | | tag `week2-done` |
@@ -32,10 +32,10 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 1.3a | Build 1: raw loop — Python | 2 | Done | `weeks/week1/raw_loop/python/`, `tests/unit/test_raw_loop.py` |
 | 1.3b | Build 1: raw loop — TypeScript | 2 | Done | `weeks/week1/raw_loop/ts/` |
 | 1.4 | Build 2: Claude Agent SDK | 4 | Done | `weeks/week1/sdk_agent/`, `tests/unit/test_sdk_agent.py` |
-| 1.5 | Structured outputs: strict + instructor/Pydantic | 4 | Not Started | |
-| 1.6 | Platform comparison write-up | 1 | Not Started | |
-| 1.7 | Industry variations reflection | 1 | Not Started | |
-| 1.8 | Week 1 checkpoint | 1 | Not Started | |
+| 1.5 | Structured outputs: strict + instructor/Pydantic | 4 | Done | `weeks/week1/structured/`, `tests/unit/test_structured.py`, `tests/schema/test_strict_schema.py` |
+| 1.6 | Platform comparison write-up | 1 | Done | `docs/comparisons/week1_architecture.md` |
+| 1.7 | Industry variations reflection | 1 | Done | `docs/industry_variations.md` |
+| 1.8 | Week 1 checkpoint | 1 | Done | `docs/checkpoints/week1.md` |
 | 2.1 | Theory: memory & multi-agent orchestration | 4 | Not Started | |
 | 2.3 | Build 3: LangGraph (StateGraph + Postgres + HITL) | 4 | Not Started | |
 | 2.4 | Build 4: CrewAI (Crew + Flow) | 3 | Not Started | |
@@ -67,31 +67,43 @@ go in those cells.
 | Metric | Value | Where measured |
 |---|---|---|
 | Raw loop: tokens for one live run | 3,933 input + 1,240 output = 5,173 (SH-0003, 3 turns, `claude-sonnet-5-5`, 2026-12-14) | Phase 01, Python loop |
-| Raw loop vs SDK: lines of code (no blanks, comments, docstrings, tests or replay) | 155 vs 308 for the file, 53 vs 25 for `run_agent` | Phase 02. The SDK file also does permissions, tool logging and auth |
+| Raw loop vs SDK: lines of code (no blanks, comments, docstrings, tests or replay) | 155 vs 308 for the file, 53 vs 25 for `run_agent` | Phase 02. The SDK file also does permissions, tool logging and auth. Phase 03 added an observer hook to the raw loop: 159 and 56 now |
 | SDK agent: tokens for one live run | 6,343 input (6 uncached, 2,437 cache write, 3,900 cache read) + 1,153 output = 7,496 (SH-0001, 3 requests, 18 s including startup, `claude-haiku-5-5`, 2026-12-15) | Phase 02. Not comparable with the raw loop run above: other shipment, other model |
 | SDK agent with `SDK_AUTH=api_key` | TODO (live, used in Phase 10 container) | Phase 10 |
-| Strict vs instructor: p50 latency, retries on bad input | TODO (live) | Phase 03 |
+| Strict vs instructor | See the table below (live, 2026-12-26) | Phase 03, `weeks/week1/structured/` |
 | LangGraph vs CrewAI Crew vs Flow: LOC, time-to-correct, tokens per triage | tokens: TODO (live) | Phase 05 |
 | Golden-case pass rate (mock / live) | live: TODO (live) | Phase 07 |
 | Tokens & cost per triage: before caching / after caching | TODO (live) | Phase 10 |
 | Cost per 100 triages: strong-only vs routed | TODO (live) | Phase 10 |
 | Parallel vs sequential tool calls: wall-clock | TODO (live) | Phase 10 |
 
+**Strict vs instructor**, live on 2026-12-26, `claude-haiku-5-5`, 5 runs per case and path. Neither path
+replied in text, and `instructor` never needed a retry. Details and limits of these numbers are in
+`weeks/week1/structured/README.md`.
+
+| Case | Path | Valid | Correct | Replied in text | Needed a retry | p50 (min to max) | Mean tokens in / out | Cost per answer |
+|---|---|---|---|---|---|---|---|---|
+| SH-9999, unknown ID | strict | 5/5 | 5/5 | 0/5 | none by design | 3.5 s (3.0 to 5.9) | 1,204 / 606 | $0.00042 |
+| SH-9999, unknown ID | instructor | 5/5 | 5/5 | 0/5 | 0/5 | 3.5 s (2.9 to 7.8) | 1,193 / 631 | $0.00043 |
+| SH-0010, ambiguous | strict | 5/5 | 5/5 | 0/5 | none by design | 6.3 s (5.9 to 8.2) | 1,676 / 1,263 | $0.00080 |
+| SH-0010, ambiguous | instructor | 5/5 | 5/5 | 0/5 | 0/5 | 4.9 s (4.4 to 7.1) | 1,665 / 1,037 | $0.00068 |
+
 ## Live-spend log
 
 Every run against a real model goes here. API credit is about $4 in total. Estimates use the official
 prices below; a subscription run costs no API credit but counts towards the plan's usage limits.
 
-| Date | Phase | Provider | Model | Requests | Tokens in / out | Estimated $ |
-|---|---|---|---|---|---|---|
-| 2026-12-14 | 01 | anthropic (API key) | `claude-sonnet-5-5` | 3 | 3,933 / 1,240 | 0.0203 |
-| 2026-12-15 | 02 | anthropic (subscription) | `claude-haiku-5-5` | 3 | 6,343 / 1,153 | 0.0013, no API credit used |
-| 2026-12-26 | 02 | anthropic (subscription) | `claude-haiku-5-5` | 3 | 6,459 / 1,006 | 0.0013, no API credit used (`tests/live` test) |
-| 2026-12-26 | 02 | openrouter | `nvidia/nemotron-3-ultra-550b-a55b:free` | 1 | 0 / 0, rejected with 401 | 0 |
-| 2026-12-26 | 02 | openrouter (new key) | `nvidia/nemotron-3-ultra-550b-a55b:free` | 1 | 0 / 0, 404 "Function not found for account" | 0 |
-| 2026-12-26 | 02 | openrouter | `z-ai/glm-5.3:free` | 1 | 0 / 0, 429 from the provider | 0 |
-| 2026-12-26 | 02 | openrouter | `google/gemma-4-31b-it:free` | 1 | 0 / 0, 429 from the provider | 0 |
-| 2026-12-26 | 02 | openrouter | `prime-intellect/intellect-4:free` | 1 | 0 / 0, 429 from the provider | 0 |
+| Date | Phase | Provider | Model | Requests | Tokens in / out | Estimated $ | Why |
+|---|---|---|---|---|---|---|---|
+| 2026-12-14 | 01 | anthropic (API key) | `claude-sonnet-5-5` | 3 | 3,933 / 1,240 | 0.0203 | First live check of the raw loop, and its token count |
+| 2026-12-15 | 02 | anthropic (subscription) | `claude-haiku-5-5` | 3 | 6,343 / 1,153 | 0.0013, no API credit used | First live check of the SDK agent, and its token count |
+| 2026-12-26 | 02 | anthropic (subscription) | `claude-haiku-5-5` | 3 | 6,459 / 1,006 | 0.0013, no API credit used (`tests/live` test) | Prove the `tests/live` test passes |
+| 2026-12-26 | 02 | openrouter | `nvidia/nemotron-3-ultra-550b-a55b:free` | 1 | 0 / 0, rejected with 401 | 0 | Smoke test: does our client work with OpenRouter? The key was rejected |
+| 2026-12-26 | 02 | openrouter (new key) | `nvidia/nemotron-3-ultra-550b-a55b:free` | 1 | 0 / 0, 404 "Function not found for account" | 0 | Repeat with a new key. The model's provider was down |
+| 2026-12-26 | 02 | openrouter | `z-ai/glm-5.3:free` | 1 | 0 / 0, 429 from the provider | 0 | Next fallback model |
+| 2026-12-26 | 02 | openrouter | `google/gemma-4-31b-it:free` | 1 | 0 / 0, 429 from the provider | 0 | Next fallback model |
+| 2026-12-26 | 02 | openrouter | `prime-intellect/intellect-4:free` | 1 | 0 / 0, 429 from the provider | 0 | Last fallback model, then stopped |
+| 2026-12-26 | 03 | anthropic (API key) | `claude-haiku-5-5` | 25 | 34,750 / 19,913 | 0.0134 | Strict vs instructor: 5 requests for the shared evidence, 10 strict and 10 instructor answers for p50 and validity. Reason per request: `weeks/week1/structured/results/LIVE_CALLS.md` |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
@@ -117,8 +129,8 @@ What Haiku 5.5 supports, read in the official docs on 2026-12-15. Not tried live
 
 | Feature | Haiku 5.5 | Phases |
 |---|---|---|
-| Strict tool use and structured outputs | Supported, listed on both pages | 03 |
-| Forced `tool_choice` (`any`, `tool`) | Accepted, and the reply then skips thinking. Sonnet 5.5 rejects it with a 400 | 03 |
+| Strict tool use and structured outputs | Strict tool use works, tried live on 2026-12-26. At most 20 strict tools and 24 optional parameters per request; `maxLength` is accepted but not enforced | 03 |
+| Forced `tool_choice` (`any`, `tool`) | Accepted, and the reply then skips thinking. Sonnet and Opus 5.5 and 5.6 reject it with a 400, so we use `auto` | 03 |
 | Prompt caching | Minimum 512 tokens. A shorter prompt is not cached and gives no error | 10 |
 | Pre-warm with `max_tokens: 0` | Documented. Rejected together with a forced `tool_choice`, structured outputs or streaming | 10 |
 | Thinking | Adaptive and on by default. `budget_tokens` gives a 400. Default effort is `medium` | all |
@@ -177,6 +189,12 @@ Record every place the real library API or a decision differs from the document,
 | 02 | Nothing about the CLI | The package includes the Claude Code CLI, version 2.1.347 | The SDK runs it as a subprocess, so the dev install is about 150 MB larger. It is in its own `week1` group |
 | 02 | Phase file: mock tests for the callback and hook only | Mock mode also replays a whole run offline | Mock mode must always work |
 | 02 | 1.3 / 1.4: Sonnet | Haiku 5.5 for every live call, see the model policy | Budget |
+| 03 | 1.5 and phase file: force the submit tool with `tool_choice` | `auto` plus a clear instruction, on both paths. No tool call becomes `needs_human_review` (strict) or a retry (`instructor`) | Newer Sonnet and Opus models reject a forced choice with a 400 |
+| 03 | 1.5: pass `TriageResult.model_json_schema()` as the strict schema | `strict_schema()` rewrites it: limits move into the description, all fields are required, `pattern` stays | The API rejects `minimum` and `maximum`. The SDK's own `transform_schema` would drop `pattern` |
+| 03 | Decision 15 and spec: `maxLength` is unsupported | It is sent, and Pydantic enforces it | The API accepts it but doesn't enforce it |
+| 03 | 1.5: `pip install instructor` | Plain `instructor` 1.18, without its `anthropic` extra | The extra pins `anthropic==2.3.0`. It also brings `openai` and moves `jiter` from 0.19 to 0.18 |
+| 03 | Request: `httpx.MockTransport` behind a real client for `instructor` | Done with `httpx2.MockTransport`. `patch_v2` wasn't needed | The SDK is built on `httpx2` and rejects `httpx` clients |
+| 03 | 1.6: CrewAI 0.105+, Crews are not durable, Agent SDK is GA | Updated and dated in the comparison | CrewAI is at 1.15 with Crew checkpoints; the SDK is 0.2 and marked alpha |
 | 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
 
 ### Library notes to verify
@@ -194,14 +212,11 @@ installed package or the official docs.
 
 ## Open questions / manual steps for the developer
 
-- Phase 03, start here: Claude Haiku 5.5, our current model, accepts a forced `tool_choice` (`any` or
-  `tool`), but Sonnet 5.5 rejects it with a 400, according to the API docs. Not tried live yet. Our mock
-  accepts it, so a forced call would pass every mock test and break when `MODEL_STRONG` becomes Sonnet.
-  - Strict path: use `tool_choice: auto` with `strict: true` and tell the model to call the submit
-    tool, or use native structured outputs (`output_config.format`).
-  - `instructor` path: check which modes force a tool call, and pick one that doesn't.
-  - Mock: decide whether it should reject a forced `tool_choice` for these models, and how it returns
-    the final answer with `auto`. It sends text today (decision 14).
+- Phase 03: review, then tag `week1-done`. Nothing has been pushed.
+- Phase 04: explain the EDI codes to the model. In the live Phase 03 run it said it doesn't know what `XL`
+  means. Suggestion: add the code's meaning to the event text or the prompt.
+- Phase 04: keep `evidence` required in the schema the specialists get. With it optional, 3 of 10 live
+  answers left it empty.
 - Phase 04: should specialists see `customer_ref`? `get_shipment_history` sends it to the model, and
   the live Phase 01 run repeated it in its answer. The data is synthetic and the turn log leaves it
   out. Suggestion: drop it from what the model sees and let the executor look it up.

@@ -85,6 +85,7 @@ LangGraph covers these in Phase 04.
 The loop shrank by half, but the file doubled. Build 2 does more: it logs tool inputs and results,
 checks permissions, handles two kinds of login and locks the session down. A fair reading is that the
 SDK saves the loop and costs configuration. The replay (60 lines) and tests are not counted.
+Counted in Phase 02; an observer hook added in Phase 03 brings Build 1 to 159 and 56.
 
 ## Tests
 
