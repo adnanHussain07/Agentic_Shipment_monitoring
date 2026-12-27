@@ -84,3 +84,8 @@ def test_one_triage_per_carrier(monkeypatch: pytest.MonkeyPatch) -> None:
     assert regional.tainted is True
     assert regional.result and regional.result.exception_type == "carrier_delay"
     assert regional.result.is_false_positive is False
+    # note: last, so a wrong action here can't hide a problem in the other checks
+    assert (
+        dhl.result.recommended_action
+        == SCRIPTS["customs_hold_ordinary_day"].final.recommended_action
+    )
