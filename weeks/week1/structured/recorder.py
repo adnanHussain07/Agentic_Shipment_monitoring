@@ -5,20 +5,14 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Final, Literal
+from typing import Any, Literal
 
 from anthropic import APIRequest, APIResponse, CallNext, Middleware
 from anthropic.types import Message, StopReason, ToolUseBlock
+from shipdesk_core.metering import PRICES, BudgetExceeded
 from shipdesk_core.schemas import Contract, ShipmentId
 
 Step = Literal["evidence", "strict", "instructor"]
-
-# note: dollars per million tokens (in, out), from the table in PROGRESS.md
-PRICES: Final = {"claude-haiku-5-5": (0.10, 0.50)}
-
-
-class BudgetExceeded(RuntimeError):
-    """Raised before the request leaves, so the approved limit really is a limit."""
 
 
 class CallRecord(Contract):
@@ -47,7 +41,7 @@ class CallRecord(Contract):
 def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float | None:
     if model not in PRICES:
         return None
-    price_in, price_out = PRICES[model]
+    price_in, _, _, price_out = PRICES[model]
     return round((input_tokens * price_in + output_tokens * price_out) / 1_000_000, 6)
 
 

@@ -52,12 +52,15 @@ select = ["E", "F", "I", "B", "UP", "SIM", "PTH", "RUF", "S"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S106"]
 "tests/integration/**" = ["S603"]
+"weeks/week2/crewai/tests/**" = ["S101", "S603"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 packages = ["shipdesk_core", "app", "weeks", "scripts"]
+# note: has its own venv and its own mypy run
+exclude = ["weeks/week2/crewai"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

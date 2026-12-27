@@ -24,7 +24,7 @@ from shipdesk_core.schemas import (
     TriageResult,
 )
 from shipdesk_core.settings import Settings
-from shipdesk_core.specialists import SPECIALISTS, Specialist
+from shipdesk_core.specialists import SPECIALISTS, Specialist, event_prompt
 from shipdesk_core.strict import SUBMIT_TOOL
 from shipdesk_core.tools import call_tool
 
@@ -105,7 +105,7 @@ _SUBMIT_ALONE: Final = ToolError(
 
 def _first_message(event: ExceptionEvent, priors: Sequence[PriorVerdict]) -> MessageParam:
     # note: the event goes first, the ids in the older verdicts must not be mistaken for it
-    parts = [f"Triage this exception event:\n{event.model_dump_json()}", as_prompt(priors)]
+    parts = [event_prompt(event), as_prompt(priors)]
     return {"role": "user", "content": "\n\n".join(filter(None, parts))}
 
 

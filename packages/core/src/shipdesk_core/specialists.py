@@ -6,7 +6,7 @@ from typing import Final
 from anthropic.types import ToolParam
 
 from shipdesk_core.prompts import TRIAGE_SYSTEM, read_prompt
-from shipdesk_core.schemas import CarrierId
+from shipdesk_core.schemas import CarrierId, ExceptionEvent
 from shipdesk_core.tools import TOOLS
 
 
@@ -32,3 +32,7 @@ SPECIALISTS: Final[dict[CarrierId, Specialist]] = {
     # note: road inside the EU, there is no customs to check
     "regional_ground": _specialist("regional_ground", "regional", "get_shipment_history"),
 }
+
+
+def event_prompt(event: ExceptionEvent) -> str:
+    return f"Triage this exception event:\n{event.model_dump_json()}"
