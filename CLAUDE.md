@@ -125,6 +125,7 @@ uv run poe integration          # tests on Postgres, own database (agentdb_test)
 uv run python scripts/prove_restart.py                      # kill a paused run, resume elsewhere
 uv run python -m app.cli run --shipment SH-0007             # triage graph (Phase 04)
 uv run python -m app.cli resume --thread <id> --decision approved --by <name>
+uv run python -m app.cli continue --thread <id>             # finish a run a crash or an error stopped
 uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0003   # raw loop (Phase 01)
 uv run python -m weeks.week1.sdk_agent.triage_agent --shipment SH-0001  # Agent SDK (Phase 02)
 uv run python -m weeks.week1.structured.experiment          # strict vs instructor (Phase 03)

@@ -136,7 +136,7 @@ Action = Literal["no_action", "notify_customer", "escalate_carrier", "recommend_
 class TriageResult(BaseModel):       # curriculum 1.5, extended
     shipment_id: str
     exception_type: ExceptionType
-    is_false_positive: bool
+    is_false_positive: bool          # true: explained by expected conditions, no intervention needed now
     confidence: float = Field(ge=0.0, le=1.0)
     recommended_action: Action
     reasoning: str = Field(max_length=1200)
@@ -248,6 +248,7 @@ SDK_AUTH=subscription              # subscription | api_key
 SDK_MODEL=claude-haiku-5-5
 DATABASE_URL=postgresql://agent:agent@127.0.0.1:5432/agentdb
 CHECKPOINTER_BACKEND=postgres      # postgres | sqlite | memory
+MAX_PARALLEL_RUNS=8                # per process, more runs wait for a free slot
 MCP_TRANSPORT=stdio                # stdio | http
 MCP_HTTP_URL=http://localhost:8765/mcp
 MCP_AUTH_ISSUER=http://localhost:8765

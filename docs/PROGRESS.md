@@ -13,7 +13,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 152 tests in total, 34 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
 | 02 | Build 2 Claude Agent SDK agent | 1.4 | Done | branch `week1` | 216 tests in total. SDK agent passes in mock mode, one live run and the `tests/live` test on SH-0001 (subscription login). `SDK_AUTH=api_key`: TODO (live, used in Phase 10 container). OpenRouter smoke test is optional, see the open questions |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Done | branch `week1` | 298 tests in total. Both paths pass in mock mode and in one live run (25 requests, $0.0134). Tag `week1-done` after review |
-| 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | In Progress | branch `week2` | Built, 457 tests in total: 448 in mock mode, 6 on Postgres, 3 live. Restart proof passes on Postgres. Live check ran once and failed on the SH-0002 verdict (`docs/notes/phase04_live_check.md`). Fix proposed, waiting for a decision |
+| 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | In Progress | branch `week2` | Built and reviewed, 479 tests in total: 468 in mock mode, 8 on Postgres, 3 live. Restart proof passes on Postgres. The first live check failed on SH-0002. The second passed the test, but SH-0003 went to a person instead of being escalated (`docs/notes/phase04_live_check.md`). Waiting for a decision |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Not Started | | |
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Not Started | | tag `week2-done` |
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Not Started | | |
@@ -37,7 +37,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 1.7 | Industry variations reflection | 1 | Done | `docs/industry_variations.md` |
 | 1.8 | Week 1 checkpoint | 1 | Done | `docs/checkpoints/week1.md` |
 | 2.1 | Theory: memory & multi-agent orchestration | 4 | Done | `docs/notes/week2_theory.md`, `app/memory/` |
-| 2.3 | Build 3: LangGraph (StateGraph + Postgres + HITL) | 4 | Done | `app/graph/`, `scripts/prove_restart.py`, `tests/integration/test_graph_postgres.py` |
+| 2.3 | Build 3: LangGraph (StateGraph + Postgres + HITL) | 4 | In Progress | `app/graph/`, `scripts/prove_restart.py`, `tests/integration/test_graph_postgres.py` |
 | 2.4 | Build 4: CrewAI (Crew + Flow) | 3 | Not Started | |
 | 2.5a | Custom MCP server (schema, transports, auth, errors) | 3 | Not Started | |
 | 2.5b | Test MCP server vs Inspector, Claude Code, Claude Desktop | 2 | Not Started | |
@@ -71,7 +71,7 @@ go in those cells.
 | SDK agent: tokens for one live run | 6,343 input (6 uncached, 2,437 cache write, 3,900 cache read) + 1,153 output = 7,496 (SH-0001, 3 requests, 18 s including startup, `claude-haiku-5-5`, 2026-12-15) | Phase 02. Not comparable with the raw loop run above: other shipment, other model |
 | SDK agent with `SDK_AUTH=api_key` | TODO (live, used in Phase 10 container) | Phase 10 |
 | Strict vs instructor | See the table below (live, 2026-12-26) | Phase 03, `weeks/week1/structured/` |
-| LangGraph version: lines of code (same count as above) | 922 in total: graph and nodes 369, runner guards 110, state 83, storage and checkpointer 275, memory 16, CLI 69. Prompts not counted | Phase 04, `app/` |
+| LangGraph version: lines of code (same count as above) | 966 in total: graph and nodes 378, runner guards 118, state 84, storage and checkpointer 284, memory 16, CLI 86. Prompts not counted | Phase 04, `app/` |
 | LangGraph vs CrewAI Crew vs Flow: LOC, time-to-correct, tokens per triage | tokens: TODO (live) | Phase 05 |
 | Golden-case pass rate (mock / live) | live: TODO (live) | Phase 07 |
 | Tokens & cost per triage: before caching / after caching | TODO (live) | Phase 10 |
@@ -107,6 +107,7 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-26 | 02 | openrouter | `prime-intellect/intellect-4:free` | 1 | 0 / 0, 429 from the provider | 0 | Last fallback model, then stopped |
 | 2026-12-26 | 03 | anthropic (API key) | `claude-haiku-5-5` | 25 | 34,750 / 19,913 | 0.0134 | Strict vs instructor: 5 requests for the shared evidence, 10 strict and 10 instructor answers for p50 and validity. Reason per request: `weeks/week1/structured/results/LIVE_CALLS.md` |
 | 2026-12-26 | 04 | anthropic (API key) | `claude-haiku-5-5` | 8 | 19,695 / 4,564 | 0.0043 | One triage per carrier through the graph, with false-positive memories for SH-0003. Failed on SH-0002. Reason per request: `docs/notes/phase04_live_check.md` |
+| 2026-12-27 | 04 | anthropic (API key) | `claude-haiku-5-5` | 8 | 21,071 / 3,812 | 0.0040 | Same check again after `is_false_positive` was defined. The test passed, the SH-0003 action changed. Reason per request: same file |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
@@ -167,9 +168,11 @@ files where they disagree; "Affects" lists the phases to watch.
 | 23 | 2026-12-26: live runs use Anthropic with Haiku 5.5 by default. OpenRouter stays as an optional provider, not a gate for any phase | 03–12 |
 | 24 | 2026-12-27: no model sees `customer_ref`. `get_shipment_history` leaves it out in every build; redaction in logs and output stays as a second layer | 04, 06, 08 |
 | 25 | 2026-12-27: the executor writes customer messages from a fixed template, so model text never reaches a customer | 04, 06 |
-| 26 | 2026-12-27: memory is advisory. Prior verdicts are typed fields plus the human decision, and a verdict without a successful lookup goes to a person | 04, 07 |
+| 26 | 2026-12-27: memory is advisory. Prior verdicts are typed fields plus the human decision, and a verdict without the history of its own shipment goes to a person | 04, 07 |
 | 27 | 2026-12-27: an approved reroute is only recorded as a stub. No carrier is contacted | 04, 12 |
 | 28 | 2026-12-27: integration tests and the restart proof use a separate database whose name must end in `_test` | 04, 06, 11 |
+| 29 | 2026-12-27: `is_false_positive` is defined in the shared rules and the schema. True: expected conditions explain the event and nothing needs to be done now. False: a genuine disruption, or the evidence doesn't explain it. Conflicting evidence goes to a person | 04, 05, 07 |
+| 30 | 2026-12-27: a thread lock has its own Postgres connection, outside the pool. `MAX_PARALLEL_RUNS` caps the runs per process, more runs wait | 04, 10 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -230,7 +233,7 @@ installed package or the official docs.
 
 ## Open questions / manual steps for the developer
 
-- Phase 03: review, then tag `week1-done`. Nothing has been pushed.
+- Phase 04: decide what to do about SH-0003 in the second live check, see `docs/notes/phase04_live_check.md`.
 - Phase 04: if your `.env` has `DATABASE_URL` with `localhost`, change it to `127.0.0.1`. It works either way,
   but on Windows each connection takes 2 seconds longer.
 - **Until Phase 09, `injection_suspected` depends on the model setting it.** The code forces
@@ -238,6 +241,9 @@ installed package or the official docs.
   injection, what still holds is: read-only tools, approval for every reroute and for messages on a tainted run,
   template messages, and no freeform text in memory. `escalate_carrier` needs no approval, but it only adds a
   note to the case. The deterministic check in `pre_classify` comes in Phase 09.
+- **Phase 06, requirement for ingest:** compare the event's `carrier` with the shipment's own carrier and refuse or
+  flag a mismatch. Today the graph trusts the event, so a DHL shipment sent as a Maersk event goes to the Maersk
+  specialist without a warning.
 - Phase 06: an external MCP client that can call `notify_customer` would bypass the approval gate.
   Suggestion: give `notify:write` to the executor only and leave the tool out of the stdio server.
 - Phase 07: `MODEL_JUDGE` has no OpenRouter counterpart yet. Decide whether the judge may use one.

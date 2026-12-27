@@ -23,7 +23,7 @@ any carrier. That can help, and it can also mislead: three false alarms in a row
 a false alarm.
 
 - The prompt calls them hints and asks for evidence from this run's lookups.
-- In code, a verdict without one successful lookup goes to a person, so memory alone can't decide.
+- In code, a verdict without the history of its own shipment goes to a person, so memory alone can't decide.
 - Each verdict carries the human decision. A reroute someone rejected is a different hint than an approved one.
 - Only typed fields are stored, no reasoning. Otherwise a carrier note could reach later runs through a
   model's summary of it. Runs with suspected injection are left out.

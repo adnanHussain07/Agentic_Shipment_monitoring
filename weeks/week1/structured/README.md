@@ -32,7 +32,7 @@ checks to the saved live answers again, without any request.
 
 ## Results
 
-These numbers are from before Phase 04, which added a legend for the event codes to the prompt and made
+These numbers are from before Phase 04, which added a legend for the event codes and a definition of `is_false_positive` to the prompt and made
 `evidence` required (at least one entry, on both paths). A run today would send slightly more tokens and could
 no longer return an empty `evidence` list.
 
