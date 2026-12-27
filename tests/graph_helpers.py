@@ -11,6 +11,7 @@ from shipdesk_core.settings import Settings
 
 from app.graph.checkpointer import Persistence, open_persistence
 from app.graph.runner import TriageRunner
+from app.tools.mcp_client import open_tools
 
 EVENTS = load_events()
 SCRIPTS = {script.case: script for script in load_mock_scripts()}
@@ -79,5 +80,8 @@ def open_runner(
 ) -> Iterator[tuple[TriageRunner, Persistence]]:
     settings = settings or Settings()
     client = client_with(messages) if messages else MockAnthropic()
-    with open_persistence(settings) as persistence:
-        yield TriageRunner(client, persistence, settings), persistence
+    with (
+        open_persistence(settings) as persistence,
+        open_tools(settings, persistence.store) as tools,
+    ):
+        yield TriageRunner(client, persistence, settings, tools), persistence

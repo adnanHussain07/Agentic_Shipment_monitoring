@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from typing import Any, get_args
 
 import pytest
@@ -11,9 +12,12 @@ from shipdesk_core.providers import ClaudeOnlyError
 from shipdesk_core.schemas import CarrierId, TriageResult
 from shipdesk_core.settings import Settings
 from shipdesk_core.specialists import SPECIALISTS
+from shipdesk_core.tools import ToolOutcome
 
 from app.graph.carrier_agents import Answer, triage
 from app.graph.supervisor import ROUTES, route_to_carrier
+from app.storage import CaseStore, SqliteDatabase
+from app.tools.gateway import InProcessTools
 from tests.graph_helpers import (
     EVENTS,
     SCRIPTS,
@@ -27,10 +31,15 @@ from tests.graph_helpers import (
 )
 
 
+def in_process() -> InProcessTools:
+    return InProcessTools(CaseStore(SqliteDatabase(sqlite3.connect(":memory:"))))
+
+
 def run(event_id: str, messages: MockMessages, **kwargs: Any) -> Answer:
     event = EVENTS[event_id]
+    tools = kwargs.pop("tools", None) or in_process()
     return triage(
-        SPECIALISTS[event.carrier], event, [], client_with(messages), Settings(), **kwargs
+        SPECIALISTS[event.carrier], event, [], client_with(messages), Settings(), tools, **kwargs
     )
 
 
@@ -148,13 +157,14 @@ def test_an_answer_next_to_a_lookup_has_to_wait() -> None:
     assert answer.review_reason is None
 
 
-def test_a_crashing_tool_does_not_leak_details(monkeypatch: pytest.MonkeyPatch) -> None:
-    def crash(name: str, tool_input: object) -> None:
-        raise RuntimeError("secret path C:/internal")
+def test_a_crashing_tool_does_not_leak_details() -> None:
+    class Crashing(InProcessTools):
+        def lookup(self, name: str, tool_input: object) -> ToolOutcome:
+            raise RuntimeError("secret path C:/internal")
 
-    monkeypatch.setattr("app.graph.carrier_agents.call_tool", crash)
+    tools = Crashing(in_process()._store)
     messages = ScriptedMessages(LOOKUP, reply(submit("cold_chain_severe")))
-    assert run("EV-0007", messages).review_reason == "no_successful_lookup"
+    assert run("EV-0007", messages, tools=tools).review_reason == "no_successful_lookup"
     result = messages.requests[1]["messages"][-1]["content"][0]
     assert json.loads(result["content"])["error"] == "upstream_unavailable"
     assert "secret" not in result["content"]

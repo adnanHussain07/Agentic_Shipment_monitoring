@@ -18,9 +18,11 @@ from shipdesk_core.redaction import redact
 from shipdesk_core.settings import Settings
 
 from app.graph.checkpointer import DatabaseUnavailable, open_persistence
+from app.graph.executor import ActionUnavailable
 from app.graph.runner import RunRefused, RunView, TriageRunner
 from app.graph.state import DecisionValue
 from app.storage import ThreadBusy
+from app.tools.mcp_client import open_tools
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -73,8 +75,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     active: str | None = None
     try:
         client = get_client(settings)
-        with open_persistence(settings) as persistence:
-            runner = TriageRunner(client, persistence, settings)
+        with (
+            open_persistence(settings) as persistence,
+            open_tools(settings, persistence.store) as tools,
+        ):
+            runner = TriageRunner(client, persistence, settings, tools)
             if args.command == "run":
                 events = load_events().values()
                 event = next((e for e in events if e.shipment_id == args.shipment), None)
@@ -92,6 +97,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 view = runner.carry_on(args.thread)
     except APIError as exc:
         return _fail(f"Model request failed: {exc.message}", settings, active)
+    except ActionUnavailable as exc:
+        return _fail(f"The action did not run: {exc}", settings, active)
     except (psycopg.Error, sqlite3.Error) as exc:
         return _fail(f"Database error: {type(exc).__name__}", settings, active)
     except (DatabaseUnavailable, RunRefused, ThreadBusy, ValueError) as exc:

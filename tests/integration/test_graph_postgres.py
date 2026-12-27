@@ -31,7 +31,7 @@ def settings() -> Iterator[Settings]:
     with psycopg.connect(url, autocommit=True) as conn:
         assert conn.info.dbname.endswith("_test")
         # note: older verdicts would show up as memory in the next test
-        conn.execute("TRUNCATE cases, outbox")
+        conn.execute("TRUNCATE cases, outbox, pending_cases")
     yield settings
 
 

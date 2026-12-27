@@ -10,18 +10,21 @@ from app.graph.checkpointer import Persistence
 from app.graph.executor import make_close_case, make_executor
 from app.graph.state import TriageState
 from app.graph.supervisor import route_to_carrier
+from app.tools.gateway import ToolGateway
 
 TriageGraph = CompiledStateGraph[TriageState, None, TriageState, TriageState]
 
 
-def build_graph(client: ModelClient, persistence: Persistence, settings: Settings) -> TriageGraph:
+def build_graph(
+    client: ModelClient, persistence: Persistence, settings: Settings, tools: ToolGateway
+) -> TriageGraph:
     graph = StateGraph(TriageState)
-    agents = carrier_agents(client, persistence.store, settings)
+    agents = carrier_agents(client, persistence.store, settings, tools)
     for name, agent in agents.items():
         graph.add_node(name, agent)
         graph.add_edge(name, "human_approval")
     graph.add_node("human_approval", human_approval_node)
-    graph.add_node("executor", make_executor(persistence.store))
+    graph.add_node("executor", make_executor(persistence.store, tools))
     graph.add_node("close_case", make_close_case(persistence.store))
 
     graph.add_conditional_edges(START, route_to_carrier, list(agents))

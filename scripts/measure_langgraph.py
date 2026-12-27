@@ -20,6 +20,7 @@ from shipdesk_core.settings import Settings
 
 from app.graph.checkpointer import open_persistence
 from app.graph.runner import TriageRunner
+from app.tools.mcp_client import open_tools
 
 
 def run_case(event_id: str, phase: Phase, settings: Settings, ledger: Ledger) -> RunRecord:
@@ -27,8 +28,11 @@ def run_case(event_id: str, phase: Phase, settings: Settings, ledger: Ledger) ->
     client = metered_client(settings, ledger, run_id, "specialist")
     before = len(ledger.records)
     # note: a fresh memory store per case. the crewai versions have no memory either
-    with open_persistence(settings) as persistence:
-        runner = TriageRunner(client, persistence, settings)
+    with (
+        open_persistence(settings) as persistence,
+        open_tools(settings, persistence.store) as tools,
+    ):
+        runner = TriageRunner(client, persistence, settings, tools)
         started = time.perf_counter()
         view = runner.start(load_events()[event_id], run_id)
         seconds = time.perf_counter() - started

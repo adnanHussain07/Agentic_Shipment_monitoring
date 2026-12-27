@@ -13,6 +13,7 @@ from shipdesk_core.settings import Settings
 from app.graph.checkpointer import open_persistence
 from app.graph.runner import RunView, TriageRunner
 from app.storage import CaseStore, ClosedCase
+from app.tools.mcp_client import open_tools
 from tests.graph_helpers import EVENTS, SCRIPTS
 
 MODEL = "claude-haiku-5-5"
@@ -65,9 +66,12 @@ def test_one_triage_per_carrier(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(client, "messages", budget)
 
     views: list[RunView] = []
-    with open_persistence(settings) as persistence:
+    with (
+        open_persistence(settings) as persistence,
+        open_tools(settings, persistence.store) as tools,
+    ):
         pretend_false_positives(persistence.store, 3)
-        runner = TriageRunner(client, persistence, settings)
+        runner = TriageRunner(client, persistence, settings, tools)
         for event_id in ("EV-0003", "EV-0002", "EV-0014"):
             view = runner.start(EVENTS[event_id])
             views.append(view)

@@ -25,6 +25,7 @@ from app.graph.state import (
     ModelUsage,
     TriageState,
 )
+from app.tools.gateway import ToolGateway
 
 APPROVAL_NODE = "human_approval"
 
@@ -49,9 +50,15 @@ class RunView(Contract):
 
 
 class TriageRunner:
-    def __init__(self, client: ModelClient, persistence: Persistence, settings: Settings) -> None:
+    def __init__(
+        self,
+        client: ModelClient,
+        persistence: Persistence,
+        settings: Settings,
+        tools: ToolGateway,
+    ) -> None:
         self._store = persistence.store
-        self._graph = build_graph(client, persistence, settings)
+        self._graph = build_graph(client, persistence, settings, tools)
         self._slots = BoundedSemaphore(settings.max_parallel_runs)
 
     @contextmanager

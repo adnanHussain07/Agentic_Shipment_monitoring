@@ -8,15 +8,16 @@ from typing import Any
 import pytest
 from langsmith.utils import tracing_is_enabled
 from shipdesk_core.llm import MockScript
-from shipdesk_core.schemas import Contract
+from shipdesk_core.schemas import Contract, ToolError
 from shipdesk_core.settings import Settings
 
 from app.graph import approval
 from app.graph.checkpointer import Persistence, serializer
-from app.graph.executor import customer_message, make_executor
+from app.graph.executor import ActionUnavailable, customer_message, make_executor
 from app.graph.runner import RunRefused
 from app.graph.state import TriageState
 from app.storage import CaseStore, ThreadBusy
+from app.tools.gateway import InProcessTools
 from tests.graph_helpers import (
     EVENTS,
     SCRIPTS,
@@ -261,11 +262,26 @@ def test_a_crash_after_the_action_does_not_repeat_it(monkeypatch: pytest.MonkeyP
         assert len(rows(persistence, "outbox")) == 1
 
 
+def test_a_message_that_could_not_be_sent_is_sent_later(monkeypatch: pytest.MonkeyPatch) -> None:
+    down = ToolError(error="upstream_unavailable", message="notify failed.", retryable=True)
+    with open_runner() as (runner, persistence):
+        paused = runner.start(EVENTS[TAINTED_MESSAGE])
+        with monkeypatch.context() as patch:
+            patch.setattr(InProcessTools, "notify", lambda *_: down)
+            with pytest.raises(ActionUnavailable):
+                runner.resume(paused.thread_id, "approved", "Sam")
+        assert runner.view(paused.thread_id).status == "unfinished"
+        done = runner.carry_on(paused.thread_id)
+        assert done.execution and done.execution.status == "queued"
+        assert len(rows(persistence, "outbox")) == 1
+
+
 @pytest.mark.parametrize("action", ["no_action", "needs_human_review"])
 def test_the_executor_refuses_anything_else(action: str) -> None:
     result = SCRIPTS["cold_chain_severe"].final.model_copy(update={"recommended_action": action})
     with open_runner() as (_, persistence), pytest.raises(ValueError, match="not something"):
-        make_executor(persistence.store)({"triage_result": result, "thread_id": "t1"})
+        execute = make_executor(persistence.store, InProcessTools(persistence.store))
+        execute({"triage_result": result, "thread_id": "t1"})
 
 
 def test_langsmith_never_gets_shipment_data(monkeypatch: pytest.MonkeyPatch) -> None:

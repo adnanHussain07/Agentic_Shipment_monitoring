@@ -17,16 +17,14 @@ from shipdesk_core.policy import has_text, is_untrusted
 from shipdesk_core.providers import require_anthropic
 from shipdesk_core.schemas import (
     CarrierId,
-    CustomsCheck,
     ExceptionEvent,
-    ShipmentHistory,
     ToolError,
     TriageResult,
 )
 from shipdesk_core.settings import Settings
 from shipdesk_core.specialists import SPECIALISTS, Specialist, event_prompt
 from shipdesk_core.strict import SUBMIT_TOOL
-from shipdesk_core.tools import call_tool
+from shipdesk_core.tools import ToolOutcome
 
 from app.graph.state import (
     CarrierFinding,
@@ -37,6 +35,7 @@ from app.graph.state import (
 )
 from app.graph.supervisor import ROUTES, CarrierNode
 from app.memory.store import VerdictSource, as_prompt, recall
+from app.tools.gateway import ToolGateway
 
 MAX_TURNS: Final = 8
 # note: thinking counts towards this limit, so a small one can cut the answer off
@@ -66,9 +65,7 @@ def _usage(response: Message, settings: Settings) -> ModelUsage:
     )
 
 
-def _lookup(
-    specialist: Specialist, call: ToolUseBlock
-) -> ShipmentHistory | CustomsCheck | ToolError:
+def _lookup(specialist: Specialist, call: ToolUseBlock, tools: ToolGateway) -> ToolOutcome:
     allowed = [tool["name"] for tool in specialist.tools]
     if call.name not in allowed:
         return ToolError(
@@ -77,7 +74,7 @@ def _lookup(
             retryable=False,
         )
     try:
-        return call_tool(call.name, call.input)
+        return tools.lookup(call.name, call.input)
     except Exception:
         # note: the model gets no details, a stack trace could leak paths or data
         return ToolError(
@@ -85,9 +82,7 @@ def _lookup(
         )
 
 
-def _tool_result(
-    call: ToolUseBlock, outcome: ShipmentHistory | CustomsCheck | ToolError
-) -> ToolResultBlockParam:
+def _tool_result(call: ToolUseBlock, outcome: ToolOutcome) -> ToolResultBlockParam:
     return {
         "type": "tool_result",
         "tool_use_id": call.id,
@@ -115,6 +110,7 @@ def triage(
     priors: Sequence[PriorVerdict],
     client: ModelClient,
     settings: Settings,
+    tools: ToolGateway,
     *,
     max_turns: int = MAX_TURNS,
 ) -> Answer:
@@ -155,7 +151,7 @@ def triage(
             if call.name == SUBMIT_TOOL["name"]:
                 results.append(_tool_result(call, _SUBMIT_ALONE))
                 continue
-            outcome = _lookup(specialist, call)
+            outcome = _lookup(specialist, call, tools)
             tainted = tainted or is_untrusted(outcome)
             lookups.append(
                 LookupCall(
@@ -171,14 +167,18 @@ def triage(
 
 
 def make_agent(
-    carrier: CarrierId, client: ModelClient, memory: VerdictSource, settings: Settings
+    carrier: CarrierId,
+    client: ModelClient,
+    memory: VerdictSource,
+    settings: Settings,
+    tools: ToolGateway,
 ) -> Node:
     specialist = SPECIALISTS[carrier]
 
     def agent(state: TriageState) -> TriageState:
         event = state["event"]
         priors = recall(memory, event)
-        answer = triage(specialist, event, priors, client, settings)
+        answer = triage(specialist, event, priors, client, settings, tools)
         finding = CarrierFinding(
             carrier=carrier,
             lookups=answer.lookups,
@@ -199,9 +199,9 @@ def make_agent(
 
 
 def carrier_agents(
-    client: ModelClient, memory: VerdictSource, settings: Settings
+    client: ModelClient, memory: VerdictSource, settings: Settings, tools: ToolGateway
 ) -> dict[CarrierNode, Node]:
     return {
-        ROUTES[carrier]: make_agent(carrier, client, memory, settings)
+        ROUTES[carrier]: make_agent(carrier, client, memory, settings, tools)
         for carrier in get_args(CarrierId)
     }
