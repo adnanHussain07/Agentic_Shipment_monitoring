@@ -56,7 +56,9 @@ def get_shipment_history(shipment_id: str) -> ShipmentHistory | ToolError:
     if isinstance(found, ToolError):
         return found
     # note: a new object without customer_ref, so the model can't repeat it and the cache stays safe
-    return ShipmentHistory.model_validate(found.model_dump(exclude={"customer_ref"}))
+    # note: sla_deadline is calculated again, it is not an input
+    data = found.model_dump(exclude={"customer_ref", "sla_deadline"})
+    return ShipmentHistory.model_validate(data)
 
 
 def check_customs_calendar(country_code: str, date: str) -> CustomsCheck | ToolError:

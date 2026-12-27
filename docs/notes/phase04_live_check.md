@@ -22,6 +22,7 @@ event later than the last scan is not one. The test now also compares the SH-000
 - The SH-0003 reasoning has a mistake: it counts the 96 hour SLA from the arrival or the hold and says it is not
   breached. Counted from pickup, it ended on 2026-03-11 at 04:00 UTC, 11 hours before the event. The verdict is
   right all the same. The test doesn't check the reasoning, so this is something for the Phase 07 evals.
+  Since then `get_shipment_history` returns `sla_deadline`, not tried live yet.
 
 | # | Shipment | Why it was needed | Tokens in / out | Cost |
 |---|---|---|---|---|

@@ -10,6 +10,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    computed_field,
     model_validator,
 )
 from pydantic.json_schema import models_json_schema
@@ -87,6 +88,13 @@ class ShipmentHistory(Contract):
         if self.temp_range_c is not None and self.temp_range_c[0] >= self.temp_range_c[1]:
             raise ValueError("temp_range_c must be (low, high)")
         return self
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def sla_deadline(self) -> dt.datetime | None:
+        """Calculated here, because a model gets the date arithmetic wrong."""
+        pickups = [scan.timestamp for scan in self.scans if scan.code == "PU"]
+        return min(pickups) + dt.timedelta(hours=self.sla_hours) if pickups else None
 
 
 class Shipment(ShipmentHistory):

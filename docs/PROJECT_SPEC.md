@@ -151,6 +151,8 @@ class ToolError(BaseModel):          # structured, model-recoverable errors
 ```
 
 Contract notes:
+- **SLA deadline**: code calculates `sla_deadline` as the first `PU` scan plus `sla_hours`, or null without a
+  pickup scan. The model compares it with `occurred_at` and never does the arithmetic.
 - **Deterministic clock**: elapsed-time checks (missed scan vs `sla_hours`) use the event's
   `occurred_at` as "now", never the wall clock.
 - **Strict mode**: the schema sent with `strict: true` is derived from `TriageResult`. `ge`/`le` are
@@ -167,7 +169,7 @@ implementations + JSON schemas), `llm.py` (client factory), `redaction.py` (PII 
 
 | Name | Kind | Side effects | Notes |
 |---|---|---|---|
-| `get_shipment_history(shipment_id)` | tool | none | reads `fixtures/shipments.json`, returns everything except `customer_ref`; `shipment_not_found` error |
+| `get_shipment_history(shipment_id)` | tool | none | reads `fixtures/shipments.json`, returns everything except `customer_ref`, plus `sla_deadline`; `shipment_not_found` error |
 | `check_customs_calendar(country_code, date)` | tool | none | reads `fixtures/customs_calendar.json` → `{is_holiday, known_delay_window, note}` |
 | `get_carrier_scorecard(carrier)` | **resource** | none | `scorecard://{carrier}` from `fixtures/carrier_scorecards.json` |
 | `notify_customer(shipment_id, message)` | tool | **exfil path** | called by the **executor only**, never offered to the model; scope `notify:write`; stub that writes to an outbox (`data/outbox.jsonl` until Phase 04, then a Postgres table) |

@@ -14,6 +14,11 @@ def test_the_legend_explains_every_code(code: str) -> None:
     assert f"- {code}: " in TRIAGE_RULES
 
 
+def test_the_model_reads_the_deadline_instead_of_calculating_it() -> None:
+    assert "sla_deadline" in TRIAGE_RULES
+    assert "Do not work out the deadline yourself" in TRIAGE_RULES
+
+
 @pytest.mark.parametrize("prompt", [SYSTEM, SYSTEM_PROMPT, FINAL_SYSTEM])
 def test_every_week1_build_uses_the_shared_rules(prompt: str) -> None:
     assert TRIAGE_RULES in prompt

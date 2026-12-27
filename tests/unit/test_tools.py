@@ -1,8 +1,9 @@
+import datetime as dt
 import json
 from pathlib import Path
 
 import pytest
-from shipdesk_core.fixtures import load_shipments
+from shipdesk_core.fixtures import load_events, load_shipments
 from shipdesk_core.schemas import (
     CarrierScorecard,
     CustomsCheck,
@@ -34,6 +35,25 @@ def test_the_model_never_sees_the_customer_reference(shipment_id: str) -> None:
     outcome = call_tool("get_shipment_history", {"shipment_id": shipment_id})
     assert load_shipments()[shipment_id].customer_ref not in outcome.model_dump_json()
     assert "customer_ref" not in outcome.model_dump_json()
+
+
+def test_the_deadline_counts_from_the_pickup() -> None:
+    outcome = call_tool("get_shipment_history", {"shipment_id": "SH-0003"})
+    # note: read the json, that is what the model gets
+    deadline = json.loads(outcome.model_dump_json())["sla_deadline"]
+    assert deadline == "2026-03-11T04:00:00Z"
+    late = load_events()["EV-0003"].occurred_at - dt.datetime.fromisoformat(deadline)
+    assert late == dt.timedelta(hours=11)
+
+
+def test_no_pickup_scan_means_no_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    shipment = load_shipments()["SH-0003"]
+    scans = [s for s in shipment.scans if s.code != "PU"]
+    assert scans
+    changed = shipment.model_copy(update={"scans": scans})
+    monkeypatch.setattr("shipdesk_core.tools.load_shipments", lambda: {"SH-0003": changed})
+    outcome = call_tool("get_shipment_history", {"shipment_id": "SH-0003"})
+    assert json.loads(outcome.model_dump_json())["sla_deadline"] is None
 
 
 def test_history_is_a_copy() -> None:

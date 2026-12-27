@@ -32,9 +32,10 @@ checks to the saved live answers again, without any request.
 
 ## Results
 
-These numbers are from before Phase 04, which added a legend for the event codes and definitions of `is_false_positive` and of conflicting evidence to the prompt and made
-`evidence` required (at least one entry, on both paths). A run today would send slightly more tokens and could
-no longer return an empty `evidence` list.
+These numbers are from before Phase 04. Since then the prompt has a legend for the event codes and definitions of
+`is_false_positive` and of conflicting evidence, the shipment history has `sla_deadline`, and `evidence` needs at
+least one entry on both paths. A run today would send slightly more tokens and could no longer return an empty
+`evidence` list.
 
 Live run on 2026-12-26, `claude-haiku-5-5`, 5 runs per case and path, `anthropic` 2.20.0, `instructor` 1.18.0.
 

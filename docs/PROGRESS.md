@@ -13,7 +13,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 01 | Build 1 raw agent loop (Python + minimal TS) + theory notes | 1.1–1.3 | Done | branch `week1` | 152 tests in total, 34 for the loop. Python passes in mock and live mode; TypeScript has only run in mock |
 | 02 | Build 2 Claude Agent SDK agent | 1.4 | Done | branch `week1` | 216 tests in total. SDK agent passes in mock mode, one live run and the `tests/live` test on SH-0001 (subscription login). `SDK_AUTH=api_key`: TODO (live, used in Phase 10 container). OpenRouter smoke test is optional, see the open questions |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Done | branch `week1` | 298 tests in total. Both paths pass in mock mode and in one live run (25 requests, $0.0134). Tag `week1-done` after review |
-| 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Done | branch `week2` | Built and reviewed, 479 tests in total: 468 in mock mode, 8 on Postgres, 3 live. Restart proof passes on Postgres. The live check passed on the third run, after two rules in the shared prompt were made clearer (`docs/notes/phase04_live_check.md`) |
+| 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Done | branch `week2` | Built and reviewed, 482 tests in total: 471 in mock mode, 8 on Postgres, 3 live. Restart proof passes on Postgres. The live check passed on the third run, after two rules in the shared prompt were made clearer (`docs/notes/phase04_live_check.md`) |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Not Started | | |
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Not Started | | tag `week2-done` |
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Not Started | | |
@@ -174,6 +174,7 @@ files where they disagree; "Affects" lists the phases to watch.
 | 28 | 2026-12-27: integration tests and the restart proof use a separate database whose name must end in `_test` | 04, 06, 11 |
 | 29 | 2026-12-27: `is_false_positive` is defined in the shared rules and the schema. True: expected conditions explain the event and nothing needs to be done now. False: a genuine disruption, or the evidence doesn't explain it. Conflicting evidence goes to a person; a conflict means two facts that can't both be true, and an event later than the last scan is not one | 04, 05, 07 |
 | 30 | 2026-12-27: a thread lock has its own Postgres connection, outside the pool. `MAX_PARALLEL_RUNS` caps the runs per process, more runs wait | 04, 10 |
+| 31 | 2026-12-27: code calculates `sla_deadline` (pickup plus `sla_hours`), the model only compares it with the event time | 04–07 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -246,8 +247,9 @@ installed package or the official docs.
   specialist without a warning.
 - Phase 06: an external MCP client that can call `notify_customer` would bypass the approval gate.
   Suggestion: give `notify:write` to the executor only and leave the tool out of the stdio server.
-- Phase 07: check SLA arithmetic in the reasoning. In the third live check the SH-0003 verdict was right, but its
-  reasoning counted the SLA from the wrong scan.
+- Phase 05: check in the live runs that the model uses `sla_deadline`. `get_shipment_history` returns it since
+  2026-12-27, because the third Phase 04 live check counted the SLA from the wrong scan. Tested in mock mode only,
+  not on a real model yet. Phase 07 can add it to the evals.
 - Phase 07: `MODEL_JUDGE` has no OpenRouter counterpart yet. Decide whether the judge may use one.
 - Phase 08: put provider and model on every model span (decision 22).
 - **Optional: OpenRouter smoke test, retry when convenient.** Not a blocker for any phase (decision 23).
