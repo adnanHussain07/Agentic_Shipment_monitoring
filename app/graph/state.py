@@ -3,7 +3,8 @@
 import operator
 from typing import Annotated, Literal, Protocol, TypedDict
 
-from pydantic import AwareDatetime, Field, JsonValue
+from pydantic import AwareDatetime, Field
+from shipdesk_core.answers import LookupCall, ReviewReason
 from shipdesk_core.schemas import (
     Action,
     CarrierId,
@@ -15,15 +16,6 @@ from shipdesk_core.schemas import (
     TriageResult,
 )
 
-ReviewReason = Literal[
-    "max_turns",
-    "incomplete_response",
-    "no_tool_call",
-    "invalid_output",
-    "wrong_shipment",
-    "no_successful_lookup",
-    "no_shipment_history",
-]
 DecisionValue = Literal["approved", "rejected"]
 
 
@@ -38,12 +30,6 @@ class PriorVerdict(Contract):
     is_false_positive: bool
     recommended_action: Action
     human_decision: DecisionValue | None
-
-
-class LookupCall(Contract):
-    name: str
-    input: dict[str, JsonValue]
-    is_error: bool
 
 
 class ModelUsage(Contract):

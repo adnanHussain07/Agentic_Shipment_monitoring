@@ -5,13 +5,14 @@ import pytest
 from anthropic.types import Message, TextBlock
 from shipdesk_core.fixtures import load_shipments
 from shipdesk_core.llm import MockMessages, MockScript
+from shipdesk_core.policy import approval_required
 from shipdesk_core.prompts import TRIAGE_SYSTEM
 from shipdesk_core.providers import ClaudeOnlyError
 from shipdesk_core.schemas import CarrierId, TriageResult
 from shipdesk_core.settings import Settings
+from shipdesk_core.specialists import SPECIALISTS
 
-from app.graph.carrier_agents import SPECIALISTS, Answer, triage
-from app.graph.policy import approval_required
+from app.graph.carrier_agents import Answer, triage
 from app.graph.supervisor import ROUTES, route_to_carrier
 from tests.graph_helpers import (
     EVENTS,

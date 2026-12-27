@@ -3,8 +3,8 @@
 from typing import Literal
 
 from langgraph.types import interrupt
+from shipdesk_core.policy import EXECUTABLE, approval_required
 
-from app.graph.policy import EXECUTABLE, approval_required
 from app.graph.state import ApprovalRequest, HumanDecision, TriageState
 
 
