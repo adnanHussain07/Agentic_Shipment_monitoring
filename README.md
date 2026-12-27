@@ -9,7 +9,8 @@ actions such as a reroute.
 
 > Status: early build. The shared core package, the test data, the mock model client, the Week 1
 > learning builds (a raw agent loop, the same agent on the Claude Agent SDK, and two ways to get
-> structured output) and the LangGraph triage graph with durable approval exist so far. All shipments, customers and carrier data here are synthetic.
+> structured output), the LangGraph triage graph with durable approval and the same system in CrewAI exist so far.
+> All shipments, customers and carrier data here are synthetic.
 
 ## Quick start
 
@@ -46,6 +47,9 @@ Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` 
 | `uv run python scripts/prove_restart.py` | Kill a paused run and resume it in a new process |
 | `uv run poe integration` | Tests against Postgres, in a separate `agentdb_test` database |
 
+The CrewAI versions are a separate project, because their dependencies clash with ours. Run them from
+`weeks/week2/crewai`: `uv sync`, then `uv run python main.py --version flow --shipment SH-0007` (or `--version crew`).
+
 ## Curriculum map
 
 | Curriculum | Path / artifact | Phase | Status |
@@ -59,9 +63,9 @@ Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` 
 | 1.8 / 2.8 / 3.8 / 4.6 Checkpoints | [`docs/checkpoints/week1.md`](docs/checkpoints/week1.md), then `weekN.md` | 03, 06, 09, 12 | week 1 done |
 | 2.1 Memory & orchestration | [`docs/notes/week2_theory.md`](docs/notes/week2_theory.md), [`app/memory/`](app/memory/) | 04 | done |
 | 2.3 Build 3 LangGraph + Postgres + HITL | [`app/graph/`](app/graph/) | 04 | done |
-| 2.4 Build 4 CrewAI Crew + Flow | `weeks/week2/crewai/` | 05 | planned |
+| 2.4 Build 4 CrewAI Crew + Flow | [`weeks/week2/crewai/`](weeks/week2/crewai/COMPARISON.md) | 05 | done |
 | 2.5 MCP server + 3 clients | `app/mcp_server/`, `docs/mcp_client_tests.md` | 06 | planned |
-| 2.6 Orchestration comparison | `docs/comparisons/week2_orchestration.md` | 05/06 | planned |
+| 2.6 Orchestration comparison | [`docs/comparisons/week2_orchestration.md`](docs/comparisons/week2_orchestration.md) | 05/06 | done |
 | 3.1 Testing pyramid & threat model | `docs/notes/week3_theory.md` | 07 | planned |
 | 3.3 Build 5 eval suite | `evals/` | 07 | planned |
 | 3.4 Build 6 observability | `observability/`, `docs/trace_debugging.md` | 08 | planned |

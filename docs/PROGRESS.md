@@ -14,7 +14,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 02 | Build 2 Claude Agent SDK agent | 1.4 | Done | branch `week1` | 216 tests in total. SDK agent passes in mock mode, one live run and the `tests/live` test on SH-0001 (subscription login). `SDK_AUTH=api_key`: TODO (live, used in Phase 10 container). OpenRouter smoke test is optional, see the open questions |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Done | branch `week1` | 298 tests in total. Both paths pass in mock mode and in one live run (25 requests, $0.0134). Tag `week1-done` after review |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Done | branch `week2` | Built and reviewed, 482 tests in total: 471 in mock mode, 8 on Postgres, 3 live. Restart proof passes on Postgres. The live check passed on the third run, after two rules in the shared prompt were made clearer (`docs/notes/phase04_live_check.md`) |
-| 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Not Started | | |
+| 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Done | branch `week2` | Both versions run in mock mode and live. 25 tests in their own project, 5 new ones in the root (487 there in total). A paused Flow survives a kill. Two weaknesses found and not fixed: a crash after the approval loses the action, and two people can both approve |
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Not Started | | tag `week2-done` |
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Not Started | | |
 | 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | Not Started | | |
@@ -38,10 +38,10 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 1.8 | Week 1 checkpoint | 1 | Done | `docs/checkpoints/week1.md` |
 | 2.1 | Theory: memory & multi-agent orchestration | 4 | Done | `docs/notes/week2_theory.md`, `app/memory/` |
 | 2.3 | Build 3: LangGraph (StateGraph + Postgres + HITL) | 4 | Done | `app/graph/`, `scripts/prove_restart.py`, `tests/integration/test_graph_postgres.py` |
-| 2.4 | Build 4: CrewAI (Crew + Flow) | 3 | Not Started | |
+| 2.4 | Build 4: CrewAI (Crew + Flow) | 3 | Done | `weeks/week2/crewai/`, `weeks/week2/crewai/COMPARISON.md` |
 | 2.5a | Custom MCP server (schema, transports, auth, errors) | 3 | Not Started | |
 | 2.5b | Test MCP server vs Inspector, Claude Code, Claude Desktop | 2 | Not Started | |
-| 2.6 | Platform comparison (orchestration) | 1 | Not Started | |
+| 2.6 | Platform comparison (orchestration) | 1 | Done | `docs/comparisons/week2_orchestration.md` |
 | 2.7 | Industry variations | 1 | Not Started | |
 | 2.8 | Week 2 checkpoint | 1 | Not Started | |
 | 3.1 | Theory: testing pyramid & lethal trifecta | 3 | Not Started | |
@@ -71,12 +71,29 @@ go in those cells.
 | SDK agent: tokens for one live run | 6,343 input (6 uncached, 2,437 cache write, 3,900 cache read) + 1,153 output = 7,496 (SH-0001, 3 requests, 18 s including startup, `claude-haiku-5-5`, 2026-12-15) | Phase 02. Not comparable with the raw loop run above: other shipment, other model |
 | SDK agent with `SDK_AUTH=api_key` | TODO (live, used in Phase 10 container) | Phase 10 |
 | Strict vs instructor | See the table below (live, 2026-12-26) | Phase 03, `weeks/week1/structured/` |
-| LangGraph version: lines of code (same count as above) | 966 in total: graph and nodes 378, runner guards 118, state 84, storage and checkpointer 284, memory 16, CLI 86. Prompts not counted | Phase 04, `app/` |
-| LangGraph vs CrewAI Crew vs Flow: LOC, time-to-correct, tokens per triage | tokens: TODO (live) | Phase 05 |
+| LangGraph version: lines of code (same count as above) | 966 in total: graph and nodes 378, runner guards 118, state 84, storage and checkpointer 284, memory 16, CLI 86. Prompts not counted. 876 since Phase 05, the shared rules moved to core | Phase 04, `app/` |
+| LangGraph vs CrewAI Flow vs Crew | See the table below (live, 2026-12-27) | Phase 05, `weeks/week2/crewai/COMPARISON.md` |
 | Golden-case pass rate (mock / live) | live: TODO (live) | Phase 07 |
 | Tokens & cost per triage: before caching / after caching | TODO (live) | Phase 10 |
 | Cost per 100 triages: strong-only vs routed | TODO (live) | Phase 10 |
 | Parallel vs sequential tool calls: wall-clock | TODO (live) | Phase 10 |
+
+**LangGraph vs Flow vs Crew**, live on 2026-12-27, `claude-haiku-5-5`. Per triage over the 5 first attempts, one run
+per case. LangGraph's prompts already had three rounds of live fixes. CrewAI ran on an `anthropic` version it doesn't
+officially support.
+
+| | LangGraph | Flow | Crew |
+|---|---|---|---|
+| Correct, first attempt (5 runs) | 5/5 | 4/5 | 4/5 |
+| Correct after fixes | no fixes made | no fixes made | no fixes made |
+| Correct, all 12 runs (8 of them on the two hard cases) | 10/12 | 8/12 | 7/12 |
+| Right specialist (12 runs) | 12/12 | 12/12 | 12/12 |
+| `sla_deadline` used correctly (12 runs) | 12/12 | 12/12 | 12/12 |
+| Requests | 2.4 | 2.4 | 4.4 |
+| Mean tokens in / out | 6,277 / 1,217 | 6,311 / 1,232 | 11,532 / 2,214 |
+| Cost without caching / as billed | $0.00124 / $0.00124 | $0.00125 / $0.00083 | $0.00226 / $0.00152 |
+| Median seconds | 7.2 | 7.5 | 13.3 |
+| Lines of code (shared core: 828) | 876 | 118, plus 186 shared with the Crew | 71, plus 186 shared with the Flow |
 
 **Strict vs instructor**, live on 2026-12-26, `claude-haiku-5-5`, 5 runs per case and path. Neither path
 replied in text, and `instructor` never needed a retry. Its three wrong answers had an empty `evidence`
@@ -109,6 +126,9 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-26 | 04 | anthropic (API key) | `claude-haiku-5-5` | 8 | 19,695 / 4,564 | 0.0043 | One triage per carrier through the graph, with false-positive memories for SH-0003. Failed on SH-0002. Reason per request: `docs/notes/phase04_live_check.md` |
 | 2026-12-27 | 04 | anthropic (API key) | `claude-haiku-5-5` | 8 | 21,071 / 3,812 | 0.0040 | Same check again after `is_false_positive` was defined. The test passed, the SH-0003 action changed. Reason per request: same file |
 | 2026-12-27 | 04 | anthropic (API key) | `claude-haiku-5-5` | 8 | 21,183 / 3,601 | 0.0039 | Same check again after "conflict" was defined, now with the SH-0003 action. Passed. Reason per request: same file |
+| 2026-12-27 | 05 | anthropic (API key) | `claude-haiku-5-5` | 27 | 69,601 / 14,685 | 0.0143 | LangGraph: smoke case, 5 cases, 6 repeats of SH-0008 and SH-0014 |
+| 2026-12-27 | 05 | anthropic (API key) | `claude-haiku-5-5` | 27 | 70,342 / 14,622 | 0.0091 | CrewAI Flow: the same runs. Cheaper because CrewAI caches prompts |
+| 2026-12-27 | 05 | anthropic (API key) | `claude-haiku-5-5` | 51 | 132,884 / 27,609 | 0.0181 | CrewAI Crew: the same runs, two more requests each for the manager. Every request of the three rows: `weeks/week2/crewai/results/calls.jsonl` |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
@@ -175,6 +195,8 @@ files where they disagree; "Affects" lists the phases to watch.
 | 29 | 2026-12-27: `is_false_positive` is defined in the shared rules and the schema. True: expected conditions explain the event and nothing needs to be done now. False: a genuine disruption, or the evidence doesn't explain it. Conflicting evidence goes to a person; a conflict means two facts that can't both be true, and an event later than the last scan is not one | 04, 05, 07 |
 | 30 | 2026-12-27: a thread lock has its own Postgres connection, outside the pool. `MAX_PARALLEL_RUNS` caps the runs per process, more runs wait | 04, 10 |
 | 31 | 2026-12-27: code calculates `sla_deadline` (pickup plus `sla_hours`), the model only compares it with the event time | 04–07 |
+| 32 | 2026-12-27: approval policy, carrier prompts and answer checks live in `packages/core`, so every version runs the same rules | 05–07, 13 |
+| 33 | 2026-12-27: LangGraph stays the capstone framework. The Flow can lose or repeat an approved action, see `docs/comparisons/week2_orchestration.md` | 12 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -218,6 +240,14 @@ Record every place the real library API or a decision differs from the document,
 | 04 | Nothing about async | The graph is synchronous | Async `psycopg` doesn't run on the default Windows event loop. Look at this again for streaming in Phase 10 |
 | 04 | Nothing about tracing | LangSmith tracing is switched off around every run | LangGraph brings `langsmith` along, and a leftover `LANGSMITH_TRACING=true` would upload shipment data |
 | 04 | `localhost` in the database URL | `127.0.0.1` in the defaults | On Windows `localhost` tries IPv6 first, which took 2 seconds per connection |
+| 05 | 2.4: `pip install crewai` with its Anthropic support | Plain `crewai` 1.15.55 on `anthropic` 2.25.0, through a small subclass of CrewAI's own provider | The `crewai[anthropic]` extra pins `anthropic` 0.73, core needs 2.20 or later. CrewAI doesn't officially support this combination |
+| 05 | Library note: Crew tests are mostly live | Both versions run fully in mock mode | CrewAI's provider accepts our client. Only the manager needed its own mock |
+| 05 | 2.4: `process="hierarchical"` with an automatic manager | Our own manager agent | The automatic one repeats a failed task on its own, which breaks a request limit |
+| 05 | 2.4 and phase file: approval for `recommend_reroute` | Also for `notify_customer` on a tainted run | Decision 6 |
+| 05 | 2.4: approval in the Crew | Code says that approval is needed, and the run ends | A Crew can only ask on the console while the process stays open |
+| 05 | Phase file: time to reach the same correctness | First-attempt score and fix rounds, plus seconds per triage | Our build time says little about another developer's |
+| 05 | Phase file: 5 repeated runs for routing | SH-0008 five times on every version, SH-0014 three times | These were the first-attempt misses, so the same requests also show how much the answers vary |
+| 05 | Nothing about telemetry | Switched off in `quiet.py`, with a test | CrewAI sends usage data to its own server by default |
 | 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
 
 ### Library notes to verify
@@ -227,7 +257,6 @@ installed package or the official docs.
 
 | Phase | Expectation |
 |---|---|
-| 05 | CrewAI model calls can't be mocked easily, so Crew tests are mostly `live`; Flow pause/resume across a restart may not be supported |
 | 07 | DeepEval's judge defaults to OpenAI; set it to Anthropic via `MODEL_JUDGE` |
 | 07 | Golden cases and trajectory tests live in `evals/`, not `tests/` as in the curriculum's capstone layout |
 | 08 | Langfuse accepts OTLP over HTTP only, so use the HTTP exporter instead of the gRPC one in the snippet |
@@ -247,9 +276,11 @@ installed package or the official docs.
   specialist without a warning.
 - Phase 06: an external MCP client that can call `notify_customer` would bypass the approval gate.
   Suggestion: give `notify:write` to the executor only and leave the tool out of the stdio server.
-- Phase 05: check in the live runs that the model uses `sla_deadline`. `get_shipment_history` returns it since
-  2026-12-27, because the third Phase 04 live check counted the SLA from the wrong scan. Tested in mock mode only,
-  not on a real model yet. Phase 07 can add it to the evals.
+- Phase 07: two cases from the Phase 05 live runs need a decision. SH-0014: does a carrier's "one day late" count
+  against a replacement truck on the same day, and is that `notify_customer` or `escalate_carrier`? SH-0008: is
+  `carrier_delay` also an acceptable type for a scan gap after a reroute?
+- Phase 07: `sla_deadline` was used correctly in all 36 live runs of Phase 05. Add it to the evals.
+- `weeks/week2/crewai` has used 105 of its 110 approved live requests. Another live run needs a new limit.
 - Phase 07: `MODEL_JUDGE` has no OpenRouter counterpart yet. Decide whether the judge may use one.
 - Phase 08: put provider and model on every model span (decision 22).
 - **Optional: OpenRouter smoke test, retry when convenient.** Not a blocker for any phase (decision 23).

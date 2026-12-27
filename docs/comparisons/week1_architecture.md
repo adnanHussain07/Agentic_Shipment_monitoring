@@ -20,7 +20,7 @@ build with them in Phases 04, 05 and 13. Versions and maturity were checked on *
 | Curriculum | Now |
 |---|---|
 | CrewAI "0.105+" | 1.x since 2025-10-20. The number was already out of date |
-| CrewAI Crews "are not inherently durable" | Crews can write checkpoints and resume from them. An earlier docs version called the feature an early release, so test it before relying on it. Phase 05 will |
+| CrewAI Crews "are not inherently durable" | Crews can write checkpoints and resume from them. An earlier docs version called the feature an early release, so test it before relying on it. Phase 05 did: a checkpoint is only written after a finished task |
 | LangGraph: no breaking changes until 2.0 | Still the stated commitment. 1.0 has active support until 2.0 is out |
 | Microsoft Agent Framework 1.0 in April 2026 | Confirmed: 2026-04-02, with a promise of stable APIs and long-term support |
 | Agent SDK "GA ~1 year" | We found no GA statement. PyPI lists it as alpha, and 0.2.129 had breaking changes |

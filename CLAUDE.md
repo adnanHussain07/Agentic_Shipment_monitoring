@@ -129,6 +129,9 @@ uv run python -m app.cli continue --thread <id>             # finish a run a cra
 uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0003   # raw loop (Phase 01)
 uv run python -m weeks.week1.sdk_agent.triage_agent --shipment SH-0001  # Agent SDK (Phase 02)
 uv run python -m weeks.week1.structured.experiment          # strict vs instructor (Phase 03)
+uv run python -m scripts.measure_langgraph                  # LangGraph side of the Week 2 comparison (Phase 05)
+cd weeks/week2/crewai && uv sync && uv run pytest           # CrewAI project, own venv (Phase 05)
+cd weeks/week2/crewai && uv run python main.py --version flow --shipment SH-0007   # or --version crew
 ```
 
 ## Domain glossary
