@@ -132,6 +132,7 @@ uv run python -m weeks.week1.structured.experiment          # strict vs instruct
 uv run python -m scripts.measure_langgraph                  # LangGraph side of the Week 2 comparison (Phase 05)
 cd weeks/week2/crewai && uv sync && uv run pytest           # CrewAI project, own venv (Phase 05)
 cd weeks/week2/crewai && uv run python main.py --version flow --shipment SH-0007   # or --version crew
+cd weeks/week2/crewai && uv run python measure.py --version flow   # the five comparison cases, or --version crew
 ```
 
 ## Domain glossary

@@ -16,7 +16,7 @@ the [Week 1 sources](week1_architecture.md#sources). We build with Microsoft Age
 | **Waits for approval, survives a kill** | Yes, Postgres | Yes, SQLite | No | Conversation only | Workflow checkpoints |
 | **Crash after the approval** | Continues, action runs once | **Action is lost** | Not applicable | – | – |
 | **Two people approve** | Second one is refused | **Action runs twice** | Not applicable | – | – |
-| **Lines of code**, without shared core | 876 | 118 + 186 shared with the Crew | 71 + 186 shared with the Flow | – | – |
+| **Lines of code**, without shared core | 876 | 118 + 189 shared with the Crew | 91 + 189 shared with the Flow | – | – |
 | **Best fit** | Long waits, money, several workers | A fixed sequence with one approver | Prototypes, work where the route is not known in advance | A few parallel lookups | Azure shops |
 
 Requests, tokens, cost, time and first-attempt scores are based on **5 runs per version**, one per case, and routing on

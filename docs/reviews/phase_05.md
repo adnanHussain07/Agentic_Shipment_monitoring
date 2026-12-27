@@ -8,6 +8,9 @@
 No live request was sent. The two live acceptance commands were run in mock mode, and their live result was checked in
 `weeks/week2/crewai/results/`.
 
+**Status on 2026-12-27:** fixes 1 to 6 are fixed, the code in `04e9d6b` and the docs in the commit after it. Fix 7 stays open until
+the `crewai` job has run on GitHub. The findings below describe `301cbff` and were not changed.
+
 ## Findings
 
 | Item | Status | Evidence | Fix needed |
@@ -36,7 +39,7 @@ No live request was sent. The two live acceptance commands were run in mock mode
 
 ### Should be fixed before Phase 06
 
-1. **The Crew's manager can undo the injection gate.** `run_crew` checks only what the manager returns. The specialist's own
+1. [Fixed] **The Crew's manager can undo the injection gate.** `run_crew` checks only what the manager returns. The specialist's own
    answer is in `case.submitted`, but it is only printed when it differs.
    - Tested offline on SH-0015 with a manager that changes the answer. The specialist said `needs_human_review` with
      `injection_suspected=true`. The final result was `escalate_carrier` with `false`, no review reason and no approval.
@@ -46,7 +49,7 @@ No live request was sent. The two live acceptance commands were run in mock mode
    - Fix: run the checks on `case.submitted`. If the manager's answer differs, send the case to a person or keep the
      specialist's answer. Add a test for both cases above.
 
-2. **Mock mode stops after 110 requests.** `open_ledger` uses the live limit for mock runs too, and keeps the count in
+2. [Fixed] **Mock mode stops after 110 requests.** `open_ledger` uses the live limit for mock runs too, and keeps the count in
    `data/week2_mock/calls.jsonl` (`packages/core/src/shipdesk_core/benchmark.py:73`). `scripts/measure_langgraph.py` shares
    that file. It now holds 28 requests.
    - This breaks "Mock mode must always work".
@@ -54,7 +57,7 @@ No live request was sent. The two live acceptance commands were run in mock mode
 
 ### Smaller
 
-3. **CrewAI's loop is not the same as LangGraph's, and the comparison says it is.** Both were tested offline on the Flow:
+3. [Fixed] **CrewAI's loop is not the same as LangGraph's, and the comparison says it is.** Both were tested offline on the Flow:
    - Invalid answer (`confidence` 2.0): CrewAI sends the error back and the model tries again, 4 requests instead of 3.
      LangGraph stops with `invalid_output`.
    - No answer: CrewAI sends 9 requests, 8 turns and a forced last one. The reason is saved as `no_tool_call`, LangGraph
@@ -62,14 +65,14 @@ No live request was sent. The two live acceptance commands were run in mock mode
    - Neither happened in the 36 live runs, so no number changes.
    - Fix: correct "same 8 turn limit, no automatic retries" in `COMPARISON.md`, and add a test for each case.
 
-4. **"Never changed the specialist's answer" can't be checked.** `runs.jsonl` doesn't store the specialist's answer. A
+4. [Fixed] **"Never changed the specialist's answer" can't be checked.** `runs.jsonl` doesn't store the specialist's answer. A
    difference was only printed to stderr. Fix: add the field to `RunRecord` for later runs, and say in `COMPARISON.md` that
    this was seen on the console.
 
-5. **The live host check has no evidence.** `COMPARISON.md` finding 5 says the only host was `api.anthropic.com`, but no log or
+5. [Fixed] **The live host check has no evidence.** `COMPARISON.md` finding 5 says the only host was `api.anthropic.com`, but no log or
    script for it is in the repo. Fix: remove the sentence or say that the log was not kept. The offline telemetry test is enough.
 
-6. **`measure.py` is not documented.** `COMPARISON.md` only gives the command for the LangGraph side. Fix: add
+6. [Fixed] **`measure.py` is not documented.** `COMPARISON.md` only gives the command for the LangGraph side. Fix: add
    `uv run python measure.py --version flow` there and in `CLAUDE.md`.
 
-7. **The `crewai` CI job has never run on GitHub.** Fix: push the branch when you are ready and check that job.
+7. [Open until CI runs] **The `crewai` CI job has never run on GitHub.** Fix: push the branch when you are ready and check that job.

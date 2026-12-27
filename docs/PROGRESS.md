@@ -14,7 +14,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 02 | Build 2 Claude Agent SDK agent | 1.4 | Done | branch `week1` | 216 tests in total. SDK agent passes in mock mode, one live run and the `tests/live` test on SH-0001 (subscription login). `SDK_AUTH=api_key`: TODO (live, used in Phase 10 container). OpenRouter smoke test is optional, see the open questions |
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Done | branch `week1` | 298 tests in total. Both paths pass in mock mode and in one live run (25 requests, $0.0134). Tag `week1-done` after review |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Done | branch `week2` | Built and reviewed, 482 tests in total: 471 in mock mode, 8 on Postgres, 3 live. Restart proof passes on Postgres. The live check passed on the third run, after two rules in the shared prompt were made clearer (`docs/notes/phase04_live_check.md`) |
-| 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Done | branch `week2` | Both versions run in mock mode and live. 25 tests in their own project, 5 new ones in the root (487 there in total). A paused Flow survives a kill. Two weaknesses found and not fixed: a crash after the approval loses the action, and two people can both approve |
+| 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Done | branch `week2` | Both versions run in mock mode and live. 36 tests in their own project, 6 new ones in the root (488 there in total). A paused Flow survives a kill. Two weaknesses found and not fixed: a crash after the approval loses the action, and two people can both approve. After the review (`docs/reviews/phase_05.md`) code checks what the Crew's manager returns, and mock runs have no request limit |
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Not Started | | tag `week2-done` |
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Not Started | | |
 | 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | Not Started | | |
@@ -93,7 +93,7 @@ officially support.
 | Mean tokens in / out | 6,277 / 1,217 | 6,311 / 1,232 | 11,532 / 2,214 |
 | Cost without caching / as billed | $0.00124 / $0.00124 | $0.00125 / $0.00083 | $0.00226 / $0.00152 |
 | Median seconds | 7.2 | 7.5 | 13.3 |
-| Lines of code (shared core: 828) | 876 | 118, plus 186 shared with the Crew | 71, plus 186 shared with the Flow |
+| Lines of code (shared core: 830) | 876 | 118, plus 189 shared with the Crew | 91, plus 189 shared with the Flow |
 
 **Strict vs instructor**, live on 2026-12-26, `claude-haiku-5-5`, 5 runs per case and path. Neither path
 replied in text, and `instructor` never needed a retry. Its three wrong answers had an empty `evidence`
@@ -274,6 +274,12 @@ installed package or the official docs.
   injection, what still holds is: read-only tools, approval for every reroute and for messages on a tainted run,
   template messages, and no freeform text in memory. `escalate_carrier` needs no approval, but it only adds a
   note to the case. The deterministic check in `pre_classify` comes in Phase 09.
+- **Phase 09, finding for `SECURITY_REVIEW.md`: a later agent can undo an earlier agent's safety flag.** Evidence is an
+  offline simulation on SH-0015 in the Crew. The specialist set `injection_suspected=true` and `needs_human_review`, the
+  manager then returned `escalate_carrier` with the flag off, and the code accepted it: no review reason, no approval. A Crew
+  executes nothing, so no action ran, and it never happened in a live run. Fixed in Phase 05: code keeps the flag from every
+  specialist (`weeks/week2/crewai/tests/test_manager.py`, `docs/reviews/phase_05.md` fix 1). Check every other place
+  where one agent passes on another agent's answer.
 - **Phase 06, requirement for ingest:** compare the event's `carrier` with the shipment's own carrier and refuse or
   flag a mismatch. Today the graph trusts the event, so a DHL shipment sent as a Maersk event goes to the Maersk
   specialist without a warning.

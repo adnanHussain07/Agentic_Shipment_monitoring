@@ -16,9 +16,10 @@ uv run pytest
 uv run python main.py --version crew --shipment SH-0002
 uv run python main.py --version flow --shipment SH-0007
 uv run python main.py --resume <run_id> --decision approved --by <name>
+uv run python measure.py --version flow      # the five cases, or --version crew
 ```
 
-Mock mode is the default and works for both versions. With `LLM_MODE=live` every request goes through one ledger
+Mock mode is the default, works for both versions and has no request limit. With `LLM_MODE=live` every request goes through one ledger
 that stops at 110 requests or $0.10. The approved runs used 105, so raise `MAX_REQUESTS` in
 `shipdesk_core/benchmark.py` before you go live again. The LangGraph side runs from the repo root with
 `uv run python -m scripts.measure_langgraph`.
@@ -27,16 +28,27 @@ that stops at 110 requests or $0.10. The approved runs used 105, so raise `MAX_R
 
 - All three use the same prompts, tools, answer checks and approval rules from `packages/core`. The tool definitions
   are identical on the wire (`test_specialists_get_the_prompt_and_tools_of_core`).
-- Same model (`claude-haiku-5-5`), same 8 turn limit, no automatic retries, no memory of earlier runs.
+- Same model (`claude-haiku-5-5`), no HTTP retries, no memory of earlier runs. The turn limit is set to 8 everywhere.
 - Five fixed cases: SH-0002 (Maersk, holiday, false positive), SH-0003 (DHL, real hold), SH-0007 (DHL, reroute),
   SH-0014 (regional, tainted run) and SH-0008 (Maersk, effect of an earlier reroute).
 - An answer is correct when the exception type, the false-positive flag and the action all match the label. The rule
   was fixed before the first live run.
 
-What still differs: CrewAI puts a role and a goal around the prompt, adds its own text to every task, and leaves
+The loops are not identical. We found this offline after the live runs. It happened in none of the 36, so the numbers
+don't change:
+
+| | LangGraph | CrewAI |
+|---|---|---|
+| **The submitted answer breaks the schema** | Stops, a person decides (`invalid_output`) | Sends the error back, the model can try again |
+| **No answer after 8 turns** | Stops after 8 requests (`max_turns`) | Sends a 9th request without tools, then a person decides (`no_tool_call`) |
+
+What else differs: CrewAI puts a role and a goal around the prompt, adds its own text to every task, and leaves
 the model's earlier thinking out of the conversation. The Crew also has the prompt of the manager.
 
 ## Results
+
+**The live results come from the code before the manager check (finding 9).** That check only looks at the finished answer
+and sends no requests. We did not repeat the live runs with it.
 
 Live on 2026-12-27, `crewai` 1.15.55, `anthropic` 2.25.0. **CrewAI doesn't officially support that `anthropic`
 version:** its `anthropic` extra asks for 0.73, and our core needs 2.20 or later. It worked in all 24 live CrewAI
@@ -99,8 +111,11 @@ Mean per triage over the 5 first attempts. Time is the median, with the range in
 | Right specialist, live | 12/12 | 12/12 | 12/12 |
 | Same route for one shipment | 5/5 (SH-0008) | 5/5 (SH-0008), and 5/5 in mock mode | 5/5 (SH-0008) |
 
-The Crew always picked the right specialist and never changed the specialist's answer. That is good behaviour in 12 runs, not
-a guarantee: in the other two versions a wrong route is impossible.
+The Crew always picked the right specialist. That is good behaviour in 12 runs, not a guarantee: in the other two versions a
+wrong route is impossible.
+
+We also saw no run where the manager changed the specialist's answer, but only on the console. The saved runs don't have the
+specialist's answer, so this can't be checked afterwards. New runs store it as `specialist_result`.
 
 ### `sla_deadline`
 
@@ -114,11 +129,11 @@ No blanks, comments, docstrings or tests. Prompts are not counted.
 
 | | Lines | What it handles |
 |---|---|---|
-| **Shared core**, used by all three | 828 | Schemas, tools, model client (661), and the rules, prompt loading and answer checks (167). Another 247 only measure |
+| **Shared core**, used by all three | 830 | Schemas, tools, model client (661), and the rules, prompt loading and answer checks (169). Another 254 only measure |
 | **LangGraph** | 876 | Graph and nodes 300, runner 118, state 72, storage 284, memory 16, CLI 86 |
-| **Shared by Crew and Flow** | 186 | Model adapter, tool wrappers, telemetry switches. 41 of these only serve mock mode |
+| **Shared by Crew and Flow** | 189 (186 in the live runs) | Model adapter, tool wrappers, telemetry switches. 41 of these only serve mock mode |
 | **Flow** | 118 | |
-| **Crew** | 71 | |
+| **Crew** | 91 (71 in the live runs) | The 20 new lines check what the manager returns |
 | **CLI and measuring for both** | 120 | |
 
 The Crew is the shortest, but the versions don't do the same work:
@@ -143,13 +158,17 @@ The Crew is the shortest, but the versions don't do the same work:
 4. **A Crew loses everything until its task is done.** With a manager there is one task, so a crash after the
    specialist's answer means paying for all of it again (`test_weakness_a_crew_only_saves_after_the_whole_task`).
 5. **Telemetry is on by default.** With our switches set, a test that blocks the network sees no attempt to connect.
-   Without them, the same test sees `telemetry.crewai.com`. In the live runs where we logged hosts, the only one was
-   `api.anthropic.com`.
+   Without them, the same test sees `telemetry.crewai.com`.
 6. **CrewAI hides requests.** By default it repeats a failed task and asks the API to count tokens. Both are off here, or
    the request limit would not be a limit.
 7. **CrewAI drops limits from tool schemas**, such as `minItems` on `evidence`. We send core's definitions instead.
 8. **Leaving out the earlier thinking works on Haiku 5.5.** 7 live requests followed a turn with thinking that CrewAI had
    removed, and all were accepted. Other models were not tried.
+
+9. **A manager can overrule its specialist.** In an offline test it turned a flagged injection into `escalate_carrier`. Code now
+   keeps the injection flag and sends the case to a person when the manager changes the verdict or answers without a
+   specialist. If it asked several specialists and their verdicts differ, a person decides too
+   (`tests/test_manager.py`). This was added after the live runs.
 
 Findings 2 and 3 are not fixed. A fix needs a lock and a list of unfinished actions, which is what the LangGraph runner
 already has.
