@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "shipment-desk": {
+      "command": "uv",
+      "args": ["run", "--directory", "C:\\path\\to\\shipment-monitoring-agents", "python", "-m", "app.mcp_server.main", "--transport", "stdio"]
+    }
+  }
+}

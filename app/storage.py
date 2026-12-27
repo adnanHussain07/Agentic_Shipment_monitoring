@@ -53,7 +53,26 @@ _TABLES: Final = (
         queued_at {timestamp} NOT NULL,
         PRIMARY KEY (thread_id, kind)
     )""",
+    """CREATE TABLE IF NOT EXISTS pending_cases (
+        event_id TEXT PRIMARY KEY,
+        shipment_id TEXT NOT NULL,
+        carrier TEXT NOT NULL,
+        event_code TEXT NOT NULL,
+        occurred_at {timestamp} NOT NULL,
+        event {json} NOT NULL,
+        status TEXT NOT NULL,
+        received_at {timestamp} NOT NULL
+    )""",
 )
+
+_ADD_PENDING: Final = """INSERT INTO pending_cases (
+        event_id, shipment_id, carrier, event_code, occurred_at, event, status, received_at
+    ) VALUES (
+        :event_id, :shipment_id, :carrier, :event_code, :occurred_at, :event, 'pending',
+        :received_at
+    ) ON CONFLICT (event_id) DO NOTHING RETURNING event_id"""
+
+_PENDING: Final = """SELECT event FROM pending_cases WHERE event_id = :event_id"""
 
 # note: running the last node twice writes the same row, never a second one
 _SAVE_CASE: Final = """INSERT INTO cases (
@@ -235,6 +254,32 @@ class CaseStore:
             },
         )
         return [PriorVerdict.model_validate(row) for row in rows]
+
+    def add_pending(self, event: ExceptionEvent) -> Literal["stored", "repeated", "conflict"]:
+        """The first version of an event wins. A changed one is reported, never dropped silently."""
+        added = self._db.run(
+            _ADD_PENDING,
+            {
+                "event_id": event.event_id,
+                "shipment_id": event.shipment_id,
+                "carrier": event.carrier,
+                "event_code": event.event_code,
+                "occurred_at": event.occurred_at,
+                "event": event.model_dump_json(),
+                "received_at": dt.datetime.now(dt.UTC),
+            },
+        )
+        if added:
+            return "stored"
+        [row] = self._db.run(_PENDING, {"event_id": event.event_id})
+        # note: postgres returns the json as a dict, sqlite as text
+        raw = row["event"]
+        known = (
+            ExceptionEvent.model_validate_json(raw)
+            if isinstance(raw, str)
+            else ExceptionEvent.model_validate(raw)
+        )
+        return "repeated" if known == event else "conflict"
 
     def add_to_outbox(self, item: OutboxItem) -> None:
         """One item per run and kind, so repeating the executor can't send twice."""
