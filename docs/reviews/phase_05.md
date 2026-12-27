@@ -8,8 +8,8 @@
 No live request was sent. The two live acceptance commands were run in mock mode, and their live result was checked in
 `weeks/week2/crewai/results/`.
 
-**Status on 2026-12-27:** fixes 1 to 6 are fixed, the code in `04e9d6b` and the docs in the commit after it. Fix 7 stays open until
-the `crewai` job has run on GitHub. The findings below describe `301cbff` and were not changed.
+**Status on 2026-12-28:** all 7 fixes are done. The code is in `04e9d6b`, the docs are in `50bb2e0`, and both CI jobs passed on
+GitHub for `50bb2e0`. The findings below describe `301cbff` and were not changed.
 
 ## Findings
 
@@ -75,4 +75,4 @@ the `crewai` job has run on GitHub. The findings below describe `301cbff` and we
 6. [Fixed] **`measure.py` is not documented.** `COMPARISON.md` only gives the command for the LangGraph side. Fix: add
    `uv run python measure.py --version flow` there and in `CLAUDE.md`.
 
-7. [Open until CI runs] **The `crewai` CI job has never run on GitHub.** Fix: push the branch when you are ready and check that job.
+7. [Fixed] **The `crewai` CI job has never run on GitHub.** Fix: push the branch when you are ready and check that job.
