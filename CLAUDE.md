@@ -130,6 +130,8 @@ uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0003   # raw lo
 uv run python -m weeks.week1.sdk_agent.triage_agent --shipment SH-0001  # Agent SDK (Phase 02)
 uv run python -m weeks.week1.structured.experiment          # strict vs instructor (Phase 03)
 uv run python -m scripts.measure_langgraph                  # LangGraph side of the Week 2 comparison (Phase 05)
+uv run python -m app.mcp_server.main --transport http       # MCP server, --transport stdio for local clients (Phase 06)
+uv run python -m app.mcp_server.main --print-token          # 10-minute token for an MCP client
 cd weeks/week2/crewai && uv sync && uv run pytest           # CrewAI project, own venv (Phase 05)
 cd weeks/week2/crewai && uv run python main.py --version flow --shipment SH-0007   # or --version crew
 cd weeks/week2/crewai && uv run python measure.py --version flow   # the five comparison cases, or --version crew

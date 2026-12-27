@@ -120,7 +120,7 @@ class Shipment(BaseModel):
     scans: list[ScanEvent]
 
 class RawPayload(BaseModel):          # extra="forbid": no undeclared text can skip the taint check
-    notes: str | None = None         # freeform, UNTRUSTED
+    notes: str | None = None         # freeform, UNTRUSTED, at most 2,000 characters
 
 class ExceptionEvent(BaseModel):
     event_id: str
@@ -172,11 +172,25 @@ implementations + JSON schemas), `llm.py` (client factory), `redaction.py` (PII 
 | `get_shipment_history(shipment_id)` | tool | none | reads `fixtures/shipments.json`, returns everything except `customer_ref`, plus `sla_deadline`; `shipment_not_found` error |
 | `check_customs_calendar(country_code, date)` | tool | none | reads `fixtures/customs_calendar.json` → `{is_holiday, known_delay_window, note}` |
 | `get_carrier_scorecard(carrier)` | **resource** | none | `scorecard://{carrier}` from `fixtures/carrier_scorecards.json` |
-| `notify_customer(shipment_id, message)` | tool | **exfil path** | called by the **executor only**, never offered to the model; scope `notify:write`; stub that writes to an outbox (`data/outbox.jsonl` until Phase 04, then a Postgres table) |
-| `ingest_exception_event(event)` | tool (MCP only) | writes case | capstone requirement 4.4-1: events enter through MCP; own scope `events:ingest`; writes a `pending` case (Postgres; JSONL for any use before Phase 04) |
+| `notify_customer(request_id, shipment_id, message)` | tool | **exfil path** | called by the **executor only**, never offered to the model; scope `notify:write`; stub that writes to an outbox (`data/outbox.jsonl` until Phase 04, then a Postgres table) |
+| `ingest_exception_event(event)` | tool (MCP only) | writes case | capstone requirement 4.4-1: events enter through MCP; own scope `events:ingest`; writes a `pending` case to the `pending_cases` table. Refused: a carrier that isn't the shipment's own, and a known `event_id` with other content |
 
 Specialists only get the read-only entries (scope `shipments:read`). Builds run a model's tool call
 through `call_tool(name, input)`, which returns a `ToolError` for malformed input instead of raising.
+
+**Who may call what over MCP** (`app/mcp_server/roles.py`), the same for a stdio process and an OAuth client:
+
+| Role | Scopes |
+|---|---|
+| `client`, any outside client | `shipments:read`, `events:ingest` |
+| `specialist`, the graph's model loop | `shipments:read` |
+| `executor`, the graph's executor node | `notify:write` |
+
+- `request_id` is the run's thread ID. Repeating a call queues the message once.
+- HTTP listens on 127.0.0.1, checks Host and Origin, and answers nothing without a token. Tokens are signed with ES256 and valid for
+  10 minutes. The issuer is a small local one with the client-credentials login.
+- The graph uses MCP on Postgres and SQLite. The in-process fallback is for unit tests and the `memory` backend, whose
+  store another process can't see.
 
 JSON Schema 2020-12 with shared `$defs` (`ShipmentId`, `CountryCode`, `IsoDate`) generated from
 the Pydantic models. Mark only the critical submit tool `strict: true` (curriculum 1.5 guidance).
@@ -252,8 +266,9 @@ DATABASE_URL=postgresql://agent:agent@127.0.0.1:5432/agentdb
 CHECKPOINTER_BACKEND=postgres      # postgres | sqlite | memory
 MAX_PARALLEL_RUNS=8                # per process, more runs wait for a free slot
 MCP_TRANSPORT=stdio                # stdio | http
-MCP_HTTP_URL=http://localhost:8765/mcp
-MCP_AUTH_ISSUER=http://localhost:8765
+MCP_HTTP_URL=http://127.0.0.1:8765/mcp
+MCP_AUTH_ISSUER=http://127.0.0.1:8765
+MCP_AUTH_DIR=./data/mcp_auth       # signing key and client secrets, created on first start
 LANGFUSE_HOST=https://cloud.langfuse.com
 LANGFUSE_PUBLIC_KEY=
 LANGFUSE_SECRET_KEY=

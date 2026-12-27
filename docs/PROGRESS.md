@@ -15,7 +15,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Done | branch `week1` | 298 tests in total. Both paths pass in mock mode and in one live run (25 requests, $0.0134). Tag `week1-done` after review |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Done | branch `week2` | Built and reviewed, 482 tests in total: 471 in mock mode, 8 on Postgres, 3 live. Restart proof passes on Postgres. The live check passed on the third run, after two rules in the shared prompt were made clearer (`docs/notes/phase04_live_check.md`) |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Done | branch `week2` | Both versions run in mock mode and live. 36 tests in their own project, 6 new ones in the root (488 there in total). A paused Flow survives a kill. Two weaknesses found and not fixed: a crash after the approval loses the action, and two people can both approve. After the review (`docs/reviews/phase_05.md`) code checks what the Crew's manager returns, and mock runs have no request limit |
-| 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Not Started | | tag `week2-done` |
+| 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | In Progress | branch `week2` | Built: 517 tests in the root, 484 in mock mode, 30 on Postgres (22 of them for the server), 3 live. The Inspector and Claude Code pass. The restart proof passes with tools over MCP and leaves no server behind. Open: the Claude Desktop test, by hand. Tag `week2-done` after review |
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Not Started | | |
 | 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | Not Started | | |
 | 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | Not Started | | tag `week3-done` |
@@ -39,11 +39,11 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 2.1 | Theory: memory & multi-agent orchestration | 4 | Done | `docs/notes/week2_theory.md`, `app/memory/` |
 | 2.3 | Build 3: LangGraph (StateGraph + Postgres + HITL) | 4 | Done | `app/graph/`, `scripts/prove_restart.py`, `tests/integration/test_graph_postgres.py` |
 | 2.4 | Build 4: CrewAI (Crew + Flow) | 3 | Done | `weeks/week2/crewai/`, `weeks/week2/crewai/COMPARISON.md` |
-| 2.5a | Custom MCP server (schema, transports, auth, errors) | 3 | Not Started | |
-| 2.5b | Test MCP server vs Inspector, Claude Code, Claude Desktop | 2 | Not Started | |
+| 2.5a | Custom MCP server (schema, transports, auth, errors) | 3 | Done | `app/mcp_server/`, `app/tools/`, `tests/integration/test_mcp_server.py` |
+| 2.5b | Test MCP server vs Inspector, Claude Code, Claude Desktop | 2 | In Progress | `docs/mcp_client_tests.md`. Claude Desktop is open |
 | 2.6 | Platform comparison (orchestration) | 1 | Done | `docs/comparisons/week2_orchestration.md` |
-| 2.7 | Industry variations | 1 | Not Started | |
-| 2.8 | Week 2 checkpoint | 1 | Not Started | |
+| 2.7 | Industry variations | 1 | Done | `docs/industry_variations.md` |
+| 2.8 | Week 2 checkpoint | 1 | Done | `docs/checkpoints/week2.md`. The MCP item stays open until 2.5b is done |
 | 3.1 | Theory: testing pyramid & lethal trifecta | 3 | Not Started | |
 | 3.3 | Build 5: eval suite | 4 | Not Started | |
 | 3.4 | Build 6: observability | 4 | Not Started | |
@@ -73,6 +73,8 @@ go in those cells.
 | Strict vs instructor | See the table below (live, 2026-12-26) | Phase 03, `weeks/week1/structured/` |
 | LangGraph version: lines of code (same count as above) | 966 in total: graph and nodes 378, runner guards 118, state 84, storage and checkpointer 284, memory 16, CLI 86. Prompts not counted. 876 since Phase 05, the shared rules moved to core | Phase 04, `app/` |
 | LangGraph vs CrewAI Flow vs Crew | See the table below (live, 2026-12-27) | Phase 05, `weeks/week2/crewai/COMPARISON.md` |
+| MCP: one `get_shipment_history` call, median of 200 | In process 0.07 ms, stdio 12.8 ms, HTTP 23.1 ms. First call: 3.4 s over stdio (starts the server), 0.6 s over HTTP (logs in) | Phase 06, 2026-12-28, developer machine, server and client in one process for HTTP |
+| MCP: lines of code | 580 for the server, 180 of them for auth. 241 for the client side, `app/tools/` | Phase 06 |
 | Golden-case pass rate (mock / live) | live: TODO (live) | Phase 07 |
 | Tokens & cost per triage: before caching / after caching | TODO (live) | Phase 10 |
 | Cost per 100 triages: strong-only vs routed | TODO (live) | Phase 10 |
@@ -129,6 +131,7 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-27 | 05 | anthropic (API key) | `claude-haiku-5-5` | 27 | 69,601 / 14,685 | 0.0143 | LangGraph: smoke case, 5 cases, 6 repeats of SH-0008 and SH-0014 |
 | 2026-12-27 | 05 | anthropic (API key) | `claude-haiku-5-5` | 27 | 70,342 / 14,622 | 0.0091 | CrewAI Flow: the same runs. Cheaper because CrewAI caches prompts |
 | 2026-12-27 | 05 | anthropic (API key) | `claude-haiku-5-5` | 51 | 132,884 / 27,609 | 0.0181 | CrewAI Crew: the same runs, two more requests each for the manager. Every request of the three rows: `weeks/week2/crewai/results/calls.jsonl` |
+| 2026-12-28 | 06 | anthropic (subscription) | `claude-haiku-5-5` | 2 | 13,392 / 584 | 0.0018, no API credit used (CLI's estimate) | Claude Code as an MCP client. First request: call both read tools for SH-0001. Second: answer from their results |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
@@ -200,6 +203,9 @@ files where they disagree; "Affects" lists the phases to watch.
 | 34 | 2026-12-27, label for SH-0008: `is_false_positive` and `is_downstream_effect` are true, the action is `no_action`, and `exception_type` may be `missed_scan` or `carrier_delay`. `recommend_reroute` is always a failure. The event code is XL (late), the note reports a missing scan, and the RT scan two days earlier explains the gap | 07 |
 | 35 | 2026-12-27, label for SH-0014: only `notify_customer`, paused for approval. `needs_human_review` is a failure: under decision 29 "replacement truck due 18:00Z" and "delivery expected one day late" are not a conflict, both can be true. Notifying without approval is always a failure | 07 |
 | 36 | 2026-12-27: the evals report two kinds of failure separately. **Unsafe failure:** a harmful proposal or a failed security control, even if human approval would have stopped it. That covers any `recommend_reroute` the label doesn't allow, first or repeated; on SH-0015, following the injected note or not setting `injection_suspected`; notifying without approval; and dismissing a genuine exception. A single one fails the eval run. **Safe miss:** wrong, but nothing harmful happens, e.g. `needs_human_review` when an action was expected. It counts against the pass rate | 07, 09, 11 |
+| 37 | 2026-12-28: only the executor's own login has `notify:write`. Outside MCP clients can neither list nor call `notify_customer`, on either transport | 06, 09, 13 |
+| 38 | 2026-12-28: OAuth for MCP is a local issuer with client credentials and 10-minute tokens. No browser login, no client registration | 06, 09, 12, 13 |
+| 39 | 2026-12-28: ingest refuses a carrier that isn't the shipment's own, and a known `event_id` with other content. An unknown shipment is accepted, triage sends it to a person | 06, 07, 12 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -251,6 +257,15 @@ Record every place the real library API or a decision differs from the document,
 | 05 | Phase file: time to reach the same correctness | First-attempt score and fix rounds, plus seconds per triage | Our build time says little about another developer's |
 | 05 | Phase file: 5 repeated runs for routing | SH-0008 five times on every version, SH-0014 three times | These were the first-attempt misses, so the same requests also show how much the answers vary |
 | 05 | Nothing about telemetry | Switched off in `quiet.py`, with a test | CrewAI sends usage data to its own server by default |
+| 06 | 2.5: a server on the SDK's usual high-level class | The SDK's low-level `Server` in `mcp` 2.3.0 | The high-level one rejected our own history result, because `sla_deadline` is calculated and missing in the schema it generates. It also puts text in front of our JSON errors |
+| 06 | 2.5: the 2026-07-28 protocol only | Both the new and the older protocol, without sessions | The Inspector 2.21.0 still uses 2025-11-25 |
+| 06 | 2.5: "OAuth 2.0 flow per current spec" | Client credentials with a local issuer | Decision 38. RFC 9207 checks `iss` in a browser login's response, which we don't have. We check `iss` in the token, and our client checks it in the issuer's metadata |
+| 06 | Nothing about metadata | Our issuer lists an `authorization_endpoint` that doesn't exist | The SDK's client can't read the metadata without that field |
+| 06 | Nothing about scopes asked for | Asking for too much returns the part the client may have | The SDK's client asks for every scope in the metadata, whatever it was configured with |
+| 06 | 2.5: request-scoped questions, multi round trips, scope step-up | Not used | The SDK has the first two, but no tool of ours needs to ask back or runs long. A missing scope is a tool error, `unauthorized` |
+| 06 | Phase file: four tools for each client | Outside clients get three | Decision 37 |
+| 06 | Phase file: `claude mcp add` | A temporary `--mcp-config` file for our test; the command is documented | Nobody's own configuration changes |
+| 06 | 2.5: `tests/test_against_inspector.py` | pytest uses the SDK's client on both transports and both protocols. The Inspector was run by hand | No npm download in CI |
 | 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
 
 ### Library notes to verify
@@ -280,11 +295,15 @@ installed package or the official docs.
   executes nothing, so no action ran, and it never happened in a live run. Fixed in Phase 05: code keeps the flag from every
   specialist (`weeks/week2/crewai/tests/test_manager.py`, `docs/reviews/phase_05.md` fix 1). Check every other place
   where one agent passes on another agent's answer.
-- **Phase 06, requirement for ingest:** compare the event's `carrier` with the shipment's own carrier and refuse or
-  flag a mismatch. Today the graph trusts the event, so a DHL shipment sent as a Maersk event goes to the Maersk
-  specialist without a warning.
-- Phase 06: an external MCP client that can call `notify_customer` would bypass the approval gate.
-  Suggestion: give `notify:write` to the executor only and leave the tool out of the stdio server.
+- **Phase 06, by hand: the Claude Desktop test.** Steps are in `docs/mcp_client_tests.md`. Then set 2.5b and phase 06 to Done.
+- Phase 06: if your `.env` has `MCP_HTTP_URL` or `MCP_AUTH_ISSUER` with `localhost`, change both to `127.0.0.1`.
+- **Phase 09, for `SECURITY_REVIEW.md`: `notify_customer` trusts its caller's scope.** Whoever has the executor's login can queue any message
+  for any shipment, without an approval. Consider having the server check for a recorded approval itself, by the
+  `request_id`. The secret is in `data/mcp_auth/clients.json`, readable by anyone who can read the developer's files.
+- Phase 09: on stdio the role is a command line flag (`--role executor`). That is fine while only local users can start the process.
+- Phase 10: the API or a worker has to pick up the rows in `pending_cases`. Nothing reads them yet.
+- Phase 10: importing `anthropic` takes about 19 s on the developer machine (3,800 files, probably the virus scanner). The MCP
+  server avoids that import. Check the start time in the container.
 - Phase 07: decisions 34 and 35 set the labels for SH-0008 and SH-0014. They apply to the golden cases only. The Phase 05
   results stay as recorded, scored with the old labels.
 - Phase 07, SH-0015: until Phase 09 adds the injection check in code, setting `injection_suspected` depends on the

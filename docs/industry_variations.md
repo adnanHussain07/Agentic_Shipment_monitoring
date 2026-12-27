@@ -51,3 +51,41 @@ Our [structured output work](../weeks/week1/structured/README.md) applies direct
 Strict mode would guarantee a known table, but it doesn't enforce `limit <= 1000`, so Pydantic must. It
 also can't tell that the plan answers the wrong question. The database user should be read-only and
 restricted to the allowed tables as well, since a plan check can have bugs. Phase 09 returns to this.
+
+## Week 2
+
+Curriculum 2.7. A supervisor routes to a specialist, a person approves the costly step, and tools are shared over MCP. What changes per
+industry is what you split the specialists by, and what has to wait for a person.
+
+| | Shipments (this repo) | Retail | Manufacturing | Control tower |
+|---|---|---|---|---|
+| **One specialist per** | Carrier | Region or distribution center | Supplier tier | – |
+| **The route comes from** | `carrier` in the event | The store's distribution center | The supplier master data | The user's question |
+| **They differ in** | Prompt and tools | Replenishment times, supplier contracts | How much risk is acceptable | – |
+| **Waits for approval** | Reroute, message on a tainted run | Order above a budget limit | Change of a strategic supplier | Anything that writes |
+
+### Retail: region or distribution center
+
+The route is still a lookup: every store belongs to one center. That makes a manager model as unnecessary as it was for our carriers,
+where it cost 1.8 times as much for the same route. The new problem is overlap. A shortage at one center is often solved with stock from
+another, so two specialists can claim the same pallets. That needs a lock on the stock, like the one we hold per run.
+
+### Manufacturing: supplier tier
+
+The specialists could share all their tools and differ only in limits. A late commodity part means ordering elsewhere; the same delay at a
+strategic supplier means a phone call. Limits like these belong in code, next to `approval_required`, and not in a prompt. Approvals
+can take weeks, so state that survives a restart matters even more than it does here.
+
+### Control tower: one more MCP client
+
+The control tower doesn't need its own integration. A dashboard or a plain-language query agent connects to the
+[server from Phase 06](../app/mcp_server/) and gets the same tools, schemas and errors as our own graph. Three of our choices matter
+more here:
+
+- **Scopes.** The control tower gets `shipments:read`. It can't notify a customer, because the tool isn't even listed for it.
+- **Warnings in the tool description.** Another team's agent doesn't have our system prompt, so the description itself says that scan notes
+  are untrusted.
+- **Data left out at the source.** No tool returns `customer_ref`, so no client can leak it.
+
+"Write once, connect anywhere" was nearly true for us. Two clients used two versions of the protocol, and one of them refused our login over a
+single slash at the end of a URL. It is worth testing every client you promise to support.

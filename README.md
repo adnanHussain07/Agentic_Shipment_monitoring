@@ -9,7 +9,8 @@ actions such as a reroute.
 
 > Status: early build. The shared core package, the test data, the mock model client, the Week 1
 > learning builds (a raw agent loop, the same agent on the Claude Agent SDK, and two ways to get
-> structured output), the LangGraph triage graph with durable approval and the same system in CrewAI exist so far.
+> structured output), the LangGraph triage graph with durable approval, the same system in CrewAI and the MCP server
+> that gives the graph its tools exist so far.
 > All shipments, customers and carrier data here are synthetic.
 
 ## Quick start
@@ -45,6 +46,8 @@ Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` 
 | `uv run python -m app.cli resume --thread <id> --decision approved` | Answer a paused run (`approved` or `rejected`, `--by` for the name) |
 | `uv run python -m app.cli continue --thread <id>` | Finish a run that a crash or an API error stopped |
 | `uv run python scripts/prove_restart.py` | Kill a paused run and resume it in a new process |
+| `uv run python -m app.mcp_server.main --transport http` | Start the MCP server on `127.0.0.1:8765` (or `stdio` for a local client) |
+| `uv run python -m app.mcp_server.main --print-token` | Print a 10-minute token for an MCP client |
 | `uv run poe integration` | Tests against Postgres, in a separate `agentdb_test` database |
 
 The CrewAI versions are a separate project, because their dependencies clash with ours. Run them from
@@ -59,12 +62,12 @@ The CrewAI versions are a separate project, because their dependencies clash wit
 | 1.4 Build 2 Claude Agent SDK | [`weeks/week1/sdk_agent/`](weeks/week1/sdk_agent/README.md) | 02 | done |
 | 1.5 Structured outputs (strict vs instructor) | [`weeks/week1/structured/`](weeks/week1/structured/README.md) | 03 | done |
 | 1.6 Platform comparison | [`docs/comparisons/week1_architecture.md`](docs/comparisons/week1_architecture.md) | 03 | done |
-| 1.7 / 2.7 / 3.7 Industry variations | [`docs/industry_variations.md`](docs/industry_variations.md) | 03, 06, 09 | week 1 done |
-| 1.8 / 2.8 / 3.8 / 4.6 Checkpoints | [`docs/checkpoints/week1.md`](docs/checkpoints/week1.md), then `weekN.md` | 03, 06, 09, 12 | week 1 done |
+| 1.7 / 2.7 / 3.7 Industry variations | [`docs/industry_variations.md`](docs/industry_variations.md) | 03, 06, 09 | weeks 1 and 2 done |
+| 1.8 / 2.8 / 3.8 / 4.6 Checkpoints | [`week1.md`](docs/checkpoints/week1.md), [`week2.md`](docs/checkpoints/week2.md), then `weekN.md` | 03, 06, 09, 12 | week 1 done, week 2 waits for Claude Desktop |
 | 2.1 Memory & orchestration | [`docs/notes/week2_theory.md`](docs/notes/week2_theory.md), [`app/memory/`](app/memory/) | 04 | done |
 | 2.3 Build 3 LangGraph + Postgres + HITL | [`app/graph/`](app/graph/) | 04 | done |
 | 2.4 Build 4 CrewAI Crew + Flow | [`weeks/week2/crewai/`](weeks/week2/crewai/COMPARISON.md) | 05 | done |
-| 2.5 MCP server + 3 clients | `app/mcp_server/`, `docs/mcp_client_tests.md` | 06 | planned |
+| 2.5 MCP server + 3 clients | [`app/mcp_server/`](app/mcp_server/), [`docs/mcp_client_tests.md`](docs/mcp_client_tests.md) | 06 | built, Claude Desktop test open |
 | 2.6 Orchestration comparison | [`docs/comparisons/week2_orchestration.md`](docs/comparisons/week2_orchestration.md) | 05/06 | done |
 | 3.1 Testing pyramid & threat model | `docs/notes/week3_theory.md` | 07 | planned |
 | 3.3 Build 5 eval suite | `evals/` | 07 | planned |
