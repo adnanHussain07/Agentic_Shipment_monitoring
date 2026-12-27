@@ -38,11 +38,16 @@ class Case(BaseModel):
     event: ExceptionEvent
     lookups: list[LookupCall] = Field(default_factory=list)
     tainted: bool = False
-    submitted: dict[str, Any] | None = None
+    # note: a manager can ask more than one specialist, keep every answer
+    submissions: list[TriageResult] = Field(default_factory=list)
 
     @classmethod
     def of(cls, event: ExceptionEvent) -> "Case":
         return cls(event=event, tainted=has_text(event.raw_payload.notes))
+
+    @property
+    def submitted(self) -> TriageResult | None:
+        return self.submissions[-1] if self.submissions else None
 
     def conclude(self, submitted: object) -> tuple[TriageResult, ReviewReason | None]:
         outcome = (
@@ -81,7 +86,7 @@ class SubmitTool(BaseTool):
 
     def _run(self, **kwargs: Any) -> str:
         result = TriageResult.model_validate(kwargs)
-        self.case.submitted = result.model_dump(mode="json")
+        self.case.submissions.append(result)
         return result.model_dump_json()
 
 

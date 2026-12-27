@@ -32,14 +32,13 @@ def run_case(
         done = run_crew(event, make)
         result, reason, tainted = done.result, done.review_reason, done.tainted
         waiting = done.awaiting_approval
-        if done.submitted and done.submitted != result:
-            print(f"The manager changed the answer. Specialist: {done.submitted}")
+        specialist_result = done.submitted
     else:
         state = start_flow(event, run_id, make)
         if state.result is None:
             raise RuntimeError("the flow ended without a result")
         result, reason, tainted = state.result, state.review_reason, state.tainted
-        waiting = is_waiting(run_id)
+        waiting, specialist_result = is_waiting(run_id), None
     return summarise(
         version=version,
         phase=phase,
@@ -52,4 +51,5 @@ def run_case(
         review_reason=reason,
         tainted=tainted,
         awaiting_approval=waiting,
+        specialist_result=specialist_result,
     )

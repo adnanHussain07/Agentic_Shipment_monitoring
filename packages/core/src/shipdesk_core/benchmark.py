@@ -1,6 +1,7 @@
 """The five cases every orchestration version runs, and one way to score them."""
 
 import datetime as dt
+import sys
 from pathlib import Path
 from typing import Final, Literal
 
@@ -47,6 +48,8 @@ class RunRecord(Contract):
     cost_usd: float
     seconds: float
     error: str | None = None
+    # note: only the crew has a manager in between, so only the crew fills this in
+    specialist_result: TriageResult | None = None
 
 
 def label(event_id: str) -> TriageResult:
@@ -71,7 +74,11 @@ def results_dir(settings: Settings) -> Path:
 
 
 def open_ledger(settings: Settings) -> Ledger:
-    return Ledger(results_dir(settings) / "calls.jsonl", max_requests=MAX_REQUESTS, max_usd=MAX_USD)
+    path = results_dir(settings) / "calls.jsonl"
+    if settings.llm_mode == "mock":
+        # note: mock requests cost nothing, so the approved limits are not for them
+        return Ledger(path, max_requests=sys.maxsize, max_usd=float("inf"))
+    return Ledger(path, max_requests=MAX_REQUESTS, max_usd=MAX_USD)
 
 
 def metered_client(
@@ -107,6 +114,7 @@ def summarise(
     tainted: bool = False,
     awaiting_approval: bool = False,
     error: str | None = None,
+    specialist_result: TriageResult | None = None,
 ) -> RunRecord:
     record = RunRecord(
         version=version,
@@ -131,6 +139,7 @@ def summarise(
         cost_usd=round(sum(c.cost_usd for c in calls), 6),
         seconds=round(seconds, 1),
         error=error,
+        specialist_result=specialist_result,
     )
     path = results_dir(settings) / "runs.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -16,6 +16,8 @@ ReviewReason = Literal[
     "wrong_shipment",
     "no_successful_lookup",
     "no_shipment_history",
+    "no_specialist_result",
+    "manager_changed_answer",
 ]
 
 
