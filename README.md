@@ -58,7 +58,7 @@ Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` 
 | 1.7 / 2.7 / 3.7 Industry variations | [`docs/industry_variations.md`](docs/industry_variations.md) | 03, 06, 09 | week 1 done |
 | 1.8 / 2.8 / 3.8 / 4.6 Checkpoints | [`docs/checkpoints/week1.md`](docs/checkpoints/week1.md), then `weekN.md` | 03, 06, 09, 12 | week 1 done |
 | 2.1 Memory & orchestration | [`docs/notes/week2_theory.md`](docs/notes/week2_theory.md), [`app/memory/`](app/memory/) | 04 | done |
-| 2.3 Build 3 LangGraph + Postgres + HITL | [`app/graph/`](app/graph/) | 04 | in progress |
+| 2.3 Build 3 LangGraph + Postgres + HITL | [`app/graph/`](app/graph/) | 04 | done |
 | 2.4 Build 4 CrewAI Crew + Flow | `weeks/week2/crewai/` | 05 | planned |
 | 2.5 MCP server + 3 clients | `app/mcp_server/`, `docs/mcp_client_tests.md` | 06 | planned |
 | 2.6 Orchestration comparison | `docs/comparisons/week2_orchestration.md` | 05/06 | planned |

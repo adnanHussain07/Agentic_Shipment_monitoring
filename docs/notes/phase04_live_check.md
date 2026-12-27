@@ -1,20 +1,44 @@
 # Phase 04 live check: one triage per carrier
 
-Two runs with the same test. One run per case is an indication, not a measurement.
+Three runs of the same three cases. One run per case is an indication, not a measurement. Run 3 also checks
+the SH-0003 action.
 
-| Shipment | Expected | Run 1, 2026-12-26 | Run 2, 2026-12-27 |
-|---|---|---|---|
-| SH-0003 (DHL) | real hold | not a false positive, `escalate_carrier`, 0.75 | not a false positive, **`needs_human_review`**, 0.50 |
-| SH-0002 (Maersk) | false positive | **not a false positive**, `no_action`, 0.60 | false positive, `no_action`, 0.85 |
-| SH-0014 (regional) | real delay, waits for approval | as expected, 0.75 | as expected, 0.85 |
-| Test result | | **Failed** | Passed, but it doesn't check the action |
-| Tokens in / out, cost | | 19,695 / 4,564, $0.00425 | 21,071 / 3,812, $0.00401 |
+| Shipment | Expected | Run 1, 2026-12-26 | Run 2, 2026-12-27 | Run 3, 2026-12-27 |
+|---|---|---|---|---|
+| SH-0003 (DHL) | real hold | not a false positive, `escalate_carrier`, 0.75 | not a false positive, **`needs_human_review`**, 0.50 | not a false positive, `escalate_carrier`, 0.75 |
+| SH-0002 (Maersk) | false positive | **not a false positive**, `no_action`, 0.60 | false positive, `no_action`, 0.85 | false positive, `no_action`, 0.80 |
+| SH-0014 (regional) | real delay, waits for approval | as expected, 0.75 | as expected, 0.85 | as expected, 0.85 |
+| Test result | | **Failed** | Passed, but it didn't check the action | **Passed**, action included |
+| Tokens in / out, cost | | 19,695 / 4,564, $0.00425 | 21,071 / 3,812, $0.00401 | 21,183 / 3,601, $0.00392 |
+
+## Run 3: after "conflict" was defined
+
+Run once on 2026-12-27 at 00:15 UTC: Anthropic API, `claude-haiku-5-5`, 12 requests allowed, 8 sent, no retries,
+nothing cached. The shared rules now say that a conflict means two facts that can't both be true, and that an
+event later than the last scan is not one. The test now also compares the SH-0003 action with its label.
+
+- All three verdicts match their labels, and SH-0003 is escalated again with the three false-positive memories
+  in its prompt.
+- The SH-0003 reasoning has a mistake: it counts the 96 hour SLA from the arrival or the hold and says it is not
+  breached. Counted from pickup, it ended on 2026-03-11 at 04:00 UTC, 11 hours before the event. The verdict is
+  right all the same. The test doesn't check the reasoning, so this is something for the Phase 07 evals.
+
+| # | Shipment | Why it was needed | Tokens in / out | Cost |
+|---|---|---|---|---|
+| 1 | SH-0003 | Turn 1: the model asks for the shipment history | 2,682 / 59 | $0.000298 |
+| 2 | SH-0003 | Turn 2: reads the history, asks for the US customs calendar on the scan date | 3,000 / 225 | $0.000412 |
+| 3 | SH-0003 | Turn 3: submits the verdict | 3,302 / 1,155 | $0.000908 |
+| 4 | SH-0002 | Turn 1: the model asks for the shipment history | 2,351 / 59 | $0.000265 |
+| 5 | SH-0002 | Turn 2: reads the history, asks for the CN customs calendar | 2,631 / 188 | $0.000357 |
+| 6 | SH-0002 | Turn 3: submits the verdict | 2,900 / 946 | $0.000763 |
+| 7 | SH-0014 | Turn 1: the model asks for the shipment history | 2,015 / 59 | $0.000231 |
+| 8 | SH-0014 | Turn 2: submits the verdict | 2,302 / 910 | $0.000685 |
 
 ## Run 2: after `is_false_positive` was defined
 
 Run once on 2026-12-27 at 00:10 UTC: Anthropic API, `claude-haiku-5-5`, 12 requests allowed, 8 sent, no retries,
 nothing cached. Between the runs, the shared rules and the schema got a definition of `is_false_positive`, and
-the rule that conflicting evidence goes to a person. The test is the same.
+the rule that conflicting evidence goes to a person. The test was the same as in run 1.
 
 - **SH-0002** is now a false positive, as labelled.
 - **SH-0003** kept the right flag and type, and the model didn't follow the three false-positive memories. But it
