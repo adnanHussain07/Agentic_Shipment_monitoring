@@ -2,11 +2,16 @@ import json
 from pathlib import Path
 from typing import Any
 
+import httpx2
+import psycopg
 import pytest
+from anthropic import APIConnectionError
 
 from app import cli
 from app.graph import checkpointer
+from app.storage import CaseStore
 from scripts.testdb import test_database_url as database_url
+from tests.graph_helpers import ScriptedMessages, client_with
 
 
 @pytest.fixture
@@ -73,6 +78,57 @@ def test_a_missing_database_says_what_to_do(
     monkeypatch.setattr(checkpointer, "CONNECT_SECONDS", 0.5)
     assert cli.main(["run", "--shipment", "SH-0001"]) == 1
     assert "docker compose up -d postgres" in capsys.readouterr().err
+
+
+def started_thread(err: str) -> str:
+    first = err.splitlines()[0]
+    assert first.startswith("Starting thread ")
+    return first.removeprefix("Starting thread ")
+
+
+def continue_command(err: str) -> list[str]:
+    """The arguments of the printed command, so the test runs exactly what the user would."""
+    prefix = "uv run python -m app.cli "
+    line = err.splitlines()[-1].strip()
+    assert line.startswith(prefix)
+    return line.removeprefix(prefix).split()
+
+
+@pytest.mark.usefixtures("sqlite")
+def test_a_model_error_shows_how_to_continue(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    request = httpx2.Request("POST", "https://unit-tests.invalid")
+    down = ScriptedMessages(APIConnectionError(message="connection lost", request=request))
+    with monkeypatch.context() as patch:
+        patch.setattr(cli, "get_client", lambda _: client_with(down))
+        assert cli.main(["run", "--shipment", "SH-0007"]) == 1
+    err = capsys.readouterr().err
+    assert "Model request failed: connection lost" in err
+    command = continue_command(err)
+    assert command == ["continue", "--thread", started_thread(err)]
+    assert cli.main(command) == 0
+    assert output(capsys)["status"] == "awaiting_approval"
+
+
+@pytest.mark.usefixtures("sqlite")
+def test_a_database_error_shows_how_to_continue(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def lost(*_: object) -> None:
+        raise psycopg.OperationalError("server at 10.0.0.1 closed the connection")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(CaseStore, "close_case", lost)
+        assert cli.main(["run", "--shipment", "SH-0001"]) == 1
+    err = capsys.readouterr().err
+    assert "Database error: OperationalError" in err
+    assert "10.0.0.1" not in err
+    assert "Traceback" not in err
+    command = continue_command(err)
+    assert command == ["continue", "--thread", started_thread(err)]
+    assert cli.main(command) == 0
+    assert output(capsys)["status"] == "finished"
 
 
 def test_customer_data_would_be_redacted(

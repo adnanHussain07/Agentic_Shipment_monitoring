@@ -24,6 +24,12 @@ SCRIPTS = load_mock_scripts()
 SUBMIT = {"name": "submit", "input_schema": {"type": "object"}}
 
 
+@pytest.mark.parametrize("script", SCRIPTS, ids=lambda s: s.case)
+def test_a_labelled_false_positive_needs_no_intervention(script: MockScript) -> None:
+    if script.final.is_false_positive:
+        assert script.final.recommended_action == "no_action"
+
+
 def ask(messages: list[dict[str, Any]], **kwargs: Any) -> Any:
     return MockAnthropic().messages.create(
         model="mock", max_tokens=1024, messages=messages, **kwargs

@@ -99,6 +99,7 @@ def test_a_tool_outside_the_list_is_refused_in_code(tool: str) -> None:
 
 
 LOOKUP = reply(lookup("SH-0007"))
+CALENDAR = reply(call("check_customs_calendar", country_code="DE", date="2026-01-01"))
 
 
 @pytest.mark.parametrize(
@@ -113,6 +114,16 @@ LOOKUP = reply(lookup("SH-0007"))
         ([LOOKUP, reply(submit("cold_chain_severe", shipment_id="SH-0001"))], "wrong_shipment"),
         ([reply(submit("cold_chain_severe"))], "no_successful_lookup"),
         ([reply(lookup("SH-9999")), reply(submit("cold_chain_severe"))], "no_successful_lookup"),
+        ([reply(lookup("SH-0001")), reply(submit("cold_chain_severe"))], "no_shipment_history"),
+        ([CALENDAR, reply(submit("cold_chain_severe"))], "no_shipment_history"),
+        (
+            [CALENDAR, reply(submit("cold_chain_severe", recommended_action="notify_customer"))],
+            "no_shipment_history",
+        ),
+        (
+            [reply(lookup("SH-9999")), CALENDAR, reply(submit("cold_chain_severe"))],
+            "no_shipment_history",
+        ),
         ([LOOKUP] * 8, "max_turns"),
     ],
 )

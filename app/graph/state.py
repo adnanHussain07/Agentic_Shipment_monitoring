@@ -22,6 +22,7 @@ ReviewReason = Literal[
     "invalid_output",
     "wrong_shipment",
     "no_successful_lookup",
+    "no_shipment_history",
 ]
 DecisionValue = Literal["approved", "rejected"]
 

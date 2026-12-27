@@ -4,10 +4,13 @@ import argparse
 import getpass
 import io
 import json
+import sqlite3
 import sys
+import uuid
 from collections.abc import Sequence
 from typing import get_args
 
+import psycopg
 from anthropic import APIError
 from shipdesk_core.fixtures import load_events
 from shipdesk_core.llm import get_client
@@ -46,6 +49,17 @@ def _print(view: RunView) -> None:
         )
 
 
+def _fail(problem: str, settings: Settings, thread_id: str | None) -> int:
+    print(problem, file=sys.stderr)
+    # note: a memory run is gone when this process ends
+    if thread_id and settings.checkpointer_backend != "memory":
+        print(
+            f"Continue with:\n  uv run python -m app.cli continue --thread {thread_id}",
+            file=sys.stderr,
+        )
+    return 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
@@ -55,6 +69,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     if settings.checkpointer_backend == "memory":
         print("CHECKPOINTER_BACKEND=memory: this run can't be resumed later.", file=sys.stderr)
+    # note: set once the run has started, before that there is nothing to continue
+    active: str | None = None
     try:
         client = get_client(settings)
         with open_persistence(settings) as persistence:
@@ -64,14 +80,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                 event = next((e for e in events if e.shipment_id == args.shipment), None)
                 if event is None:
                     parser.error(f"no sample event for shipment {args.shipment}")
-                view = runner.start(event, args.thread)
+                active = args.thread or uuid.uuid4().hex
+                # note: stderr, so stdout only holds the result
+                print(f"Starting thread {active}", file=sys.stderr, flush=True)
+                view = runner.start(event, active)
             elif args.command == "resume":
+                active = args.thread
                 view = runner.resume(args.thread, args.decision, args.by or getpass.getuser())
             else:
+                active = args.thread
                 view = runner.carry_on(args.thread)
     except APIError as exc:
-        print(f"Model request failed: {exc.message}", file=sys.stderr)
-        return 1
+        return _fail(f"Model request failed: {exc.message}", settings, active)
+    except (psycopg.Error, sqlite3.Error) as exc:
+        return _fail(f"Database error: {type(exc).__name__}", settings, active)
     except (DatabaseUnavailable, RunRefused, ThreadBusy, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 1

@@ -2,8 +2,10 @@
 
 import subprocess
 import sys
+import threading
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import psycopg
 import pytest
@@ -11,11 +13,11 @@ from pydantic import SecretStr
 from shipdesk_core.paths import repo_root
 from shipdesk_core.settings import Settings
 
-from app.graph.checkpointer import open_persistence
+from app.graph.checkpointer import POOL_SIZE, open_persistence
 from app.graph.runner import RunRefused
 from app.storage import ThreadBusy
 from scripts.testdb import test_database_url as database_url
-from tests.graph_helpers import EVENTS, open_runner
+from tests.graph_helpers import EVENTS, RecordingMessages, open_runner
 
 pytestmark = pytest.mark.integration
 
@@ -101,6 +103,40 @@ def test_only_one_of_two_people_can_decide(settings: Settings) -> None:
         decision = one.view(thread_id).decision
         assert decision and decision.by in answers
         assert len(persistence.store.outbox(thread_id)) == 1
+
+
+def test_more_parallel_runs_than_pool_connections(settings: Settings) -> None:
+    count = POOL_SIZE + 3
+    everyone = threading.Barrier(count)
+
+    class Together(RecordingMessages):
+        def create(self, **kwargs: Any) -> Any:
+            # note: nobody goes on until every run is in its model call with its lock held
+            if len(kwargs["messages"]) == 1:
+                everyone.wait(timeout=20)
+            return super().create(**kwargs)
+
+    settings = settings.model_copy(update={"max_parallel_runs": count})
+    with (
+        open_runner(Together(), settings) as (runner, _),
+        ThreadPoolExecutor(count) as pool,
+    ):
+        views = list(pool.map(lambda _: runner.start(EVENTS["EV-0003"]), range(count)))
+    assert [v.status for v in views] == ["finished"] * count
+
+
+def test_a_lost_lock_connection_does_not_fail_the_run(settings: Settings) -> None:
+    url = settings.database_url.get_secret_value()
+    with (
+        open_persistence(settings) as persistence,
+        psycopg.connect(url, autocommit=True) as admin,
+        persistence.store.thread_lock("t1"),
+    ):
+        killed = admin.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory'"
+            " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+        ).fetchall()
+        assert len(killed) == 1
 
 
 def test_the_restart_proof_passes() -> None:

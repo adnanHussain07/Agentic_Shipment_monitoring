@@ -4,10 +4,11 @@ import datetime as dt
 import re
 import sqlite3
 import threading
-from collections.abc import Iterator, Mapping, Sequence
-from contextlib import AbstractContextManager, contextmanager
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager, suppress
 from typing import Any, Final, Literal, Protocol
 
+from psycopg import Connection, OperationalError
 from psycopg.rows import DictRow
 from psycopg_pool import ConnectionPool
 from shipdesk_core.schemas import Contract, ExceptionEvent, ShipmentId, TriageResult
@@ -109,8 +110,9 @@ class Database(Protocol):
 
 
 class PostgresDatabase:
-    def __init__(self, pool: Pool) -> None:
+    def __init__(self, pool: Pool, connect: Callable[[], Connection[Any]]) -> None:
         self._pool = pool
+        self._connect = connect
 
     def run(self, statement: str, params: Params) -> list[dict[str, Any]]:
         # note: psycopg wants %(name)s, sqlite wants :name
@@ -129,7 +131,8 @@ class PostgresDatabase:
     def thread_lock(self, thread_id: str) -> Iterator[None]:
         """Postgres drops the lock when the process dies, so a crash can't block a run."""
         key = {"key": thread_id}
-        with self._pool.connection() as conn:
+        # note: a lock lasts as long as the model call, from the pool it would starve the queries
+        with self._connect() as conn:
             row = conn.execute(
                 "SELECT pg_try_advisory_lock(hashtextextended(%(key)s, 0)) AS locked", key
             ).fetchone()
@@ -138,7 +141,9 @@ class PostgresDatabase:
             try:
                 yield
             finally:
-                conn.execute("SELECT pg_advisory_unlock(hashtextextended(%(key)s, 0))", key)
+                # note: if the connection is gone, so is the lock
+                with suppress(OperationalError):
+                    conn.execute("SELECT pg_advisory_unlock(hashtextextended(%(key)s, 0))", key)
 
 
 class SqliteDatabase:

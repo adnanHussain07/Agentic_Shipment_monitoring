@@ -152,6 +152,14 @@ def _first_message(event: ExceptionEvent, priors: Sequence[PriorVerdict]) -> Mes
     return {"role": "user", "content": "\n\n".join(filter(None, parts))}
 
 
+def _is_own_history(lookup: LookupCall, event: ExceptionEvent) -> bool:
+    return (
+        lookup.name == "get_shipment_history"
+        and not lookup.is_error
+        and lookup.input.get("shipment_id") == event.shipment_id
+    )
+
+
 def _read_submission(
     event: ExceptionEvent, call: ToolUseBlock, lookups: Sequence[LookupCall]
 ) -> TriageResult | tuple[ReviewReason, str]:
@@ -163,8 +171,12 @@ def _read_submission(
     if result.shipment_id != event.shipment_id:
         return "wrong_shipment", f"the answer was about {result.shipment_id}"
     # note: without this, a verdict could rest on memory or on the event text alone
-    if result.recommended_action != "needs_human_review" and all(c.is_error for c in lookups):
-        return "no_successful_lookup", "no lookup returned data to support the answer"
+    if result.recommended_action != "needs_human_review":
+        if all(c.is_error for c in lookups):
+            return "no_successful_lookup", "no lookup returned data to support the answer"
+        # note: another shipment or the calendar says nothing about this one
+        if not any(_is_own_history(c, event) for c in lookups):
+            return "no_shipment_history", f"the history of {event.shipment_id} was never read"
     return apply_injection_gate(result)
 
 

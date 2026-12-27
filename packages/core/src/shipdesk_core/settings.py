@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from shipdesk_core.paths import repo_root
@@ -34,6 +34,8 @@ class Settings(BaseSettings):
 
     database_url: SecretStr = SecretStr("postgresql://agent:agent@127.0.0.1:5432/agentdb")
     checkpointer_backend: Literal["postgres", "sqlite", "memory"] = "postgres"
+    # note: per process. each run also holds one postgres connection for its lock
+    max_parallel_runs: int = Field(default=8, ge=1)
 
     mcp_transport: Literal["stdio", "http"] = "stdio"
     mcp_http_url: str = "http://localhost:8765/mcp"

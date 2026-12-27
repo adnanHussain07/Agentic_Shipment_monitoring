@@ -109,7 +109,13 @@ class ExceptionEvent(Contract):
 class TriageResult(Contract):
     shipment_id: ShipmentId
     exception_type: ExceptionType
-    is_false_positive: bool
+    is_false_positive: bool = Field(
+        description=(
+            "true: the event is explained by expected conditions (e.g. a public holiday or known "
+            "delay window, a mandated rest break, an in-range reading) and needs no intervention "
+            "now. false: a genuine disruption, or the evidence doesn't explain the event."
+        )
+    )
     confidence: float = Field(ge=0.0, le=1.0)
     recommended_action: Action
     reasoning: str = Field(max_length=1200)

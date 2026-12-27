@@ -2,6 +2,9 @@
 
 import datetime as dt
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from threading import BoundedSemaphore
 from typing import Any, Literal
 
 from langchain_core.runnables import RunnableConfig
@@ -49,6 +52,13 @@ class TriageRunner:
     def __init__(self, client: ModelClient, persistence: Persistence, settings: Settings) -> None:
         self._store = persistence.store
         self._graph = build_graph(client, persistence, settings)
+        self._slots = BoundedSemaphore(settings.max_parallel_runs)
+
+    @contextmanager
+    def _exclusive(self, thread_id: str) -> Iterator[None]:
+        # note: slot first, so a run that waits for its turn holds no connection
+        with self._slots, self._store.thread_lock(thread_id):
+            yield
 
     @staticmethod
     def _config(thread_id: str) -> RunnableConfig:
@@ -72,7 +82,7 @@ class TriageRunner:
 
     def start(self, event: ExceptionEvent, thread_id: str | None = None) -> RunView:
         thread_id = thread_id or uuid.uuid4().hex
-        with self._store.thread_lock(thread_id):
+        with self._exclusive(thread_id):
             # note: a used thread would keep its old findings and its old approval
             if self._snapshot(thread_id).values:
                 raise RunRefused(f"thread {thread_id} already exists, start a new one")
@@ -99,7 +109,7 @@ class TriageRunner:
                 "a decision must be approved or rejected, with the name of who decided"
             ) from exc
         # note: check inside the lock, or two people could both see an open request
-        with self._store.thread_lock(thread_id):
+        with self._exclusive(thread_id):
             snapshot = self._existing(thread_id)
             if snapshot.next != (APPROVAL_NODE,) or not snapshot.interrupts:
                 raise RunRefused(f"thread {thread_id} is not waiting for a decision")
@@ -107,7 +117,7 @@ class TriageRunner:
 
     def carry_on(self, thread_id: str) -> RunView:
         """Finish a run that a crash or an API error stopped. Never answers an approval."""
-        with self._store.thread_lock(thread_id):
+        with self._exclusive(thread_id):
             snapshot = self._existing(thread_id)
             if snapshot.interrupts:
                 raise RunRefused(f"thread {thread_id} is waiting for a decision")

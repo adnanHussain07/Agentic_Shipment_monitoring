@@ -1,11 +1,15 @@
 import copy
 import logging
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
 from langsmith.utils import tracing_is_enabled
 from shipdesk_core.llm import MockScript
 from shipdesk_core.schemas import Contract
+from shipdesk_core.settings import Settings
 
 from app.graph import approval
 from app.graph.checkpointer import Persistence, serializer
@@ -18,6 +22,7 @@ from tests.graph_helpers import (
     SCRIPTS,
     RecordingMessages,
     ScriptedMessages,
+    call,
     lookup,
     open_runner,
     reply,
@@ -79,6 +84,44 @@ def test_a_clean_message_is_queued_from_the_template() -> None:
     assert view.execution and view.execution.status == "queued"
     assert item.message == customer_message("SH-0009", "carrier_delay")
     assert view.result and view.result.reasoning not in item.message
+
+
+def test_a_message_without_the_shipment_history_is_not_sent() -> None:
+    """An untainted message needs no approval, so nobody else would stop it."""
+    messages = ScriptedMessages(
+        reply(call("check_customs_calendar", country_code="US", date="2026-02-10")),
+        reply(submit("port_congestion_delay")),
+    )
+    with open_runner(messages) as (runner, persistence):
+        view = runner.start(EVENTS["EV-0009"])
+        assert rows(persistence, "outbox") == []
+    assert view.tainted is False
+    assert view.findings[0].review_reason == "no_shipment_history"
+    assert view.result and view.result.recommended_action == "needs_human_review"
+
+
+def test_the_number_of_parallel_runs_is_capped() -> None:
+    lock = threading.Lock()
+    active = peak = 0
+
+    class Counting(RecordingMessages):
+        def create(self, **kwargs: Any) -> Any:
+            nonlocal active, peak
+            with lock:
+                active += 1
+                peak = max(peak, active)
+            time.sleep(0.05)
+            with lock:
+                active -= 1
+            return super().create(**kwargs)
+
+    with (
+        open_runner(Counting(), Settings(max_parallel_runs=2)) as (runner, _),
+        ThreadPoolExecutor(6) as pool,
+    ):
+        views = list(pool.map(lambda _: runner.start(EVENTS["EV-0003"]), range(6)))
+    assert [v.status for v in views] == ["finished"] * 6
+    assert peak == 2
 
 
 def test_an_escalation_stays_on_the_case() -> None:

@@ -21,6 +21,7 @@ from app.graph.state import CHECKPOINT_TYPES
 from app.storage import SETUP_LOCK, CaseStore, PostgresDatabase, SqliteDatabase
 
 CONNECT_SECONDS: Final = 10.0
+POOL_SIZE: Final = 5
 
 
 class DatabaseUnavailable(RuntimeError):
@@ -43,13 +44,20 @@ def serializer() -> JsonPlusSerializer:
 @contextmanager
 def _postgres(settings: Settings) -> Iterator[Persistence]:
     # note: PostgresSaver needs autocommit and dict rows, or its tables are never committed
+    url = settings.database_url.get_secret_value()
     pool: ConnectionPool[Connection[dict[str, Any]]] = ConnectionPool(
-        settings.database_url.get_secret_value(),
+        url,
         min_size=1,
-        max_size=5,
+        max_size=POOL_SIZE,
         open=False,
         kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
     )
+
+    def connect() -> Connection[dict[str, Any]]:
+        return Connection.connect(
+            url, autocommit=True, row_factory=dict_row, connect_timeout=int(CONNECT_SECONDS)
+        )
+
     try:
         pool.open(wait=True, timeout=CONNECT_SECONDS)
     except PoolTimeout as exc:
@@ -59,7 +67,7 @@ def _postgres(settings: Settings) -> Iterator[Persistence]:
         ) from exc
     with pool:
         saver = PostgresSaver(pool, serde=serializer())
-        store = CaseStore(PostgresDatabase(pool))
+        store = CaseStore(PostgresDatabase(pool, connect))
         with pool.connection() as conn:
             # note: two processes creating the same tables at once would fail
             conn.execute("SELECT pg_advisory_lock(%s)", (SETUP_LOCK,))
