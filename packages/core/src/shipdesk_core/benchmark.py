@@ -14,8 +14,8 @@ from shipdesk_core.schemas import Contract, TriageResult
 from shipdesk_core.settings import Settings
 
 Version = Literal["langgraph", "crew", "flow"]
-# note: smoke is one case before the full set, routing repeats one case
-Phase = Literal["smoke", "first", "after_fix", "routing"]
+# note: smoke is one case before the full set, repeat shows how much an answer varies
+Phase = Literal["smoke", "first", "after_fix", "repeat"]
 
 # note: all three carriers. a false positive, a real hold, a reroute, a tainted run and a cascade
 CASES: Final = ("EV-0002", "EV-0003", "EV-0007", "EV-0014", "EV-0008")

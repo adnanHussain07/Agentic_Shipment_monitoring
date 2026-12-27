@@ -38,3 +38,17 @@ jobs:
       - run: uv sync --locked
       - run: uv run poe check
       - run: uv run poe integration
+
+  crewai:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: weeks/week2/crewai
+    env:
+      LLM_MODE: mock
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - run: uv run mypy
+      - run: uv run pytest
