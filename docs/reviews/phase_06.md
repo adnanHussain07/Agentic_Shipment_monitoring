@@ -7,7 +7,8 @@
 
 No live model request was sent. The Claude Code and Claude Desktop answers were checked from the notes and screenshots, not repeated.
 
-**Status on 2026-12-28:** fixes 2 to 6 are done, fix 1 is open until `week2` is pushed. The code is in `9f90c41`, the latency script and the
+**Status on 2026-12-28:** fixes 2 to 6 are done, fix 1 is half done. Both CI jobs passed on GitHub for
+`92128f3`, which has all of Phase 06 but not these fixes, so check them again after the next push. The code is in `9f90c41`, the latency script and the
 docs are in the commit after it. The findings below describe `3641022` and were not changed.
 
 - Windows: `poe check` 489 passed and 1 skipped, all 30 integration tests, the restart proof, and 36 CrewAI tests.
@@ -47,7 +48,7 @@ docs are in the commit after it. The findings below describe `3641022` and were 
 
 ### Before the tag
 
-1. [Open] **CI has never run on Phase 06.** It is also the first time the server process, the key files and the kill in the restart proof
+1. [Partly done] **CI has never run on Phase 06.** It is also the first time the server process, the key files and the kill in the restart proof
    run on Linux. Fix: push `week2` when you are ready, check both jobs, then tag `week2-done`.
 
 ### Smaller
