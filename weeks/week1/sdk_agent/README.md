@@ -43,6 +43,42 @@ includes the CLI (about 150 MB), so there is nothing else to install.
 
 Limits: 8 turns and $0.25 per run.
 
+## Subagents
+
+[`subagents.py`](subagents.py) (curriculum 3.6, item 2) has one main agent that can only start a carrier specialist, and three
+specialists with their own tools. Without `LLM_MODE=live` it sends the same calls through the hook and the callback offline.
+
+```
+uv run python -m weeks.week1.sdk_agent.subagents
+```
+
+**The problem.** A subagent gets the permission mode of its parent. With `bypassPermissions` in the parent, every subagent has it
+too and can't be given a stricter one. The issue the curriculum names
+([claude-code #20264](https://github.com/anthropics/claude-code/issues/20264)) was closed as "not planned" on 2026-02-28
+(checked 2026-12-28). A subagent without a `tools` list also sees every tool of the session.
+
+| Layer | What it does |
+|---|---|
+| Parent in `default` mode | There is no loose mode to inherit |
+| `tools` per subagent | It only sees its own tools |
+| PreToolUse hook | Asked for every call. Refuses what isn't in the table for that agent |
+| Permission callback | Looks up the same table again. A subagent it doesn't know gets nothing |
+
+**Checked live on 2026-12-29** with `claude-agent-sdk` 0.2.194, one session, 4 requests. The subagent had no `tools` list on
+purpose, so that it could try:
+
+| Call | Hook | Callback |
+|---|---|---|
+| Main agent starts the specialist | allowed | **not asked** |
+| Specialist: its own lookup | allowed | allowed |
+| Specialist: customs calendar, not on its list | **refused** | not asked, the hook was first |
+| Specialist: scorecard, the hook was told to skip it | skipped | **refused** |
+
+- The SDK doesn't ask the callback before it starts a subagent. Which subagent may start is only checked by the hook.
+- The callback gets the ID of a subagent but not its name. The name comes from the `SubagentStart` hook.
+- The CLI lists the tool that starts a subagent as `Task` and calls it as `Agent`. A rule needs both names.
+- Not tried live: a parent in `bypassPermissions` mode. We don't use it, and a test fails if someone sets it.
+
 ## The log
 
 `data/week1_sdk_tool_calls.jsonl` gets one line per tool call (`ok`, `error` or `denied`) and one per

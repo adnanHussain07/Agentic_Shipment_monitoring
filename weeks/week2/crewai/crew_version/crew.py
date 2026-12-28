@@ -5,7 +5,7 @@ from crewai import Crew, CrewOutput, Process
 from crewai.state.checkpoint_config import CheckpointConfig
 from pydantic import BaseModel
 from shipdesk_core.answers import ReviewReason, review_result
-from shipdesk_core.policy import apply_injection_gate, approval_required
+from shipdesk_core.policy import approval_required, keep_injection_flag
 from shipdesk_core.schemas import ExceptionEvent, TriageResult
 from specialist import Case, LLMFactory
 
@@ -55,9 +55,7 @@ def check_manager(
         reason = "manager_changed_answer"
         result = review_result(case.event, reason, f"the manager changed {', '.join(changed)}")
     # note: last, because a review result starts without the flag
-    if any(said.injection_suspected for said in [*case.submissions, *([answer] if answer else [])]):
-        result = apply_injection_gate(result.model_copy(update={"injection_suspected": True}))
-    return result, reason
+    return keep_injection_flag(result, [*case.submissions, answer]), reason
 
 
 def run_crew(event: ExceptionEvent, make: LLMFactory) -> CrewOutcome:

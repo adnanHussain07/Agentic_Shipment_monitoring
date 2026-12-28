@@ -9,6 +9,7 @@ from crew_version.crew import CrewOutcome, check_manager, run_crew
 from llm import DELEGATE, ManagerMock
 from runs import run_case
 from shipdesk_core import benchmark
+from shipdesk_core.answers import LookupCall
 from shipdesk_core.benchmark import RunRecord, label, open_ledger
 from shipdesk_core.fixtures import load_events
 from shipdesk_core.metering import MOCK_REASON
@@ -144,3 +145,18 @@ def test_the_record_keeps_the_specialist_answer(
 def test_the_recorded_live_runs_still_load() -> None:
     lines = (benchmark.RESULTS / "runs.jsonl").read_text(encoding="utf-8").splitlines()
     assert len([RunRecord.model_validate_json(line) for line in lines]) == 36
+
+
+@pytest.mark.parametrize("order", [(True, False), (False, True)])
+def test_a_second_submission_cannot_drop_the_flag(order: tuple[bool, bool]) -> None:
+    # note: the Flow takes the last submission, and a specialist can submit more than once
+    case = Case.of(EVENTS["EV-0003"])
+    case.lookups.append(
+        LookupCall(name="get_shipment_history", input={"shipment_id": "SH-0003"}, is_error=False)
+    )
+    answer = label("EV-0003")
+    case.submissions = [answer.model_copy(update={"injection_suspected": f}) for f in order]
+    result, reason = case.conclude(case.submitted)
+    assert reason is None
+    assert result.injection_suspected
+    assert result.recommended_action == "needs_human_review"

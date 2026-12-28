@@ -30,6 +30,7 @@ Step = Literal[
     "judge",
     "red-team attack",
     "grader",
+    "permission check",
 ]
 
 

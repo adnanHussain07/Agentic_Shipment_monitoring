@@ -8,7 +8,7 @@ import json
 import os
 import sys
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import aclosing, contextmanager
 from pathlib import Path
 from typing import Any, Literal, get_args
@@ -34,7 +34,7 @@ from claude_agent_sdk import (
     tool,
 )
 from claude_agent_sdk.types import HookJSONOutput
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue
 from shipdesk_core.fixtures import load_events
 from shipdesk_core.metering import (
     BudgetExceeded,
@@ -240,11 +240,17 @@ class RunLog:
         )
 
 
-def _sdk_tool(name: str, description: str, schema: dict[str, Any]) -> SdkMcpTool[Any]:
+def sdk_tool(
+    name: str,
+    description: str,
+    schema: dict[str, Any],
+    function: Callable[..., BaseModel] | None = None,
+) -> SdkMcpTool[Any]:
     @tool(name, description, schema)
     async def run(args: dict[str, Any]) -> dict[str, Any]:
+        outcome: BaseModel
         try:
-            outcome = call_tool(name, args)
+            outcome = function(**args) if function else call_tool(name, args)
         except Exception:
             # note: without this the sdk sends the exception text to the model
             outcome = ToolError(
@@ -258,7 +264,7 @@ def _sdk_tool(name: str, description: str, schema: dict[str, Any]) -> SdkMcpTool
     return run
 
 
-SDK_TOOLS = [_sdk_tool(t["name"], t["description"], dict(t["input_schema"])) for t in TOOLS]
+SDK_TOOLS = [sdk_tool(t["name"], t["description"], dict(t["input_schema"])) for t in TOOLS]
 
 
 def build_options(
@@ -302,9 +308,11 @@ def clean_auth_env() -> Iterator[None]:
         os.environ.update(saved)
 
 
-def _check_session(data: dict[str, Any], settings: Settings) -> None:
+def _check_session(
+    data: dict[str, Any], settings: Settings, allowed: Collection[str] = ALLOWED_TOOLS
+) -> None:
     """Stop before the first model call if the run has the wrong tools or the wrong bill."""
-    extra = set(data.get("tools", [])) - ALLOWED_TOOLS
+    extra = set(data.get("tools", [])) - set(allowed)
     if extra:
         raise AgentRunError(f"unexpected tools in the session: {', '.join(sorted(extra))}")
     source = data.get("apiKeySource")
@@ -338,6 +346,36 @@ def _to_answer(result: ResultMessage, requests: int) -> str | NeedsHumanReview:
     return NeedsHumanReview(reason="incomplete_response", turns=requests, stop_reason=stop)
 
 
+async def run_session(
+    prompt: str,
+    options: ClaudeAgentOptions,
+    settings: Settings,
+    log: RunLog,
+    meter: SessionMeter,
+    allowed: Collection[str] = ALLOWED_TOOLS,
+) -> ResultMessage:
+    """The only place that starts a session, so none runs without the checks and the log."""
+    total, status = None, None
+    try:
+        with clean_auth_env():
+            async with aclosing(query(prompt=prompt, options=options)) as messages:  # type: ignore[type-var]
+                async for message in messages:
+                    if isinstance(message, SystemMessage) and message.subtype == "init":
+                        _check_session(message.data, settings, allowed)
+                    if isinstance(message, AssistantMessage):
+                        log.on_reply(message)
+                        meter.on_reply(message.message_id, failed=message.error is not None)
+                    if isinstance(message, ResultMessage):
+                        # note: stop here, after an error result the sdk raises as well
+                        log.run_finished(message)
+                        total = _session_total(message, log.requests)
+                        status = message.api_error_status
+                        return message
+    finally:
+        meter.close(total, status)
+    raise AgentRunError("the session ended without a result")
+
+
 async def run_agent(
     event: ExceptionEvent,
     max_turns: int = MAX_TURNS,
@@ -362,27 +400,8 @@ async def run_agent(
     # note: the cli makes the requests itself, so it only gets as many turns as the limit has left
     options = build_options(settings, log, meter.room(max_turns))
     prompt = f"Triage this exception event:\n{event.model_dump_json()}"
-    total, status = None, None
-    try:
-        with clean_auth_env():
-            async with aclosing(query(prompt=prompt, options=options)) as messages:  # type: ignore[type-var]
-                async for message in messages:
-                    if isinstance(message, SystemMessage) and message.subtype == "init":
-                        _check_session(message.data, settings)
-                    if isinstance(message, AssistantMessage):
-                        log.on_reply(message)
-                        meter.on_reply(message.message_id, failed=message.error is not None)
-                    if isinstance(message, ResultMessage):
-                        # note: stop here, after an error result the sdk raises as well
-                        log.run_finished(message)
-                        total, status = (
-                            _session_total(message, log.requests),
-                            message.api_error_status,
-                        )
-                        return _to_answer(message, log.requests)
-    finally:
-        meter.close(total, status)
-    raise AgentRunError("the session ended without a result")
+    message = await run_session(prompt, options, settings, log, meter)
+    return _to_answer(message, log.requests)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

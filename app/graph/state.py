@@ -5,6 +5,7 @@ from typing import Annotated, Literal, Protocol, TypedDict
 
 from pydantic import AwareDatetime, Field
 from shipdesk_core.answers import LookupCall, ReviewReason
+from shipdesk_core.policy import keep_injection_flag
 from shipdesk_core.schemas import (
     Action,
     CarrierId,
@@ -74,6 +75,12 @@ class Execution(Contract):
     detail: str
 
 
+def keep_flag(before: TriageResult | None, now: TriageResult | None) -> TriageResult | None:
+    if now is None:
+        return before
+    return keep_injection_flag(now, [before])
+
+
 class TriageState(TypedDict, total=False):
     event: ExceptionEvent
     thread_id: str
@@ -87,7 +94,8 @@ class TriageState(TypedDict, total=False):
     usage: Annotated[list[ModelUsage], operator.add]
     # note: the reducer appends, a plain field would be overwritten
     carrier_findings: Annotated[list[CarrierFinding], operator.add]
-    triage_result: TriageResult | None
+    # note: a later node can change the answer, but not take the injection flag back
+    triage_result: Annotated[TriageResult | None, keep_flag]
     needs_human_approval: bool
     human_decision: HumanDecision | None
     execution: Execution | None

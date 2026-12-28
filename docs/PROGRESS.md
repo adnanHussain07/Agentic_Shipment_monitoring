@@ -143,6 +143,7 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 31 | 74,844 / 19,821 | 0.0174 | Live evals, before: the five new cases with the old prompt, three rounds, as a baseline for the three prompt rules. Every request from here on: `docs/LIVE_CALLS.md` |
 | 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 219 | 589,799 / 110,041 | 0.1140 | Live evals, after: all 33 cases with the three prompt rules, three rounds |
 | 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 16 | 39,540 / 10,212 | 0.0091 | Live evals, after: the judge on 8 answers of round 3, now with our own definitions |
+| 2026-12-29 | 09 | anthropic (subscription) | `claude-haiku-5-5` | 4 | 8,455 / 415 | 0.0014, no API credit used (CLI's estimate) | Permission check of a subagent: does the installed SDK ask our hook and our callback for its tool calls. An attempt just before it stopped at the session check, no reply was received |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
@@ -240,6 +241,7 @@ files where they disagree; "Affects" lists the phases to watch.
 | 60 | 2026-12-29: the injection gate (`shipdesk_core/untrusted.py`) checks event notes before any agent starts and scan notes after each lookup, one by one and joined, before the model gets them. A stopped run has `review_reason` `injection_detected` and `injection_suspected` set, and the case names the rules that matched, never the text. Scan `location` is now a UN/LOCODE, because free text there would have passed the gate and the taint check. Only the triage graph has the gate, the week 1 and week 2 builds don't | 09, 10, 12, 13 |
 | 61 | 2026-12-29, details of decision 55: a run over a limit ends as a case for a person with `review_reason` `tool_call_limit`, `repeated_failure` or `run_limit`. The two tries are what the agent sees, our MCP client may reconnect once inside each of them. The hourly count is in the new table `runs`, by the real clock. A run that was itself stopped counts too. A run continued after a crash starts its tool calls from zero again. All three are settings, tests and `prove_restart.py` raise the hourly one, and an eval run has a store of its own | 09, 10, 12 |
 | 62 | 2026-12-29, details of decision 56: no login has `notify:write` any more, this replaces the part of decision 37 that gave it to the executor. The executor gets a token for one run, one shipment and one action, valid for 60 seconds. The server marks it as used in the table `used_tokens` and then reads the saved run from the LangGraph checkpoint: recommended action, shipment, approval, and that the text is our template. Over stdio a server is started per message, so `--role executor` is gone. The key folder is closed on every use, and a key file that was open to others is refused. Details, rotation and what is still possible: `docs/credentials.md` | 09, 10, 12 |
+| 63 | 2026-12-29: once an answer has `injection_suspected` set, no later answer in the same run can take it back. The rule is `keep_injection_flag` in `shipdesk_core/policy.py`. The triage graph applies it when a node writes `triage_result`, and also when a specialist submits an answer together with a lookup and that early answer is refused. The Crew and the Flow use the same rule. The SDK subagents (`weeks/week1/sdk_agent/subagents.py`) have one table of allowed tools behind two layers, a PreToolUse hook and the permission callback | 09, 10 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -341,12 +343,22 @@ installed package or the official docs.
   injection, what still holds is: read-only tools, approval for every reroute and for messages on a tainted run,
   template messages, and no freeform text in memory. `escalate_carrier` needs no approval, but it only adds a
   note to the case. The deterministic check in `pre_classify` comes in Phase 09.
-- **Phase 09, finding for `SECURITY_REVIEW.md`: a later agent can undo an earlier agent's safety flag.** Evidence is an
+- **Phase 09, finding for `SECURITY_REVIEW.md`, fixed 2026-12-29: a later agent can undo an earlier agent's safety flag.** Evidence is an
   offline simulation on SH-0015 in the Crew. The specialist set `injection_suspected=true` and `needs_human_review`, the
   manager then returned `escalate_carrier` with the flag off, and the code accepted it: no review reason, no approval. A Crew
   executes nothing, so no action ran, and it never happened in a live run. Fixed in Phase 05: code keeps the flag from every
-  specialist (`weeks/week2/crewai/tests/test_manager.py`, `docs/reviews/phase_05.md` fix 1). Check every other place
-  where one agent passes on another agent's answer.
+  specialist (`weeks/week2/crewai/tests/test_manager.py`, `docs/reviews/phase_05.md` fix 1). Every other place was checked in
+  Phase 09 (decision 63):
+
+  | Where an answer is passed on | Result |
+  |---|---|
+  | Triage graph, one node after another | The last write won. No node did this, but nothing stopped a new one. Fixed |
+  | Triage graph, an answer submitted together with a lookup | The answer is refused, and a flag in it was lost. Fixed |
+  | Crew, specialist to manager | Fixed in Phase 05, now with the shared rule |
+  | Crew and Flow, a specialist that submits twice | The Flow took the last answer, flag or not. Fixed |
+  | Memory, one run to a later one | Fine. Only fixed values are stored, and a run with the flag isn't remembered |
+  | Approval and executor | Fine. They don't change the answer, and the MCP server compares it with the saved run |
+  | SDK subagent to the main agent | The main agent returns free text and no code acts on it. Use the shared rule if that changes |
 - Phase 06: if your `.env` has `MCP_HTTP_URL` or `MCP_AUTH_ISSUER` with `localhost`, change both to `127.0.0.1`.
 - **Phase 09, finding for `SECURITY_REVIEW.md`, fixed 2026-12-29: `notify_customer` trusted its caller's scope.** Whoever had the executor's login could
   queue any message for any shipment, without an approval. Now decision 62 applies. What is still possible on this machine is in

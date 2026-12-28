@@ -137,6 +137,7 @@ uv run python -m app.cli resume --thread <id> --decision approved --by <name>
 uv run python -m app.cli continue --thread <id>             # finish a run a crash or an error stopped
 uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0003   # raw loop (Phase 01)
 uv run python -m weeks.week1.sdk_agent.triage_agent --shipment SH-0001  # Agent SDK (Phase 02)
+uv run python -m weeks.week1.sdk_agent.subagents              # permissions of SDK subagents (Phase 09), live uses the subscription
 uv run python -m weeks.week1.structured.experiment          # strict vs instructor (Phase 03)
 uv run python -m scripts.measure_langgraph                  # LangGraph side of the Week 2 comparison (Phase 05)
 uv run python -m app.mcp_server.main --transport http       # MCP server, --transport stdio for local clients (Phase 06)

@@ -13,7 +13,7 @@ from anthropic.types import (
 )
 from shipdesk_core.answers import LookupCall, ReviewReason, check_answer, review_result
 from shipdesk_core.llm import MockAnthropic
-from shipdesk_core.policy import result_mismatch
+from shipdesk_core.policy import apply_injection_gate, result_mismatch
 from shipdesk_core.providers import require_anthropic
 from shipdesk_core.schemas import (
     CarrierId,
@@ -149,6 +149,7 @@ def triage(
     lookups: list[LookupCall] = []
     usage: list[ModelUsage] = []
     limits = CallLimits(settings)
+    flagged = False
     taint = Taint()
     taint.event_sent(event)
     messages = [_first_message(event, priors)]
@@ -156,9 +157,13 @@ def triage(
 
     def finish(outcome: TriageResult | Refusal) -> Answer:
         if isinstance(outcome, TriageResult):
-            return Answer(outcome, lookups, usage, bool(taint), None)
+            if flagged:
+                outcome = outcome.model_copy(update={"injection_suspected": True})
+            return Answer(apply_injection_gate(outcome), lookups, usage, bool(taint), None)
         reason, detail = outcome
         result = review_result(event, reason, detail)
+        if flagged:
+            result = result.model_copy(update={"injection_suspected": True})
         return Answer(result, lookups, usage, bool(taint), reason)
 
     for _ in range(max_turns):
@@ -190,6 +195,8 @@ def triage(
         for call in calls:
             if call.name == SUBMIT_TOOL["name"]:
                 results.append(_tool_result(call, _SUBMIT_ALONE))
+                # note: the answer came too early, but a warning in it still counts
+                flagged = flagged or call.input.get("injection_suspected") is True
                 continue
             if over := limits.refuse(call.name, call.input):
                 return finish(over)

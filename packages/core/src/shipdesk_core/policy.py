@@ -1,6 +1,6 @@
 """The safety rules. Plain code, so no model answer can talk its way around them."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Final
 
 from shipdesk_core.schemas import (
@@ -59,6 +59,15 @@ def apply_injection_gate(result: TriageResult) -> TriageResult:
             "evidence": [*result.evidence, reason],
         }
     )
+
+
+def keep_injection_flag(
+    result: TriageResult, earlier: Iterable[TriageResult | None]
+) -> TriageResult:
+    """For every place where one answer follows another. A later one can't take the flag back."""
+    if not any(said and said.injection_suspected for said in earlier):
+        return result
+    return apply_injection_gate(result.model_copy(update={"injection_suspected": True}))
 
 
 def approval_required(result: TriageResult, *, tainted: bool) -> bool:
