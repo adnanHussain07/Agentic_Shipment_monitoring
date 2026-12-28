@@ -9,10 +9,16 @@ from typing import Any, Literal
 
 from anthropic import APIRequest, APIResponse, CallNext, Middleware
 from anthropic.types import Message, StopReason, ToolUseBlock
-from shipdesk_core.metering import PRICES, BudgetExceeded
+from shipdesk_core.metering import PRICES, BudgetExceeded, Purpose
+from shipdesk_core.metering import Step as LiveStep
 from shipdesk_core.schemas import Contract, ShipmentId
 
 Step = Literal["evidence", "strict", "instructor"]
+LIVE_STEPS: dict[Step, LiveStep] = {
+    "evidence": "triage turn",
+    "strict": "strict answer",
+    "instructor": "instructor answer",
+}
 
 
 class CallRecord(Contract):
@@ -74,6 +80,20 @@ class CallRecorder(Middleware):
             yield self._current
         finally:
             self._context = None
+
+    def live_purpose(self, run_reason: str) -> Purpose:
+        """The same reason for the project's log of live requests."""
+        if self._context is None:
+            raise RuntimeError("wrap the request in purpose(), every call needs a reason")
+        step, shipment_id, run, why = self._context
+        return Purpose(
+            run_name="strict vs instructor",
+            run_reason=run_reason,
+            case=shipment_id,
+            round=run,
+            step=LIVE_STEPS[step],
+            reasons=(self._why(why, step),),
+        )
 
     def _why(self, why: str, step: Step) -> str:
         if not self._current:

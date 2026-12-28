@@ -35,7 +35,7 @@ uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0003
 Add `--max-turns 1` to see the human-review result.
 
 For a live run, put `ANTHROPIC_API_KEY` in `.env` and set `LLM_MODE` to `live` the same way. This
-calls a real model and costs money. A blank `ANTHROPIC_API_KEY` in the shell does not switch the key
+calls a real model, costs money and needs `--reason "why it is necessary"`. A blank `ANTHROPIC_API_KEY` in the shell does not switch the key
 in `.env` off; use `LLM_MODE=mock` for that.
 
 Each turn adds a line to `data/week1_raw_loop.jsonl` with the stop reason, tool names and token

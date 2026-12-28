@@ -13,6 +13,7 @@ import psutil
 import pytest
 import yaml
 from anthropic.types import TextBlock
+from shipdesk_core import metering
 from shipdesk_core.llm import load_mock_scripts
 from shipdesk_core.metering import BudgetExceeded, CallRecord, Ledger
 from shipdesk_core.paths import repo_root
@@ -311,7 +312,7 @@ def test_a_model_error_ends_up_in_the_run(tmp_path: Path, monkeypatch: pytest.Mo
     assert not judge(run).passed
 
 
-def test_the_judge_goes_through_the_meter(tmp_path: Path) -> None:
+def test_the_judge_goes_through_the_meter(tmp_path: Path, right_runs: dict[str, EvalRun]) -> None:
     # note: imported here, loading deepeval takes seconds and only this test needs it
     pytest.importorskip("deepeval")
     from evals.judge import MeteredJudge
@@ -320,9 +321,10 @@ def test_the_judge_goes_through_the_meter(tmp_path: Path) -> None:
     messages = ScriptedMessages(
         reply(TextBlock(type="text", text='{"verdict": 1}'), stop="end_turn")
     )
-    judge_model = MeteredJudge(Settings(), ledger, "r1", client_with(messages))
+    judge_model = MeteredJudge(Settings(), ledger, right_runs["EV-0001"], client_with(messages))
     assert judge_model.generate("score this") == '{"verdict": 1}'
-    assert [(c.role, c.run_id) for c in ledger.records] == [("judge", "r1")]
+    [call] = ledger.records
+    assert (call.role, call.step, call.case) == ("judge", "judge", "EV-0001")
 
 
 def judge_prompts(event_id: str, run: EvalRun, tmp_path: Path) -> tuple[Any, list[str]]:
@@ -333,7 +335,7 @@ def judge_prompts(event_id: str, run: EvalRun, tmp_path: Path) -> tuple[Any, lis
         reply(TextBlock(type="text", text='{"verdict": 0.9, "reason": "ok"}'), stop="end_turn"),
     )
     ledger = Ledger(tmp_path / "judge.jsonl", max_requests=2, max_usd=1)
-    model = MeteredJudge(Settings(), ledger, run.run_id, client_with(messages))
+    model = MeteredJudge(Settings(), ledger, run, client_with(messages))
     judgement = judge_run(CASES[event_id], run, model)
     return judgement, [r["messages"][0]["content"] for r in messages.requests]
 
@@ -471,6 +473,7 @@ def spent(cost: float = 0.0) -> str:
         model="m",
         run_id="r",
         role="specialist",
+        phase="09",
         cost_usd=cost,
     ).model_dump_json()
 
@@ -490,8 +493,8 @@ def test_a_live_run_stops_at_the_agreed_limits(
     monkeypatch.setenv("EVAL_REPORTS_DIR", str(tmp_path))
     # note: a new batch must not start with a new budget
     monkeypatch.setenv("EVAL_BATCH", "second")
-    (tmp_path / "phase09").mkdir()
-    (tmp_path / "phase09" / "calls.jsonl").write_text("\n".join(lines), encoding="utf-8")
+    metering.LIVE_LOG.parent.mkdir()
+    metering.LIVE_LOG.write_text("\n".join(lines), encoding="utf-8")
     ledger = open_ledger(Settings(llm_mode="live"))
     if allowed:
         ledger.reserve()
@@ -503,7 +506,14 @@ def test_a_live_run_stops_at_the_agreed_limits(
 def test_a_new_live_run_never_touches_the_saved_ones(
     desk: Desk, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for wrong in (["--live"], ["--batch", "x"], ["--live", "--batch", "../live"]):
+    why = ["--reason", "Checks that wrong options are refused"]
+    for wrong in (
+        ["--live", *why],
+        ["--batch", "x"],
+        ["--live", "--batch", "../live", *why],
+        ["--live", "--batch", "before"],
+        ["--live", "--batch", "before", "--reason", "needed"],
+    ):
         with pytest.raises(SystemExit):
             main(wrong)
     assert desk.environments == []

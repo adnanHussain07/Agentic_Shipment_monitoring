@@ -93,33 +93,8 @@ async function runAgent(
   };
 }
 
-function useOpenRouter(): boolean {
-  const provider = process.env.LLM_PROVIDER || "anthropic";
-  if (provider !== "anthropic" && provider !== "openrouter") {
-    throw new Error("LLM_PROVIDER must be anthropic or openrouter");
-  }
-  return provider === "openrouter";
-}
-
 function modelId(): string {
-  return useOpenRouter()
-    ? process.env.OPENROUTER_MODEL_STRONG || "z-ai/glm-5.3:free"
-    : process.env.MODEL_STRONG || "claude-haiku-5-5";
-}
-
-function liveClient(): Anthropic {
-  const name = useOpenRouter() ? "OPENROUTER_API_KEY" : "ANTHROPIC_API_KEY";
-  const key = process.env[name];
-  if (!key) throw new Error(`LLM_MODE=live needs ${name}`);
-  // note: no retries here, each one counts towards the free daily quota
-  return useOpenRouter()
-    ? new Anthropic({ authToken: key, baseURL: "https://openrouter.ai/api", maxRetries: 0 })
-    : new Anthropic({ apiKey: key, baseURL: "https://api.anthropic.com" });
-}
-
-function liveCreate(): CreateMessage {
-  const client = liveClient();
-  return (params) => client.messages.create(params);
+  return process.env.MODEL_STRONG || "claude-haiku-5-5";
 }
 
 async function main(): Promise<void> {
@@ -140,8 +115,11 @@ async function main(): Promise<void> {
 
   const mode = process.env.LLM_MODE || "mock";
   if (mode !== "mock" && mode !== "live") throw new Error("LLM_MODE must be mock or live");
-  const create = mode === "live" ? liveCreate() : mockCreate(event.event_id);
-  const result = await runAgent(event, create, maxTurns);
+  if (mode === "live") {
+    // note: every live request is logged and limited in python, this loop can't do that
+    throw new Error("live runs only work in the Python version, it logs every request");
+  }
+  const result = await runAgent(event, mockCreate(event.event_id), maxTurns);
   console.log(typeof result === "string" ? result : JSON.stringify(result));
 }
 

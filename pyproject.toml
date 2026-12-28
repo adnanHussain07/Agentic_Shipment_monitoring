@@ -41,6 +41,7 @@ dev = [
 lint = { sequence = [{ cmd = "ruff check ." }, { cmd = "ruff format --check ." }], help = "Lint and check formatting" }
 types = { cmd = "mypy", help = "Type check" }
 test = { cmd = "pytest", help = "Run tests in mock mode" }
+live-calls = { cmd = "python -m scripts.live_calls", help = "Write docs/LIVE_CALLS.md from the log of live requests" }
 evals = { cmd = "python -m evals.run_evals", help = "All eval layers in mock mode, fails on any regression" }
 integration = { cmd = "pytest -m integration", help = "Tests that need Postgres, in their own database" }
 fmt = { sequence = [{ cmd = "ruff check --fix ." }, { cmd = "ruff format ." }], help = "Format and autofix" }

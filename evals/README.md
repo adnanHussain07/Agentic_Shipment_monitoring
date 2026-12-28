@@ -3,8 +3,8 @@
 ```
 cd evals/promptfoo && npm ci && cd ../..    # once, needs Node 22.22+, 24.15+ or 26+
 uv run poe evals                            # mock mode, offline, about a minute
-uv run poe evals --live --batch NAME --judge      # real model, costs money, needs an OK first
-uv run poe evals --live --batch NAME --rounds 2   # more rounds, added to the saved ones
+uv run poe evals --live --batch NAME --reason "WHY" --judge      # real model, costs money, needs an OK first
+uv run poe evals --live --batch NAME --reason "WHY" --rounds 2   # more rounds, added to the saved ones
 uv run poe evals --live --batch NAME --score-only # score the saved live runs again, no requests
 uv run poe evals --live --cases original --score-only   # the same for the runs of Phase 07
 ```
@@ -26,7 +26,8 @@ failure.
 - promptfoo doesn't read our `.env`. Its settings are in the `env:` block of both config files.
 - Every step has a time limit, exit code 124 means it was stopped.
 - `LLM_MODE=live` in a `.env` has no effect here, only `--live` does.
-- Live requests stop at the limits in [`record.py`](record.py), over all batches together.
+- Live requests stop at the limits in `LIVE_BUDGET` (`shipdesk_core/metering.py`), over all live runs of the phase. Each
+  one is logged with its reason, see [`docs/LIVE_CALLS.md`](../docs/LIVE_CALLS.md).
 - `--cases original` takes the first 28 cases, `--cases new` the ones added in Phase 09. The report counts them separately.
 - Tools run in process, with a fresh memory store for each case. MCP has its own tests.
 - To add a case: an event in `fixtures/events`, a shipment, a mock script and a file in `golden_cases`.

@@ -76,7 +76,7 @@ def test_the_request_limit_stops_a_crew(desk: Desk) -> None:
     desk.ledger = Ledger(desk.db.with_name("small.jsonl"), max_requests=2, max_usd=1.0)
     with pytest.raises(BudgetExceeded):
         run_crew(EVENTS["EV-0002"], desk.make)
-    assert len(desk.ledger.records) == 2
+    assert desk.ledger.requests == 2
 
 
 def test_crewai_needs_anthropic(desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:

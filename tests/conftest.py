@@ -1,10 +1,16 @@
 from pathlib import Path
 
 import pytest
+from shipdesk_core import metering
 
 
 @pytest.fixture(autouse=True)
-def _mock_mode(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def _mock_mode(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # note: only a test that really spends money may write to the real log
+    if request.node.get_closest_marker("live") is None:
+        monkeypatch.setattr(metering, "LIVE_LOG", tmp_path / "live_calls" / "calls.jsonl")
     # note: env vars win over .env, so a live .env can't make the tests spend money
     monkeypatch.setenv("LLM_MODE", "mock")
     # note: same for these, a developer may keep them set to something else

@@ -8,6 +8,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from typing import Final, Literal, get_args
 
+from shipdesk_core.metering import add_reason_option, checked_reason
 from shipdesk_core.paths import repo_root
 
 from evals.cases import CaseSet, selected_cases
@@ -101,6 +102,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--score-only", action="store_true", help="score the saved runs again")
     parser.add_argument("--cases", choices=get_args(CaseSet), default="all")
     parser.add_argument("--batch", help="live only: the name of the folder for these runs")
+    add_reason_option(parser)
     args = parser.parse_args(argv)
     if (args.judge or args.judge_only) and not args.live:
         parser.error("the judge needs --live")
@@ -113,6 +115,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     # note: for this process and for the tools it starts
     os.environ["EVAL_CASES"] = args.cases
     os.environ["EVAL_BATCH"] = args.batch or ""
+    sends = args.live and not args.score_only
+    os.environ["EVAL_REASON"] = checked_reason(parser, args.reason, live=sends)
 
     if problems := find_problems():
         print("\n".join(problems), file=sys.stderr)

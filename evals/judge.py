@@ -8,14 +8,14 @@ from deepeval.models import DeepEvalBaseLLM
 from deepeval.test_case import LLMTestCase, ToolCall
 from shipdesk_core.benchmark import LIVE_MODEL, metered_client
 from shipdesk_core.llm import MockAnthropic
-from shipdesk_core.metering import Ledger
+from shipdesk_core.metering import JUDGE_REASONS, Ledger
 from shipdesk_core.providers import require_anthropic
 from shipdesk_core.schemas import Contract, ToolError
 from shipdesk_core.settings import Settings
 from shipdesk_core.tools import call_tool
 
 from evals.cases import GoldenCase
-from evals.record import EvalRun, Step, results_dir
+from evals.record import EvalRun, Step, eval_purpose, results_dir
 
 # note: thinking counts towards this limit too
 MAX_TOKENS = 16_000
@@ -39,13 +39,16 @@ class NoJudge(DeepEvalBaseLLM):  # type: ignore[no-untyped-call]
 
 class MeteredJudge(DeepEvalBaseLLM):  # type: ignore[no-untyped-call]
     def __init__(
-        self, settings: Settings, ledger: Ledger, run_id: str, mock: MockAnthropic | None = None
+        self, settings: Settings, ledger: Ledger, run: EvalRun, mock: MockAnthropic | None = None
     ) -> None:
         require_anthropic(settings, "The model judge")
         if settings.llm_mode == "live" and settings.model_judge != LIVE_MODEL:
             raise ValueError(f"only {LIVE_MODEL} is approved for these runs")
         self._model = settings.model_judge
-        self._client = metered_client(settings, ledger, run_id, "judge", mock)
+        purpose = eval_purpose(
+            settings, run.event_id, run.round, step="judge", reasons=JUDGE_REASONS
+        )
+        self._client = metered_client(settings, ledger, run.run_id, "judge", purpose, mock)
         super().__init__(self._model)
 
     def load_model(self, *args: Any, **kwargs: Any) -> Any:

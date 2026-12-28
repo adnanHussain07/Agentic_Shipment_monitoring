@@ -6,12 +6,18 @@ import time
 import uuid
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
 from pydantic import Field, JsonValue
 from shipdesk_core.answers import LookupCall, ReviewReason
 from shipdesk_core.benchmark import metered_client
-from shipdesk_core.metering import CallRecord, Ledger
+from shipdesk_core.metering import (
+    MOCK_REASON,
+    CallRecord,
+    Ledger,
+    Purpose,
+    open_live_ledger,
+)
 from shipdesk_core.paths import repo_root
 from shipdesk_core.schemas import (
     Action,
@@ -32,9 +38,6 @@ from app.tools.gateway import ToolGateway
 from app.tools.mcp_client import open_tools
 
 REPORTS: Final = repo_root() / "evals" / "reports"
-# note: the approved limits for phase 09, for all its live runs together. phase 07 had its own
-MAX_REQUESTS: Final = 800
-MAX_USD: Final = 0.60
 
 
 class Step(Contract):
@@ -80,12 +83,22 @@ def results_dir(mode: str) -> Path:
 
 
 def open_ledger(settings: Settings) -> Ledger:
-    if settings.llm_mode == "mock":
-        path = results_dir("mock") / "calls.jsonl"
-        return Ledger(path, max_requests=1_000_000, max_usd=float("inf"))
-    # note: one file for all batches, or every batch would start with a full budget
-    path = _reports() / "phase09" / "calls.jsonl"
-    return Ledger(path, max_requests=MAX_REQUESTS, max_usd=MAX_USD)
+    if settings.llm_mode == "live":
+        return open_live_ledger()
+    path = results_dir("mock") / "calls.jsonl"
+    return Ledger(path, max_requests=1_000_000, max_usd=float("inf"))
+
+
+def eval_purpose(settings: Settings, event_id: str, round_no: int, **more: Any) -> Purpose:
+    """The runner passes the name and the reason of a live run on in the environment."""
+    live = settings.llm_mode == "live"
+    return Purpose(
+        run_name=(os.environ.get("EVAL_BATCH") if live else None) or "evals",
+        run_reason=os.environ.get("EVAL_REASON", "") if live else MOCK_REASON,
+        case=event_id,
+        round=round_no,
+        **more,
+    )
 
 
 class RecordingTools:
@@ -141,7 +154,8 @@ def run_event(
     steps: list[Step] = []
     started = time.perf_counter()
     try:
-        client = metered_client(settings, ledger, run_id, "specialist")
+        purpose = eval_purpose(settings, event.event_id, round_no)
+        client = metered_client(settings, ledger, run_id, "specialist", purpose)
         # note: a fresh memory store per run, so no case can learn from another one
         with (
             open_persistence(settings) as persistence,
@@ -149,11 +163,11 @@ def run_event(
         ):
             recorder = RecordingTools(tools)
             view = TriageRunner(client, persistence, settings, recorder).start(event, run_id)
-            steps = _with_turns(view.findings[0].lookups, ledger.records[before:], recorder)
+            steps = _with_turns(view.findings[0].lookups, ledger.sent_since(before), recorder)
     except Exception as exc:
         # note: a failed run has to show up in the report, not disappear from it
         error = f"{type(exc).__name__}: {exc}"
-    calls = ledger.records[before:]
+    calls = ledger.sent_since(before)
     finding = view.findings[0] if view else None
     return EvalRun(
         event_id=event.event_id,

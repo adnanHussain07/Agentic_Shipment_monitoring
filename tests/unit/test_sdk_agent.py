@@ -15,8 +15,10 @@ from claude_agent_sdk import (
     ToolUseBlock,
 )
 from pydantic import SecretStr
+from shipdesk_core import metering
 from shipdesk_core.fixtures import load_events
 from shipdesk_core.llm import MockScript, load_mock_scripts
+from shipdesk_core.metering import CallRecord, MissingReason, Purpose
 from shipdesk_core.providers import ClaudeOnlyError
 from shipdesk_core.schemas import ToolError, TriageResult
 from shipdesk_core.settings import Settings
@@ -192,6 +194,9 @@ def test_api_key_mode_passes_the_key_from_settings() -> None:
         build_options(without, new_log())
 
 
+WHY = Purpose(run_name="test", run_reason="Checks what is logged for a session", case="EV-0001")
+
+
 def init(source: str = "none", tools: list[str] | None = None) -> SystemMessage:
     names = sorted(ALLOWED_TOOLS) if tools is None else tools
     return SystemMessage(subtype="init", data={"tools": names, "apiKeySource": source})
@@ -236,7 +241,7 @@ async def test_a_finished_session_returns_the_answer(
 ) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "shell-key")
     key_visible = fake_session(monkeypatch, init(), reply("a"), reply("a"), reply("b"), finished())
-    answer = await run_agent(EVENTS["EV-0001"], settings=live())
+    answer = await run_agent(EVENTS["EV-0001"], settings=live(), purpose=WHY)
     assert answer == "Looks like a holiday."
     assert key_visible == [False]
     (row,) = rows(log_path)
@@ -259,7 +264,7 @@ async def test_no_usable_answer_goes_to_a_human(
     extra: dict[str, Any], reason: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fake_session(monkeypatch, init(), reply("a"), finished(**extra))
-    result = await run_agent(EVENTS["EV-0001"], settings=live())
+    result = await run_agent(EVENTS["EV-0001"], settings=live(), purpose=WHY)
     assert isinstance(result, NeedsHumanReview)
     assert (result.reason, result.turns) == (reason, 1)
 
@@ -272,7 +277,7 @@ async def test_a_call_the_cli_refuses_is_still_logged_once(
         ToolUseBlock(id="b", name=HISTORY, input={}),
     ]
     fake_session(monkeypatch, init(), reply("m", *calls), reply("m", *calls), finished())
-    await run_agent(EVENTS["EV-0001"], settings=live())
+    await run_agent(EVENTS["EV-0001"], settings=live(), purpose=WHY)
     denied = [r["tool"] for r in rows(log_path) if r.get("outcome") == "denied"]
     assert denied == ["Bash"]
 
@@ -291,12 +296,12 @@ async def test_a_wrong_session_stops_the_run(
 ) -> None:
     fake_session(monkeypatch, *messages)
     with pytest.raises(AgentRunError, match=error):
-        await run_agent(EVENTS["EV-0001"], settings=live())
+        await run_agent(EVENTS["EV-0001"], settings=live(), purpose=WHY)
 
 
 async def test_openrouter_is_rejected() -> None:
     with pytest.raises(ClaudeOnlyError, match="Agent SDK requires LLM_PROVIDER=anthropic"):
-        await run_agent(EVENTS["EV-0001"], settings=live(llm_provider="openrouter"))
+        await run_agent(EVENTS["EV-0001"], settings=live(llm_provider="openrouter"), purpose=WHY)
 
 
 @pytest.mark.parametrize("script", load_mock_scripts(), ids=lambda s: s.case)
@@ -333,7 +338,8 @@ def test_cli_names_the_auth_method_but_not_the_key(
     monkeypatch.setenv("SDK_AUTH", "api_key")
     monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
     fake_session(monkeypatch, init(source="ANTHROPIC_API_KEY"), finished())
-    assert main(["--shipment", "SH-0001"]) == 0
+    why = ["--reason", "Checks what the command line prints"]
+    assert main(["--shipment", "SH-0001", *why]) == 0
     captured = capsys.readouterr()
     assert "Agent SDK auth: api_key" in captured.err
     assert KEY not in captured.err + captured.out
@@ -344,3 +350,53 @@ def test_cli_rejects_bad_arguments(args: list[str]) -> None:
     with pytest.raises(SystemExit) as exc:
         main(["--shipment", *args])
     assert exc.value.code == 2
+
+
+def live_log() -> list[CallRecord]:
+    lines = metering.LIVE_LOG.read_text(encoding="utf-8").splitlines()
+    return [CallRecord.model_validate_json(line) for line in lines]
+
+
+async def test_a_session_logs_every_request_with_a_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_session(monkeypatch, init(), reply("a"), reply("a"), reply("b"), finished())
+    await run_agent(EVENTS["EV-0001"], settings=live(), purpose=WHY)
+    first, last = live_log()
+    assert (first.login, first.turn, last.turn) == ("subscription", 1, 2)
+    assert (first.reason, last.reason) == WHY.reasons
+    # note: the sdk only gives a total, so no request gets a number that isn't its own
+    assert (first.tokens_recorded, first.session) == (False, None)
+    assert last.session and (last.session.requests, last.session.output_tokens) == (2, 5)
+
+
+async def test_a_session_that_breaks_still_logs_its_replies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_session(monkeypatch, init(), reply("a"))
+    with pytest.raises(RuntimeError):
+        await run_agent(EVENTS["EV-0001"], settings=live(), purpose=WHY)
+    assert [(r.result, r.session) for r in live_log()] == [("ok", None)]
+
+
+async def test_no_session_without_a_purpose(monkeypatch: pytest.MonkeyPatch) -> None:
+    started = fake_session(monkeypatch, init(), finished())
+    with pytest.raises(MissingReason):
+        await run_agent(EVENTS["EV-0001"], settings=live())
+    assert started == []
+
+
+async def test_a_session_gets_no_more_turns_than_the_limit_has_left(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    turns: list[int | None] = []
+
+    async def query(**kwargs: Any) -> AsyncIterator[Any]:
+        turns.append(kwargs["options"].max_turns)
+        for message in (init(), reply("a"), reply("b"), finished()):
+            yield message
+
+    monkeypatch.setattr(triage_agent, "query", query)
+    for _ in range(3):
+        await run_agent(EVENTS["EV-0001"], settings=live(), purpose=WHY)
+    with pytest.raises(metering.BudgetExceeded):
+        await run_agent(EVENTS["EV-0001"], settings=live(), purpose=WHY)
+    assert turns == [6, 4, 2]

@@ -58,7 +58,14 @@ spec and the section→path map. `docs/PROGRESS.md` is the live tracker.
 - Every live Anthropic call uses `claude-haiku-5-5`, `MODEL_STRONG` and `MODEL_JUDGE` included, until
   told otherwise. Sonnet only where a measurement needs a model comparison (Phase 10 routing); prefer
   measured Haiku tokens and a calculated Sonnet cost, and say which numbers are which.
-- Log every live run in the live-spend log in `docs/PROGRESS.md`, and every request with the reason it was needed. API credit is about $4 in total.
+- **Every live request is logged with the reason it was necessary, in every phase.** Live clients only come from
+  `get_client` or `metered_client` with a `Purpose` (run name, reason for the run, case, step, reason per request).
+  The meter writes to `docs/live_calls/calls.jsonl` and enforces `LIVE_BUDGET` in `shipdesk_core/metering.py`. No reason or
+  no room means no request. Never send a live request around it, and never edit the log by hand.
+- When a phase starts, set `LIVE_BUDGET` to what was approved for it.
+- After every live run: add a line to the live-spend log in `docs/PROGRESS.md`, run `uv run poe live-calls`, and commit the log,
+  `docs/LIVE_CALLS.md` and the results together. The two must agree, a test checks it. No prompts, answers, keys or customer data in
+  the log. If a detail wasn't recorded, write "not recorded", never an estimate. API credit is about $4 in total.
 - Check that Haiku 5.5 supports what a phase needs and record it under "Model policy" there.
 - Claude-only features (strict tool use, prompt caching, Agent SDK) must fail with "requires
   LLM_PROVIDER=anthropic" on another provider, never silently. Use `require_anthropic` outside the client.
@@ -122,6 +129,7 @@ uv run poe types                # mypy (strict)
 uv run poe fmt                  # ruff format + fix
 docker compose up -d postgres   # local Postgres
 uv run poe evals                # all eval layers in mock mode (npm ci in evals/promptfoo first)
+uv run poe live-calls            # write docs/LIVE_CALLS.md from the log of live requests
 uv run poe integration          # tests on Postgres, own database (agentdb_test)
 uv run python scripts/prove_restart.py                      # kill a paused run, resume elsewhere
 uv run python -m app.cli run --shipment SH-0007             # triage graph (Phase 04)

@@ -20,7 +20,12 @@ from typing import Any, Final
 from anthropic.types import Message
 from shipdesk_core.benchmark import metered_client
 from shipdesk_core.llm import MockAnthropic, MockMessages, MockScript, MockToolCall, MockTurn
-from shipdesk_core.metering import Ledger
+from shipdesk_core.metering import (
+    Purpose,
+    add_reason_option,
+    checked_reason,
+    open_live_ledger,
+)
 from shipdesk_core.paths import repo_root
 from shipdesk_core.schemas import (
     ExceptionEvent,
@@ -41,13 +46,7 @@ from app.tools.mcp_client import open_tools
 from observability.otel_config import tracing
 
 WRONG_COUNTRY: Final = "CN"
-# note: the approved limits for the live check of phase 08, for all runs together
-MAX_REQUESTS: Final = 10
-MAX_USD: Final = 0.01
-# note: with a 4k answer a request can't cost more than this, so the limit above holds
 MAX_TOKENS: Final = 4_000
-WORST_REQUEST_USD: Final = 0.003
-LEDGER: Final = repo_root() / "data" / "phase08" / "live_calls.jsonl"
 
 EVENT: Final = ExceptionEvent(
     event_id="EV-0901",
@@ -135,18 +134,16 @@ class WrongCountry:
         return self._tools.notify(request)
 
 
-def _client(settings: Settings, run_id: str) -> ModelClient:
+def _client(settings: Settings, run_id: str, reason: str) -> ModelClient:
     if settings.llm_mode == "live":
-        ledger = Ledger(
-            LEDGER, max_requests=MAX_REQUESTS, max_usd=MAX_USD, worst_request_usd=WORST_REQUEST_USD
-        )
-        return metered_client(settings, ledger, run_id, "specialist")
+        purpose = Purpose(run_name="trace demo", run_reason=reason, case=EVENT.event_id)
+        return metered_client(settings, open_live_ledger(), run_id, "specialist", purpose)
     client = MockAnthropic()
     client.messages = _ReadsTheCalendar()
     return client
 
 
-def run(settings: Settings, *, bug: bool) -> RunView:
+def run(settings: Settings, *, bug: bool, reason: str) -> RunView:
     thread_id = uuid.uuid4().hex
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         settings = settings.model_copy(
@@ -162,7 +159,7 @@ def run(settings: Settings, *, bug: bool) -> RunView:
             open_tools(settings, persistence.store) as tools,
         ):
             runner = TriageRunner(
-                _client(settings, thread_id),
+                _client(settings, thread_id, reason),
                 persistence,
                 settings,
                 WrongCountry(tools) if bug else tools,
@@ -176,7 +173,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     # note: a flag, so LLM_MODE=live in a .env can't make this a paid run
     parser.add_argument("--live", action="store_true", help="use the real model")
     parser.add_argument("--out", type=Path, help="trace file, a new one in data/traces by default")
+    add_reason_option(parser)
     args = parser.parse_args(argv)
+    reason = checked_reason(parser, args.reason, live=args.live)
     out = args.out or Path("data/traces") / f"run-{dt.datetime.now():%Y%m%d-%H%M%S}.jsonl"
     settings = Settings().model_copy(
         update={
@@ -185,7 +184,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "trace_jsonl_path": (repo_root() / out).resolve(),
         }
     )
-    view = run(settings, bug=os.environ.get("INJECT_BUG", "1") != "0")
+    view = run(settings, bug=os.environ.get("INJECT_BUG", "1") != "0", reason=reason)
     # note: the ids only, the rest is for whoever reads the trace
     print(f"trace_id: {view.trace_id}")
     print(f"trace file: {out}")

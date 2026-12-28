@@ -14,6 +14,13 @@ import psycopg
 from anthropic import APIError
 from shipdesk_core.fixtures import load_events
 from shipdesk_core.llm import get_client
+from shipdesk_core.metering import (
+    BudgetExceeded,
+    Purpose,
+    add_reason_option,
+    checked_reason,
+    live_meter,
+)
 from shipdesk_core.redaction import redact
 from shipdesk_core.settings import Settings
 
@@ -38,6 +45,8 @@ def _parser() -> argparse.ArgumentParser:
     resume.add_argument("--by", help="who decided, your user name by default")
     carry_on = commands.add_parser("continue", help="finish a run that was interrupted by a crash")
     carry_on.add_argument("--thread", required=True)
+    for command in (run, resume, carry_on):
+        add_reason_option(command)
     return parser
 
 
@@ -76,7 +85,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     # note: set once the run has started, before that there is nothing to continue
     active: str | None = None
     try:
-        client = get_client(settings)
+        purpose = Purpose(
+            run_name=f"cli {args.command}",
+            run_reason=checked_reason(parser, args.reason, live=settings.llm_mode == "live"),
+            case=args.shipment if args.command == "run" else f"thread {args.thread}",
+        )
+        client = get_client(settings, live_meter(settings, purpose, run_id=uuid.uuid4().hex))
         # note: outermost, so the spans of closing the tools are still sent
         with (
             tracing(settings),
@@ -101,6 +115,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 view = runner.carry_on(args.thread)
     except APIError as exc:
         return _fail(f"Model request failed: {exc.message}", settings, active)
+    except BudgetExceeded as exc:
+        return _fail(f"Live limit reached: {exc}", settings, active)
     except ActionUnavailable as exc:
         return _fail(f"The action did not run: {exc}", settings, active)
     except (psycopg.Error, sqlite3.Error) as exc:

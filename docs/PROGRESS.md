@@ -232,6 +232,7 @@ files where they disagree; "Affects" lists the phases to watch.
 | 55 | 2026-12-28: limits of 12 tool calls per run, 2 tries of the same failing call and 5 runs per shipment per hour. Continuing after a crash is not a new run. Evals and tests don't trigger the hourly limit | 09, 10, 12 |
 | 56 | 2026-12-28: before a message goes out, the MCP server checks the recorded approval in the database itself, a token alone isn't enough. A token works once, for one action | 09, 10, 12 |
 | 57 | 2026-12-28: only high and critical findings of the dependency audit fail CI. An exception needs a written reason and an expiry date | 09, 11 |
+| 58 | 2026-12-29: every live request is logged by the code that enforces the limit, with the reason it was necessary, in one file for the whole project (`docs/live_calls/calls.jsonl`). Without a reason it isn't sent. `docs/LIVE_CALLS.md` is generated from it and has to agree with the live-spend log. The Agent SDK sends its own requests: they are counted by their replies, a session gets no more turns than the limit has left, and tokens are only known per session. The TypeScript loop can't write to the log, so it has no live mode any more. Streaming is refused until its tokens can be logged | 09 and later |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |

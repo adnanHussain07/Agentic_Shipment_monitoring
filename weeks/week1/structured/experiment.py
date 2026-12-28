@@ -4,6 +4,7 @@ import argparse
 import datetime as dt
 import sys
 import time
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from importlib.metadata import version
 from pathlib import Path
@@ -14,7 +15,13 @@ from anthropic import Anthropic, APIError
 from pydantic import TypeAdapter
 from shipdesk_core.fixtures import load_events
 from shipdesk_core.llm import MockAnthropic, get_client, offline_client
-from shipdesk_core.metering import BudgetExceeded
+from shipdesk_core.metering import (
+    BudgetExceeded,
+    Meter,
+    add_reason_option,
+    checked_reason,
+    open_live_ledger,
+)
 from shipdesk_core.paths import repo_root
 from shipdesk_core.providers import require_anthropic
 from shipdesk_core.schemas import Action, Contract, ExceptionType, ShipmentId, TriageResult
@@ -299,6 +306,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--rescore", action="store_true", help="check the saved live answers again, no requests"
     )
+    add_reason_option(parser)
     args = parser.parse_args(argv)
     if args.rescore:
         saved = RESULTS_DIR / "runs.json"
@@ -312,11 +320,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     settings = Settings()
     try:
         require_anthropic(settings, "Strict tool use")
-        client = get_client(settings)
     except ValueError as exc:
         parser.error(str(exc))
-    if isinstance(client, MockAnthropic):
-        client = offline_client(client)
     expected, highest = request_limits(args.runs)
     model = settings.model_for("strong")
     if settings.llm_mode == "live":
@@ -325,6 +330,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Live run: {settings.llm_provider}, {model}, {expected} to {highest} requests")
         if not args.confirm_spend:
             parser.error("this costs money, add --confirm-spend to go ahead")
+    reason = checked_reason(parser, args.reason, live=settings.llm_mode == "live")
 
     recorder = CallRecorder(
         mode=settings.llm_mode,
@@ -332,6 +338,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         max_requests=highest,
         log_path=DATA_DIR / "week1_structured_calls.jsonl",
     )
+    try:
+        meter = None
+        if settings.llm_mode == "live":
+            meter = Meter(
+                open_live_ledger(),
+                mode="live",
+                run_id=uuid.uuid4().hex,
+                role="specialist",
+                purpose=lambda: recorder.live_purpose(reason),
+            )
+        client = get_client(settings, meter)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if isinstance(client, MockAnthropic):
+        client = offline_client(client)
     # note: mock numbers are made up, so they stay out of the committed results
     folder = RESULTS_DIR if settings.llm_mode == "live" else DATA_DIR / "week1_structured_mock"
     try:

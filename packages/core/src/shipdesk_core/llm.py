@@ -11,6 +11,7 @@ from anthropic import Anthropic, AsyncAnthropic
 from anthropic.types import Message, TextBlock, ToolUseBlock, Usage
 from pydantic import Field, JsonValue
 
+from shipdesk_core.metering import Meter, MissingReason
 from shipdesk_core.paths import fixtures_dir
 from shipdesk_core.providers import OPENROUTER_BASE_URL, OpenRouterMiddleware
 from shipdesk_core.schemas import Contract, ShipmentId, TriageResult
@@ -254,7 +255,7 @@ class AsyncMockAnthropic:
         self.messages = AsyncMockMessages(load_mock_scripts() if scripts is None else scripts)
 
 
-def _live_options(settings: Settings) -> dict[str, Any]:
+def _live_options(settings: Settings, meter: Meter | None) -> dict[str, Any]:
     """Pass the key and URL explicitly, so a key never goes to the other provider."""
     if settings.llm_provider == "openrouter":
         name, key = "OPENROUTER_API_KEY", settings.openrouter_api_key
@@ -262,31 +263,39 @@ def _live_options(settings: Settings) -> dict[str, Any]:
         name, key = "ANTHROPIC_API_KEY", settings.anthropic_api_key
     if key is None:
         raise ValueError(f"LLM_MODE=live needs {name}. Set it in .env or use mock mode.")
+    if meter is None:
+        raise MissingReason("a live client needs a meter with a reason, or nothing would be logged")
     if settings.llm_provider == "openrouter":
         return {
             "auth_token": key.get_secret_value(),
             "base_url": OPENROUTER_BASE_URL,
             "max_retries": MAX_RETRIES,
-            "middleware": [OpenRouterMiddleware()],
+            # note: the meter is last, so it only counts what is really sent
+            "middleware": [OpenRouterMiddleware(), meter],
             "open_telemetry": SDK_TRACING,
         }
     return {
         "api_key": key.get_secret_value(),
         "base_url": ANTHROPIC_BASE_URL,
         "max_retries": MAX_RETRIES,
+        "middleware": [meter],
         "open_telemetry": SDK_TRACING,
     }
 
 
-def get_client(settings: Settings | None = None) -> Anthropic | MockAnthropic:
+def get_client(
+    settings: Settings | None = None, meter: Meter | None = None
+) -> Anthropic | MockAnthropic:
     settings = settings or Settings()
     if settings.llm_mode == "mock":
         return MockAnthropic()
-    return Anthropic(**_live_options(settings))
+    return Anthropic(**_live_options(settings, meter))
 
 
-def get_async_client(settings: Settings | None = None) -> AsyncAnthropic | AsyncMockAnthropic:
+def get_async_client(
+    settings: Settings | None = None, meter: Meter | None = None
+) -> AsyncAnthropic | AsyncMockAnthropic:
     settings = settings or Settings()
     if settings.llm_mode == "mock":
         return AsyncMockAnthropic()
-    return AsyncAnthropic(**_live_options(settings))
+    return AsyncAnthropic(**_live_options(settings, meter))

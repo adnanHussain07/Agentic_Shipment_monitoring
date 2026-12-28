@@ -53,5 +53,5 @@ def test_task_completion(case: GoldenCase, runs: Runs) -> None:
     """Reported only, it never decides anything: the judge is the same model as the agent."""
     run = runs[case.event_id][-1]
     settings = Settings()
-    judge = MeteredJudge(settings, open_ledger(settings), run.run_id)
+    judge = MeteredJudge(settings, open_ledger(settings), run)
     save_judgement(judge_run(case, run, judge), run)

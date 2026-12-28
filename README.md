@@ -97,6 +97,7 @@ action. Trouble with Langfuse never stops a run.
 
 - [Project spec](docs/PROJECT_SPEC.md)
 - [Progress, decisions and deviations](docs/PROGRESS.md)
+- [Every live model request, its cost and why it was sent](docs/LIVE_CALLS.md)
 
 ## License
 

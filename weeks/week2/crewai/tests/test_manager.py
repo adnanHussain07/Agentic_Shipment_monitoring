@@ -11,6 +11,7 @@ from runs import run_case
 from shipdesk_core import benchmark
 from shipdesk_core.benchmark import RunRecord, label, open_ledger
 from shipdesk_core.fixtures import load_events
+from shipdesk_core.metering import MOCK_REASON
 from shipdesk_core.settings import Settings
 from specialist import Case
 
@@ -131,7 +132,9 @@ def test_the_record_keeps_the_specialist_answer(
     monkeypatch.setattr(benchmark, "repo_root", lambda: desk.db.parent)
     rewrite(monkeypatch, recommended_action="no_action")
     settings = Settings()
-    run_case("crew", EVENTS["EV-0007"], "smoke", settings, open_ledger(settings))
+    run_case(
+        "crew", EVENTS["EV-0007"], "smoke", settings, open_ledger(settings), run_reason=MOCK_REASON
+    )
     saved = (desk.db.parent / "data" / "week2_mock" / "runs.jsonl").read_text(encoding="utf-8")
     record = RunRecord.model_validate_json(saved)
     assert record.specialist_result == label("EV-0007")
