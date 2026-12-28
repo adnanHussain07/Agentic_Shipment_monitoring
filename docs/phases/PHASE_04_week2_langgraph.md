@@ -17,7 +17,7 @@ fields in v0.4 — don't follow older tutorials.
    `trace_id`, `tainted: bool`, `model_used`, `usage`.
 2. `app/graph/supervisor.py` — `route_to_carrier`: a **plain conditional-edge function** (no LLM).
 3. `app/graph/carrier_agents.py` — `dhl_agent`, `maersk_agent`, `regional_agent`: each a scoped
-   LLM tool loop with a carrier-specific system prompt (`app/graph/prompts/*.md`) and only the tools
+   LLM tool loop with a carrier-specific system prompt (`packages/core/src/shipdesk_core/prompts/*.md`) and only the tools
    it needs; returns a validated `TriageResult` (reuse the Phase 03 strict path).
    Prompts encode carrier quirks (e.g. HE around Lunar New Year for Maersk/CN, driver rest rules for regional).
 4. `app/graph/approval.py` — `human_approval_node` using `interrupt(...)` only for

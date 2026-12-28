@@ -1,0 +1,29 @@
+{
+  "case": "vehicle_breakdown",
+  "shipment_id": "SH-0014",
+  "event_id": "EV-0014",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0014"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0014",
+    "exception_type": "carrier_delay",
+    "is_false_positive": false,
+    "confidence": 0.86,
+    "recommended_action": "notify_customer",
+    "reasoning": "The truck broke down at DEBRE and a replacement is due at 18:00Z. The carrier expects delivery one day late, so the customer should be told.",
+    "evidence": [
+      "XL scan at DEBRE on 2026-02-10 at 13:00Z, note says vehicle breakdown",
+      "Event note says delivery is expected one day late"
+    ]
+  }
+}

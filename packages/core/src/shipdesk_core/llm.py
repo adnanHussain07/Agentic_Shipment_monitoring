@@ -114,6 +114,7 @@ def _unknown_case(shipment_id: str) -> MockScript:
             confidence=0.0,
             recommended_action="needs_human_review",
             reasoning="No mock script covers this case.",
+            evidence=["No mock script covers this case."],
         ),
     )
 

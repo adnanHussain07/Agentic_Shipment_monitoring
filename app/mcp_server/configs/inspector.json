@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "shipment-desk": {
+      "command": "uv",
+      "args": ["run", "python", "-m", "app.mcp_server.main", "--transport", "stdio"]
+    },
+    "shipment-desk-http": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:8765/mcp",
+      "headers": { "Authorization": "Bearer PASTE_A_TOKEN_HERE" }
+    }
+  }
+}

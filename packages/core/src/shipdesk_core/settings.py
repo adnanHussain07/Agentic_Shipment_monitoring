@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from shipdesk_core.paths import repo_root
@@ -32,12 +32,18 @@ class Settings(BaseSettings):
     sdk_auth: Literal["subscription", "api_key"] = "subscription"
     sdk_model: str = "claude-haiku-5-5"
 
-    database_url: SecretStr = SecretStr("postgresql://agent:agent@localhost:5432/agentdb")
+    database_url: SecretStr = SecretStr("postgresql://agent:agent@127.0.0.1:5432/agentdb")
     checkpointer_backend: Literal["postgres", "sqlite", "memory"] = "postgres"
+    sqlite_path: Path = Path("data/shipdesk.sqlite")
+    # note: per process. each run also holds one postgres connection for its lock
+    max_parallel_runs: int = Field(default=8, ge=1)
 
     mcp_transport: Literal["stdio", "http"] = "stdio"
-    mcp_http_url: str = "http://localhost:8765/mcp"
-    mcp_auth_issuer: str = "http://localhost:8765"
+    # note: 127.0.0.1, on windows localhost tries ipv6 first and that costs time
+    mcp_http_url: str = "http://127.0.0.1:8765/mcp"
+    mcp_auth_issuer: str = "http://127.0.0.1:8765"
+    # note: the signing key and the client secrets are created here, data/ is not in git
+    mcp_auth_dir: Path = Path("data/mcp_auth")
 
     langfuse_host: str = "https://cloud.langfuse.com"
     langfuse_public_key: str | None = None
@@ -52,7 +58,7 @@ class Settings(BaseSettings):
             return self.openrouter_model_fast if tier == "fast" else self.openrouter_model_strong
         return self.model_fast if tier == "fast" else self.model_strong
 
-    @field_validator("trace_jsonl_path")
+    @field_validator("trace_jsonl_path", "mcp_auth_dir", "sqlite_path")
     @classmethod
     def _anchor_to_repo(cls, path: Path) -> Path:
         # note: an absolute path stays as it is

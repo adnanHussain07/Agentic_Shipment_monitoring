@@ -1,0 +1,108 @@
+"""What the MCP server does when its key files or its database are not usable."""
+
+import os
+import stat
+import subprocess
+import time
+from pathlib import Path
+
+import anyio
+import pytest
+from mcp import Client
+from mcp.types import CallToolResult, TextContent
+from pydantic import SecretStr
+from shipdesk_core.fixtures import load_events
+from shipdesk_core.schemas import ToolError
+from shipdesk_core.settings import Settings
+
+from app.graph.checkpointer import CONNECT_SECONDS
+from app.mcp_server import auth
+from app.mcp_server.auth import AuthNotSetUp, load_or_create_clients, load_or_create_key
+from app.mcp_server.main import main
+from app.mcp_server.roles import ROLE_SCOPES
+from app.mcp_server.server import build_server
+
+
+def create_both(folder: Path) -> list[Path]:
+    load_or_create_key(folder)
+    load_or_create_clients(folder)
+    files = sorted(folder.iterdir())
+    assert [f.name for f in files] == ["clients.json", "signing_key.pem"]
+    return files
+
+
+@pytest.mark.skipif(os.name != "nt", reason="windows permissions")
+def test_only_this_account_has_access_on_windows(tmp_path: Path) -> None:
+    system = Path(os.environ["SYSTEMROOT"]) / "System32"
+    me = subprocess.check_output([system / "whoami.exe"], text=True).strip()  # noqa: S603
+    for file in create_both(tmp_path / "keys"):
+        listing = subprocess.check_output([system / "icacls.exe", file], text=True)  # noqa: S603
+        entries = [
+            line.replace(str(file), "").strip() for line in listing.splitlines() if ":(" in line
+        ]
+        # note: one entry and no (I), so nothing is inherited from the folder
+        assert [entry.lower() for entry in entries] == [f"{me}:(f)".lower()]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="posix permissions")
+def test_only_the_owner_has_access_on_posix(tmp_path: Path) -> None:
+    for file in create_both(tmp_path / "keys"):
+        assert stat.S_IMODE(file.stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize("args", [["--print-token"], ["--transport", "http"]])
+def test_no_key_is_written_when_it_cannot_be_private(
+    args: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    if os.name == "nt":
+
+        def denied(command: list[str], **_: object) -> None:
+            raise subprocess.CalledProcessError(5, command)
+
+        monkeypatch.setattr(auth.subprocess, "run", denied)
+    else:
+        # note: like a mounted drive that ignores chmod
+        monkeypatch.setattr(Path, "chmod", lambda *_: None)
+        monkeypatch.setattr(auth.stat, "S_IMODE", lambda _: 0o777)
+    folder = tmp_path / "keys"
+    monkeypatch.setenv("MCP_AUTH_DIR", str(folder))
+    with pytest.raises(AuthNotSetUp, match="private to your account"):
+        load_or_create_clients(folder)
+    assert main(args) == 1
+    printed = capsys.readouterr()
+    assert "private to your account" in printed.err
+    assert printed.out == ""
+    assert list(folder.iterdir()) == []
+
+
+async def test_calls_do_not_wait_for_each_other_while_the_database_is_down() -> None:
+    settings = Settings(
+        checkpointer_backend="postgres",
+        database_url=SecretStr("postgresql://nobody@127.0.0.1:1/none_test"),
+    )
+    event = {"event": load_events()["EV-0001"].model_dump(mode="json")}
+    answers: list[CallToolResult] = []
+
+    async with Client(build_server(settings, lambda: ROLE_SCOPES["client"])) as client:
+
+        async def ingest() -> None:
+            answers.append(await client.call_tool("ingest_exception_event", event))
+
+        started = time.monotonic()
+        async with anyio.create_task_group() as group:
+            for _ in range(3):
+                group.start_soon(ingest)
+        seconds = time.monotonic() - started
+
+    assert len(answers) == 3
+    for answer in answers:
+        [block] = answer.content
+        assert isinstance(block, TextContent)
+        error = ToolError.model_validate_json(block.text)
+        assert answer.is_error
+        assert (error.error, error.retryable) == ("upstream_unavailable", True)
+    # note: one after the other would take three times as long
+    assert seconds < 2 * CONNECT_SECONDS

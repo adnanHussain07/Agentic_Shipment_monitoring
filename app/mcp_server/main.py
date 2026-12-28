@@ -1,0 +1,69 @@
+"""Start the MCP server, or print a token for a client that can't log in itself."""
+
+import argparse
+import logging
+import sys
+from collections.abc import Sequence
+from typing import get_args
+from urllib.parse import urlsplit
+
+import anyio
+import uvicorn
+from mcp.server.stdio import stdio_server
+from shipdesk_core.settings import Settings
+
+from app.mcp_server.auth import AuthNotSetUp, open_issuer
+from app.mcp_server.http import http_app
+from app.mcp_server.roles import ROLE_SCOPES, Role
+from app.mcp_server.server import build_server
+
+
+async def _stdio(settings: Settings, role: Role) -> None:
+    server = build_server(settings, lambda: ROLE_SCOPES[role])
+    async with stdio_server() as (reader, writer):
+        await server.run(reader, writer, server.create_initialization_options())
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    settings = Settings()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--transport", choices=("stdio", "http"), default=settings.mcp_transport)
+    parser.add_argument("--host", default="127.0.0.1", help="address to listen on (http)")
+    parser.add_argument(
+        "--role",
+        choices=get_args(Role),
+        help="what this stdio process may do, client by default. http reads it from the token",
+    )
+    parser.add_argument(
+        "--print-token", action="store_true", help="print a short-lived client token and exit"
+    )
+    args = parser.parse_args(argv)
+    if args.print_token:
+        # note: always the plain client, an executor token could skip the approval
+        try:
+            print(open_issuer(settings).token("client"))
+        except AuthNotSetUp as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        return 0
+    if args.transport == "http":
+        if args.role:
+            parser.error("--role is for stdio only")
+        port = urlsplit(settings.mcp_http_url).port
+        if port is None:
+            parser.error("MCP_HTTP_URL needs a port")
+        try:
+            app = http_app(settings)
+        except AuthNotSetUp as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        uvicorn.run(app, host=args.host, port=port, log_level="info")
+        return 0
+    # note: stdout belongs to the protocol, one stray line there breaks the client
+    logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
+    anyio.run(_stdio, settings, args.role or "client")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

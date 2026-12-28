@@ -2,8 +2,10 @@
 
 from typing import Final
 
+from anthropic.types import ToolParam
 from pydantic import BaseModel
-from shipdesk_core.schemas import JsonSchema
+
+from shipdesk_core.schemas import JsonSchema, TriageResult
 
 _KEPT: Final = {
     "$ref",
@@ -40,6 +42,9 @@ def _rewrite(node: JsonSchema) -> JsonSchema:
             out[key] = _rewrite(value)
         elif key in ("anyOf", "allOf"):
             out[key] = [_rewrite(child) for child in value]
+        elif key == "minItems" and value in (0, 1):
+            # note: the only two values the grammar enforces, anything higher is rejected
+            out[key] = value
         elif key in _LIMITS:
             limits.append(f"{key}: {value}")
         elif key in _KEPT:
@@ -62,3 +67,11 @@ def _rewrite(node: JsonSchema) -> JsonSchema:
 
 def strict_schema(model: type[BaseModel]) -> JsonSchema:
     return _rewrite(model.model_json_schema())
+
+
+SUBMIT_TOOL: Final[ToolParam] = {
+    "name": "submit_triage_result",
+    "description": "Submit the final triage recommendation for the exception event.",
+    "input_schema": strict_schema(TriageResult),
+    "strict": True,
+}

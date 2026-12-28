@@ -1,0 +1,29 @@
+{
+  "case": "driver_rest_break",
+  "shipment_id": "SH-0006",
+  "event_id": "EV-0006",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0006"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0006",
+    "exception_type": "carrier_delay",
+    "is_false_positive": true,
+    "confidence": 0.9,
+    "recommended_action": "no_action",
+    "reasoning": "The DE scan at DECGN is a mandatory driver rest that ends at 01:00Z. The shipment is 13.5 hours into a 36 hour SLA, so there is still time.",
+    "evidence": [
+      "DE scan at DECGN on 2026-02-24 at 14:00Z, note says mandatory daily rest",
+      "Event time is 13.5 hours after pickup, the SLA is 36 hours"
+    ]
+  }
+}

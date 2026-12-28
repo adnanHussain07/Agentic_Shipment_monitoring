@@ -14,6 +14,7 @@ from anthropic import Anthropic, APIError
 from pydantic import TypeAdapter
 from shipdesk_core.fixtures import load_events
 from shipdesk_core.llm import MockAnthropic, get_client, offline_client
+from shipdesk_core.metering import BudgetExceeded
 from shipdesk_core.paths import repo_root
 from shipdesk_core.providers import require_anthropic
 from shipdesk_core.schemas import Action, Contract, ExceptionType, ShipmentId, TriageResult
@@ -22,7 +23,7 @@ from shipdesk_core.settings import Settings
 from weeks.week1.raw_loop.python.agent import NeedsHumanReview
 from weeks.week1.structured.evidence import Evidence, gather_evidence
 from weeks.week1.structured.instructor_path import MAX_RETRIES, triage_instructor
-from weeks.week1.structured.recorder import BudgetExceeded, CallRecord, CallRecorder
+from weeks.week1.structured.recorder import CallRecord, CallRecorder
 from weeks.week1.structured.strict_path import triage_strict
 
 PathName = Literal["strict", "instructor"]
@@ -67,6 +68,12 @@ CASES: Final = (
 )
 
 
+class SavedAnswer(TriageResult):
+    """The live answers from before evidence was required, some of them have none."""
+
+    evidence: list[str]
+
+
 class Run(Contract):
     shipment_id: ShipmentId
     path: PathName
@@ -80,7 +87,7 @@ class Run(Contract):
     input_tokens: int
     output_tokens: int
     cost_usd: float
-    answer: TriageResult | NeedsHumanReview
+    answer: TriageResult | SavedAnswer | NeedsHumanReview
 
 
 class Summary(Contract):

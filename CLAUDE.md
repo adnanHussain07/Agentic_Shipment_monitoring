@@ -121,9 +121,21 @@ uv run poe lint                 # ruff check + format check
 uv run poe types                # mypy (strict)
 uv run poe fmt                  # ruff format + fix
 docker compose up -d postgres   # local Postgres
+uv run poe integration          # tests on Postgres, own database (agentdb_test)
+uv run python scripts/prove_restart.py                      # kill a paused run, resume elsewhere
+uv run python -m app.cli run --shipment SH-0007             # triage graph (Phase 04)
+uv run python -m app.cli resume --thread <id> --decision approved --by <name>
+uv run python -m app.cli continue --thread <id>             # finish a run a crash or an error stopped
 uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0003   # raw loop (Phase 01)
 uv run python -m weeks.week1.sdk_agent.triage_agent --shipment SH-0001  # Agent SDK (Phase 02)
 uv run python -m weeks.week1.structured.experiment          # strict vs instructor (Phase 03)
+uv run python -m scripts.measure_langgraph                  # LangGraph side of the Week 2 comparison (Phase 05)
+uv run python -m app.mcp_server.main --transport http       # MCP server, --transport stdio for local clients (Phase 06)
+uv run python -m app.mcp_server.main --print-token          # 10-minute token for an MCP client
+uv run python -m scripts.measure_mcp_latency                # one tool call in process, over stdio and HTTP
+cd weeks/week2/crewai && uv sync && uv run pytest           # CrewAI project, own venv (Phase 05)
+cd weeks/week2/crewai && uv run python main.py --version flow --shipment SH-0007   # or --version crew
+cd weeks/week2/crewai && uv run python measure.py --version flow   # the five comparison cases, or --version crew
 ```
 
 ## Domain glossary

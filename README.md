@@ -7,9 +7,11 @@ exceptions across three carriers: DHL, Maersk and a regional ground carrier. It 
 evidence, returns a schema-validated recommendation, and waits for a person to approve costly
 actions such as a reroute.
 
-> Status: early build. The shared core package, the test data, the mock model client and the Week 1
+> Status: early build. The shared core package, the test data, the mock model client, the Week 1
 > learning builds (a raw agent loop, the same agent on the Claude Agent SDK, and two ways to get
-> structured output) exist so far. All shipments, customers and carrier data here are synthetic.
+> structured output), the LangGraph triage graph with durable approval, the same system in CrewAI and the MCP server
+> that gives the graph its tools exist so far.
+> All shipments, customers and carrier data here are synthetic.
 
 ## Quick start
 
@@ -19,7 +21,11 @@ You need [uv](https://docs.astral.sh/uv/) and Docker. uv installs Python 3.12 if
 uv sync
 uv run poe check
 docker compose up -d postgres
+uv run python -m app.cli run --shipment SH-0007
 ```
+
+The last command triages a cold-chain breach, recommends a reroute and stops. It prints the command to
+approve or reject it, which works from any terminal, also after a restart.
 
 No API key is needed: the default `LLM_MODE=mock` replays scripted model answers. For live mode, copy
 `.env.example` to `.env`, set `ANTHROPIC_API_KEY` and change `LLM_MODE` to `live`. Live calls use Claude
@@ -36,6 +42,16 @@ Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` 
 | `uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0003` | Triage one sample event with the raw loop |
 | `uv run python -m weeks.week1.sdk_agent.triage_agent --shipment SH-0001` | The same on the Claude Agent SDK (offline replay in mock mode) |
 | `uv run python -m weeks.week1.structured.experiment` | Compare strict tool use with `instructor` |
+| `uv run python -m app.cli run --shipment SH-0007` | Triage one sample event with the graph. It pauses before a reroute |
+| `uv run python -m app.cli resume --thread <id> --decision approved` | Answer a paused run (`approved` or `rejected`, `--by` for the name) |
+| `uv run python -m app.cli continue --thread <id>` | Finish a run that a crash or an API error stopped |
+| `uv run python scripts/prove_restart.py` | Kill a paused run and resume it in a new process |
+| `uv run python -m app.mcp_server.main --transport http` | Start the MCP server on `127.0.0.1:8765` (or `stdio` for a local client) |
+| `uv run python -m app.mcp_server.main --print-token` | Print a 10-minute token for an MCP client |
+| `uv run poe integration` | Tests against Postgres, in a separate `agentdb_test` database |
+
+The CrewAI versions are a separate project, because their dependencies clash with ours. Run them from
+`weeks/week2/crewai`: `uv sync`, then `uv run python main.py --version flow --shipment SH-0007` (or `--version crew`).
 
 ## Curriculum map
 
@@ -46,13 +62,13 @@ Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` 
 | 1.4 Build 2 Claude Agent SDK | [`weeks/week1/sdk_agent/`](weeks/week1/sdk_agent/README.md) | 02 | done |
 | 1.5 Structured outputs (strict vs instructor) | [`weeks/week1/structured/`](weeks/week1/structured/README.md) | 03 | done |
 | 1.6 Platform comparison | [`docs/comparisons/week1_architecture.md`](docs/comparisons/week1_architecture.md) | 03 | done |
-| 1.7 / 2.7 / 3.7 Industry variations | [`docs/industry_variations.md`](docs/industry_variations.md) | 03, 06, 09 | week 1 done |
-| 1.8 / 2.8 / 3.8 / 4.6 Checkpoints | [`docs/checkpoints/week1.md`](docs/checkpoints/week1.md), then `weekN.md` | 03, 06, 09, 12 | week 1 done |
-| 2.1 Memory & orchestration | `docs/notes/week2_theory.md`, `app/memory/` | 04 | planned |
-| 2.3 Build 3 LangGraph + Postgres + HITL | `app/graph/` | 04 | planned |
-| 2.4 Build 4 CrewAI Crew + Flow | `weeks/week2/crewai/` | 05 | planned |
-| 2.5 MCP server + 3 clients | `app/mcp_server/`, `docs/mcp_client_tests.md` | 06 | planned |
-| 2.6 Orchestration comparison | `docs/comparisons/week2_orchestration.md` | 05/06 | planned |
+| 1.7 / 2.7 / 3.7 Industry variations | [`docs/industry_variations.md`](docs/industry_variations.md) | 03, 06, 09 | weeks 1 and 2 done |
+| 1.8 / 2.8 / 3.8 / 4.6 Checkpoints | [`week1.md`](docs/checkpoints/week1.md), [`week2.md`](docs/checkpoints/week2.md), then `weekN.md` | 03, 06, 09, 12 | weeks 1 and 2 done |
+| 2.1 Memory & orchestration | [`docs/notes/week2_theory.md`](docs/notes/week2_theory.md), [`app/memory/`](app/memory/) | 04 | done |
+| 2.3 Build 3 LangGraph + Postgres + HITL | [`app/graph/`](app/graph/) | 04 | done |
+| 2.4 Build 4 CrewAI Crew + Flow | [`weeks/week2/crewai/`](weeks/week2/crewai/COMPARISON.md) | 05 | done |
+| 2.5 MCP server + 3 clients | [`app/mcp_server/`](app/mcp_server/), [`docs/mcp_client_tests.md`](docs/mcp_client_tests.md) | 06 | done |
+| 2.6 Orchestration comparison | [`docs/comparisons/week2_orchestration.md`](docs/comparisons/week2_orchestration.md) | 05/06 | done |
 | 3.1 Testing pyramid & threat model | `docs/notes/week3_theory.md` | 07 | planned |
 | 3.3 Build 5 eval suite | `evals/` | 07 | planned |
 | 3.4 Build 6 observability | `observability/`, `docs/trace_debugging.md` | 08 | planned |

@@ -24,8 +24,10 @@ shipdesk-app = { workspace = true }
 # note: about 150 MB, the sdk wheel bundles the claude code cli. the app container skips it
 week1 = ["claude-agent-sdk>=0.2.194,<0.3", "instructor>=1.18,<1.19"]
 dev = [
+    "langgraph-checkpoint-sqlite>=3.2,<3.3",
     "mypy>=2.4",
     "poethepoet>=0.49",
+    "psutil>=7",
     "pydantic-settings>=2.16",
     "pytest>=9.2",
     "pytest-asyncio>=1.5",
@@ -36,6 +38,7 @@ dev = [
 lint = { sequence = [{ cmd = "ruff check ." }, { cmd = "ruff format --check ." }], help = "Lint and check formatting" }
 types = { cmd = "mypy", help = "Type check" }
 test = { cmd = "pytest", help = "Run tests in mock mode" }
+integration = { cmd = "pytest -m integration", help = "Tests that need Postgres, in their own database" }
 fmt = { sequence = [{ cmd = "ruff check --fix ." }, { cmd = "ruff format ." }], help = "Format and autofix" }
 check = { sequence = ["lint", "types", "test"], help = "Lint, types and tests" }
 
@@ -49,12 +52,20 @@ select = ["E", "F", "I", "B", "UP", "SIM", "PTH", "RUF", "S"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S106"]
+"tests/integration/**" = ["S603"]
+"weeks/week2/crewai/tests/**" = ["S101", "S603"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-packages = ["shipdesk_core", "app", "weeks"]
+packages = ["shipdesk_core", "app", "weeks", "scripts"]
+# note: has its own venv and its own mypy run
+exclude = ["weeks/week2/crewai"]
+
+[[tool.mypy.overrides]]
+module = "psutil"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

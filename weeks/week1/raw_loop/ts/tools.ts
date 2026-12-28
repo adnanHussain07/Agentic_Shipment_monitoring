@@ -57,16 +57,35 @@ const invalid = (message: string): ToolError => ({
   retryable: false,
 });
 
+interface Shipment {
+  shipment_id: string;
+  customer_ref?: string;
+  sla_hours: number;
+  scans: { code: string; timestamp: string }[];
+}
+
+function slaDeadline({ scans, sla_hours }: Shipment): string | null {
+  const pickups = scans.filter((s) => s.code === "PU").map((s) => Date.parse(s.timestamp));
+  if (!pickups.length) return null;
+  // note: same format as python, without milliseconds
+  return new Date(Math.min(...pickups) + sla_hours * 3_600_000)
+    .toISOString()
+    .replace(".000Z", "Z");
+}
+
 function getShipmentHistory(shipmentId: string): object {
-  const shipments = readFixture<{ shipment_id: string }[]>("shipments.json");
-  return (
-    shipments.find((s) => s.shipment_id === shipmentId) ??
-    ({
+  const shipments = readFixture<Shipment[]>("shipments.json");
+  const found = shipments.find((s) => s.shipment_id === shipmentId);
+  if (!found) {
+    return {
       error: "shipment_not_found",
       message: `No shipment with ID ${shipmentId}. Check the ID or ask for human review.`,
       retryable: false,
-    } satisfies ToolError)
-  );
+    } satisfies ToolError;
+  }
+  // note: the model never sees the customer reference
+  const { customer_ref: _, ...history } = found;
+  return { ...history, sla_deadline: slaDeadline(found) };
 }
 
 function isIsoDate(date: string): boolean {
