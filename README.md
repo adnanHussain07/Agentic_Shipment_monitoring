@@ -71,7 +71,7 @@ The CrewAI versions are a separate project, because their dependencies clash wit
 | 2.5 MCP server + 3 clients | [`app/mcp_server/`](app/mcp_server/), [`docs/mcp_client_tests.md`](docs/mcp_client_tests.md) | 06 | done |
 | 2.6 Orchestration comparison | [`docs/comparisons/week2_orchestration.md`](docs/comparisons/week2_orchestration.md) | 05/06 | done |
 | 3.1 Testing pyramid & threat model | [`docs/notes/week3_theory.md`](docs/notes/week3_theory.md) | 07 | done |
-| 3.3 Build 5 eval suite | [`evals/`](evals/README.md) | 07 | mock done, live run pending |
+| 3.3 Build 5 eval suite | [`evals/`](evals/README.md) | 07 | mock 28/28, first live round 25/28 (failed, 90% needed) |
 | 3.4 Build 6 observability | `observability/`, `docs/trace_debugging.md` | 08 | planned |
 | 3.5 Build 7 security review | `SECURITY_REVIEW.md`, `app/security/` | 09 | planned |
 | 3.6 Eval tooling comparison | `docs/comparisons/week3_tooling.md` | 09 | planned |

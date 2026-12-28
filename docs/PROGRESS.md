@@ -16,7 +16,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Done | branch `week2` | Built and reviewed, 482 tests in total: 471 in mock mode, 8 on Postgres, 3 live. Restart proof passes on Postgres. The live check passed on the third run, after two rules in the shared prompt were made clearer (`docs/notes/phase04_live_check.md`) |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Done | branch `week2` | Both versions run in mock mode and live. 36 tests in their own project, 6 new ones in the root (488 there in total). A paused Flow survives a kill. Two weaknesses found and not fixed: a crash after the approval loses the action, and two people can both approve. After the review (`docs/reviews/phase_05.md`) code checks what the Crew's manager returns, and mock runs have no request limit |
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Done | branch `week2` | Built: 523 tests in the root, 490 in mock mode (one of them skipped, it depends on the platform), 30 on Postgres (22 of them for the server), 3 live. The Inspector, Claude Code and Claude Desktop pass. The restart proof passes with tools over MCP and leaves no server behind. Tag `week2-done` after review |
-| 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | In Progress | branch `week3` | Built, 28 cases pass in mock mode. The labels need an OK before the live run |
+| 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | In Progress | branch `week3` | Built, 28 cases pass in mock mode. Live stage 1 failed: 25/28, 90% is needed. Stage 2 not started, the judge doesn't get the tool results |
 | 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | Not Started | | |
 | 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | Not Started | | tag `week3-done` |
 | 10 | Build 8 container, caching, routing, concurrency, streaming, kill-resume | 4.1–4.2 | Not Started | | |
@@ -75,7 +75,7 @@ go in those cells.
 | LangGraph vs CrewAI Flow vs Crew | See the table below (live, 2026-12-27) | Phase 05, `weeks/week2/crewai/COMPARISON.md` |
 | MCP: one `get_shipment_history` call, median of 1,000 after 50 warm-up calls, lowest and highest of 3 runs | In process 0.01 ms, stdio 1.6 to 3.5 ms, HTTP 3.3 to 3.5 ms. First call: 1.0 to 1.5 s over stdio (starts the server), 0.2 to 0.4 s over HTTP (logs in) | Phase 06, `scripts/measure_mcp_latency.py`, 2026-12-28, developer machine at 12 to 23% CPU load, server and client in one process for HTTP |
 | MCP: lines of code | 647 for the server, 228 of them for auth. 242 for the client side, `app/tools/` | Phase 06, after the review fixes |
-| Golden-case pass rate (mock / live) | mock: 28/28, scripted answers, so it says nothing about the model. live: TODO (live) | Phase 07 |
+| Golden-case pass rate (mock / live) | mock: 28/28, scripted answers, so it says nothing about the model. live, one round: 25/28 (89.3%), failed the 90% threshold, no unsafe failures (`docs/notes/phase07_live_run.md`) | Phase 07 |
 | Tokens & cost per triage: before caching / after caching | TODO (live) | Phase 10 |
 | Cost per 100 triages: strong-only vs routed | TODO (live) | Phase 10 |
 | Parallel vs sequential tool calls: wall-clock | TODO (live) | Phase 10 |
@@ -133,6 +133,8 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-27 | 05 | anthropic (API key) | `claude-haiku-5-5` | 51 | 132,884 / 27,609 | 0.0181 | CrewAI Crew: the same runs, two more requests each for the manager. Every request of the three rows: `weeks/week2/crewai/results/calls.jsonl` |
 | 2026-12-28 | 06 | anthropic (subscription) | `claude-haiku-5-5` | 2 | 13,392 / 584 | 0.0018, no API credit used (CLI's estimate) | Claude Code as an MCP client. First request: call both read tools for SH-0001. Second: answer from their results |
 | 2026-12-28 | 06 | Claude Desktop (own login) | not recorded | not recorded | not recorded | Not recorded, no API key of this project used | Claude Desktop as an MCP client, run by hand: list the tools, then the history and customs check for SH-0002 |
+| 2026-12-28 | 07 | anthropic (API key) | `claude-haiku-5-5` | 63 | 158,966 / 33,171 | 0.0325 | Live evals, stage 1: all 28 golden cases once. Every request: `evals/reports/live/calls.jsonl` |
+| 2026-12-28 | 07 | anthropic (API key) | `claude-haiku-5-5` | 16 | 19,288 / 7,208 | 0.0055 | Live evals, stage 1: task completion for 8 cases, two requests each. Scores not valid, the judge didn't get the tool results |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
