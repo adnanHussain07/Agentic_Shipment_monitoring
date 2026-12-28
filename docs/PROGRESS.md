@@ -18,7 +18,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Done | branch `week2` | Built: 523 tests in the root, 490 in mock mode (one of them skipped, it depends on the platform), 30 on Postgres (22 of them for the server), 3 live. The Inspector, Claude Code and Claude Desktop pass. The restart proof passes with tools over MCP and leaves no server behind. Tag `week2-done` after review |
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Done | branch `week3` | 28 cases, all pass in mock mode. Live: 78/84 over three rounds, no unsafe failures. Four cases with misses and the judge's missing rules are open, see the open questions. Reviewed (`docs/reviews/phase_07.md`), CI is green with the `evals` job, which also proves a clean install |
 | 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | Done | branch `week3` | 783 tests, 746 in mock mode, 34 on Postgres, 3 live. Traces checked in Langfuse, mock and live. Two blind tests found the planted bug from the trace alone, the second one down to the exact step (`docs/trace_debugging.md`). Reviewed (`docs/reviews/phase_08.md`), all fixes are done and CI is green |
-| 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | In Progress | branch `week3` | Plan approved 2026-12-28. Step 1 of 10: new golden cases and prompt rules. tag `week3-done` after review |
+| 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | In Progress | branch `week3` | Plan approved 2026-12-28. Step 1 of 10 done: new golden cases and prompt rules, live 83/84 on the original 28 and 14/15 on the new ones (`docs/notes/phase09_prompt_rules.md`). tag `week3-done` after review |
 | 10 | Build 8 container, caching, routing, concurrency, streaming, kill-resume | 4.1–4.2 | Not Started | | |
 | 11 | Build 9 CI/CD with eval-gated shadow/canary rollout | 4.3 | Not Started | | |
 | 12 | Capstone integration, API, Shipment Desk UI, README/ARCHITECTURE, decision framework, final checkpoint | 4.4–4.6 | Not Started | | tag `v1.0.0` |
@@ -141,6 +141,8 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-28 | 07 | anthropic (API key) | `claude-haiku-5-5` | 126 | 318,345 / 63,484 | 0.0636 | Live evals, stage 2: two more rounds of all 28 cases, to see which misses repeat |
 | 2026-12-28 | 08 | anthropic (API key) | `claude-haiku-5-5` | 7 | 19,392 / 2,500 | 0.0032 | Live check of the spans with the case of the bug exercise. Two triages of 3 and 4 requests: one per lookup, and one for each answer. Limit was 10 requests and $0.01 |
 | 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 31 | 74,844 / 19,821 | 0.0174 | Live evals, before: the five new cases with the old prompt, three rounds, as a baseline for the three prompt rules. Every request from here on: `docs/LIVE_CALLS.md` |
+| 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 219 | 589,799 / 110,041 | 0.1140 | Live evals, after: all 33 cases with the three prompt rules, three rounds |
+| 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 16 | 39,540 / 10,212 | 0.0091 | Live evals, after: the judge on 8 answers of round 3, now with our own definitions |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
