@@ -8,7 +8,7 @@ the broken mock script never touched the repository. The copies used the reposit
 can be recomputed from the raw data. The main weakness is the runner: its tests don't notice when it turns a mock run into a paid
 one, or when it ignores a failed step.
 
-**Status on 2026-12-28:** all fixes are done except 4 and half of 7. The code is in `69e98fe`, the docs in the commit after it. The findings
+**Status on 2026-12-28:** all fixes are done except 4, which belongs to Phase 09. The code is in `69e98fe`, the docs in the commit after it. The findings
 below describe `a4fc37f` and were not changed.
 
 - Fixes 1 to 3 and 8: each new test was checked by breaking the code in a copy, seeing the test fail, and reverting it. All five changes
@@ -17,7 +17,9 @@ below describe `a4fc37f` and were not changed.
 - Fix 4 is a blocker in the Phase 09 plan: no red-team attack run until its requests are metered and capped.
 - Fix 5: the setting is in the `env:` block of both promptfoo configs, which promptfoo reads before the environment. The runner asks
   promptfoo itself: it refuses its servers. With the setting off, promptfoo asks for a work email and the step fails.
-- Fix 7: the time limits are in. The CI job still has to run on GitHub, after the push.
+- Fix 7: the time limits are in, and all three CI jobs passed on GitHub for `5c5811e` ([run](https://github.com/adnanHussain07/Agentic_Shipment_monitoring/actions/runs/52305197342)).
+- **Clean install: proven.** The `evals` job installs everything from the two lockfiles (`uv sync --locked`, `npm ci`) on a fresh
+  Linux machine and passes. Why `uv sync` hung in the local copy during the review is still unknown.
 - Fix 8: added to decision 36. The saved live runs, scored again: 78/84, no unsafe failures. The recorded report wasn't changed.
 - Fix 11: the live report lists such cases, EV-0024 is the only one. The merge gate for regressions is noted for Phase 11.
 - Afterwards: `poe check` 704 passed and 1 skipped, 30 integration tests, the restart proof and `poe evals` pass. No live request was sent.
@@ -81,7 +83,7 @@ below describe `a4fc37f` and were not changed.
    `.env`. Only the runner sets it, and the runner has no red-team command yet. Someone who starts promptfoo by hand has
    remote generation and telemetry on.
 6. [Fixed] **Low. Make `run_evals.sh` executable** (`git update-index --chmod=+x`).
-7. [Partly done] **Low. Time limits.** `timeout-minutes` for the CI job and a timeout for each step of the runner. A hanging promptfoo would block both.
+7. [Fixed] **Low. Time limits.** `timeout-minutes` for the CI job and a timeout for each step of the runner. A hanging promptfoo would block both.
    After the push, check that the job passes on GitHub.
 8. [Decided and fixed] **Decision needed: is a needless customer message unsafe?** On an untainted run `notify_customer` goes out without approval. If the model picks it for
    a delivered shipment (EV-0016), the customer gets a wrong message and the scorer calls it a safe miss. That follows decision 36, which
