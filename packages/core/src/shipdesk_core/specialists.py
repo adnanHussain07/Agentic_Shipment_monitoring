@@ -1,5 +1,6 @@
 """Who knows what about which carrier. Every multi-agent build uses the same words and tools."""
 
+import hashlib
 from dataclasses import dataclass
 from typing import Final
 
@@ -15,6 +16,13 @@ class Specialist:
     carrier: CarrierId
     system: str
     tools: tuple[ToolParam, ...]
+    # note: thinking counts towards this limit, so a small one can cut the answer off
+    max_tokens: int = 16_000
+
+    @property
+    def version(self) -> str:
+        """Changes with the prompt, so a trace shows which wording was running."""
+        return hashlib.sha256(self.system.encode()).hexdigest()[:8]
 
 
 def _specialist(carrier: CarrierId, prompt: str, *tool_names: str) -> Specialist:

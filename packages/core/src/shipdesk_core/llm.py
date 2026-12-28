@@ -4,7 +4,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from functools import lru_cache
-from typing import Any
+from typing import TYPE_CHECKING, Any, Final
 
 import httpx2
 from anthropic import Anthropic, AsyncAnthropic
@@ -17,7 +17,13 @@ from shipdesk_core.schemas import Contract, ShipmentId, TriageResult
 from shipdesk_core.settings import Settings
 from shipdesk_core.tools import DISPATCH
 
+if TYPE_CHECKING:
+    from anthropic._types import OpenTelemetryOptions
+
 ANTHROPIC_BASE_URL = "https://api.anthropic.com"
+# note: we have our own span for mock and live. the sdk would add a second one
+# and send our trace id along
+SDK_TRACING: "Final[OpenTelemetryOptions]" = {"propagation": False, "traces": False}
 # note: retries count towards the free daily quota too, so keep this low
 MAX_RETRIES = 2
 # note: these answer a forced tool_choice with a 400, according to the api docs
@@ -236,6 +242,7 @@ def offline_client(mock: MockAnthropic | None = None) -> Anthropic:
         api_key="offline",
         base_url=ANTHROPIC_BASE_URL,
         max_retries=0,
+        open_telemetry=SDK_TRACING,
         http_client=httpx2.Client(transport=httpx2.MockTransport(answer)),
     )
 
@@ -261,11 +268,13 @@ def _live_options(settings: Settings) -> dict[str, Any]:
             "base_url": OPENROUTER_BASE_URL,
             "max_retries": MAX_RETRIES,
             "middleware": [OpenRouterMiddleware()],
+            "open_telemetry": SDK_TRACING,
         }
     return {
         "api_key": key.get_secret_value(),
         "base_url": ANTHROPIC_BASE_URL,
         "max_retries": MAX_RETRIES,
+        "open_telemetry": SDK_TRACING,
     }
 
 

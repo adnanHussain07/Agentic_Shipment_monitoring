@@ -61,10 +61,18 @@ def cost_usd(
 class Ledger:
     """One file for all versions, so the limit holds across processes that run in turn."""
 
-    def __init__(self, path: Path, *, max_requests: int, max_usd: float) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        max_requests: int,
+        max_usd: float,
+        worst_request_usd: float = WORST_REQUEST_USD,
+    ) -> None:
         self._path = path
         self._max_requests = max_requests
         self._max_usd = max_usd
+        self._worst_usd = worst_request_usd
         self._lock = threading.Lock()
         self._started = 0
         self.records: list[CallRecord] = []
@@ -81,7 +89,7 @@ class Ledger:
         with self._lock:
             if self._started >= self._max_requests:
                 raise BudgetExceeded(f"stopped before request {self._max_requests + 1}")
-            if self.spent_usd + WORST_REQUEST_USD > self._max_usd:
+            if self.spent_usd + self._worst_usd > self._max_usd:
                 raise BudgetExceeded(f"stopped at ${self.spent_usd}, the limit is ${self._max_usd}")
             self._started += 1
             return self._started

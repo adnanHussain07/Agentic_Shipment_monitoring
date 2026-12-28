@@ -46,8 +46,10 @@ class Settings(BaseSettings):
     mcp_auth_dir: Path = Path("data/mcp_auth")
 
     langfuse_host: str = "https://cloud.langfuse.com"
-    langfuse_public_key: str | None = None
+    langfuse_project_id: str | None = None
     langfuse_secret_key: SecretStr | None = None
+    # note: off unless asked for. keys in .env alone never send anything
+    trace_export: Literal["none", "langfuse", "otlp"] = "none"
     otel_exporter_otlp_endpoint: str | None = None
     trace_jsonl_path: Path = Path("data/traces.jsonl")
     capture_tool_io: Literal["off", "redacted", "full"] = "redacted"
