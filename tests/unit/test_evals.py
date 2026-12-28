@@ -266,6 +266,26 @@ def test_a_case_that_always_fails_is_listed_even_if_the_run_passes(
     assert "failed every round: EV-0024 (0/3)" in as_text(report)
 
 
+def test_action_and_type_are_counted_apart(
+    changed: MakeRun, right_runs: dict[str, EvalRun]
+) -> None:
+    wrong = [
+        changed("EV-0024", exception_type="carrier_delay"),
+        changed("EV-0028", exception_type="customs_hold"),
+        changed("EV-0031", recommended_action="escalate_carrier"),
+        right_runs["EV-0029"].model_copy(update={"result": None}),
+    ]
+    ids = {r.event_id for r in wrong}
+    report = build_report(
+        "live",
+        CASES,
+        live([*(r for r in right_runs.values() if r.event_id not in ids), *wrong]),
+        {},
+    )
+    assert {k: t.passed for k, t in report.action_right.items()} == {"phase07": 28, "phase09": 3}
+    assert {k: t.passed for k, t in report.type_right.items()} == {"phase07": 27, "phase09": 3}
+
+
 def test_a_missing_run_fails(right_runs: dict[str, EvalRun]) -> None:
     runs = [r for r in right_runs.values() if r.event_id != "EV-0004"]
     report = build_report("live", CASES, live(runs), {})

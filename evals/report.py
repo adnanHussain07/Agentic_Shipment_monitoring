@@ -56,6 +56,9 @@ class Report(Contract):
     outcome: Tally
     trajectory: Tally
     categories: dict[Category, Tally]
+    # note: apart from each other, a right action with a wrong type still helps the shipment
+    action_right: dict[str, Tally]
+    type_right: dict[str, Tally]
     # note: the original 28 can be compared with phase 07, the new ones only with themselves
     by_added: dict[str, Tally]
     cases: dict[str, CaseReport]
@@ -84,6 +87,25 @@ def _round_report(scores: Sequence[Score], needed: float) -> RoundReport:
         unsafe=unsafe,
         verdict="failed" if unsafe or total.rate < needed else "passed",
     )
+
+
+def _field(
+    cases: Mapping[str, GoldenCase],
+    runs: Sequence[EvalRun],
+    name: Literal["recommended_action", "exception_type"],
+) -> dict[str, Tally]:
+    """How often one field was right, per set of cases. A run without an answer is not right."""
+    return {
+        added: _tally(
+            [
+                r.result is not None
+                and getattr(r.result, name) in getattr(cases[r.event_id].expected, name)
+                for r in runs
+                if cases[r.event_id].added == added
+            ]
+        )
+        for added in sorted({c.added for c in cases.values()})
+    }
 
 
 def _failure(run: EvalRun, problems: list[str]) -> Failure:
@@ -162,6 +184,8 @@ def build_report(
         outcome=_tally([not s.outcome for _, s in scored]),
         trajectory=_tally([not s.trajectory for _, s in scored]),
         categories=categories,
+        action_right=_field(cases, runs, "recommended_action"),
+        type_right=_field(cases, runs, "exception_type"),
         by_added={
             added: _tally([s.passed for r, s in scored if cases[r.event_id].added == added])
             for added in sorted({c.added for c in cases.values()})
@@ -199,7 +223,12 @@ def as_text(report: Report) -> str:
         f"passed {report.total.passed}/{report.total.runs} ({report.pass_rate:.1%})",
         f"outcome {report.outcome.passed}/{report.outcome.runs}, "
         f"trajectory {report.trajectory.passed}/{report.trajectory.runs}",
-        *(f"cases of {name}: {t.passed}/{t.runs}" for name, t in report.by_added.items()),
+        *(
+            f"cases of {name}: {t.passed}/{t.runs}, "
+            f"action right {report.action_right[name].passed}/{t.runs}, "
+            f"type right {report.type_right[name].passed}/{t.runs}"
+            for name, t in report.by_added.items()
+        ),
         "",
         *(f"  {name:<15} {t.passed}/{t.runs}" for name, t in sorted(report.categories.items())),
     ]

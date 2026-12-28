@@ -140,6 +140,7 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-28 | 07 | anthropic (API key) | `claude-haiku-5-5` | 16 | 26,242 / 9,140 | 0.0072 | The same 8 answers judged again, now with the tool results |
 | 2026-12-28 | 07 | anthropic (API key) | `claude-haiku-5-5` | 126 | 318,345 / 63,484 | 0.0636 | Live evals, stage 2: two more rounds of all 28 cases, to see which misses repeat |
 | 2026-12-28 | 08 | anthropic (API key) | `claude-haiku-5-5` | 7 | 19,392 / 2,500 | 0.0032 | Live check of the spans with the case of the bug exercise. Two triages of 3 and 4 requests: one per lookup, and one for each answer. Limit was 10 requests and $0.01 |
+| 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 31 | 74,844 / 19,821 | 0.0174 | Live evals, before: the five new cases with the old prompt, three rounds, as a baseline for the three prompt rules. Every request from here on: `docs/LIVE_CALLS.md` |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
