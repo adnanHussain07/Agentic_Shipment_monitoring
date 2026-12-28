@@ -29,7 +29,7 @@ in `usage`. Record the values you used and the date.
    synthetic usage for CI): tokens + cost per triage without/with caching; cost per 100 triages
    strong-only vs routed; wall-clock sequential vs parallel. Write results to
    `docs/benchmarks.md` and PROGRESS "Measured numbers".
-7. **Container** — multi-stage `Dockerfile` (uv, non-root user, read-only root FS with tmpfs for
+7. **Container** — multi-stage `Dockerfile` (uv, without the `evals` group, non-root user, read-only root FS with tmpfs for
    scratch, healthcheck); `docker-compose.yml` with `api`, `mcp`, `postgres`, (optional) `ui`,
    resource limits (cpus/memory), internal network, env from `.env`.
 8. **Kill-and-resume** — `scripts/prove_kill_resume.py`: start a reroute case via the API in

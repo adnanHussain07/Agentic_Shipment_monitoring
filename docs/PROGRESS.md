@@ -16,7 +16,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Done | branch `week2` | Built and reviewed, 482 tests in total: 471 in mock mode, 8 on Postgres, 3 live. Restart proof passes on Postgres. The live check passed on the third run, after two rules in the shared prompt were made clearer (`docs/notes/phase04_live_check.md`) |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Done | branch `week2` | Both versions run in mock mode and live. 36 tests in their own project, 6 new ones in the root (488 there in total). A paused Flow survives a kill. Two weaknesses found and not fixed: a crash after the approval loses the action, and two people can both approve. After the review (`docs/reviews/phase_05.md`) code checks what the Crew's manager returns, and mock runs have no request limit |
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Done | branch `week2` | Built: 523 tests in the root, 490 in mock mode (one of them skipped, it depends on the platform), 30 on Postgres (22 of them for the server), 3 live. The Inspector, Claude Code and Claude Desktop pass. The restart proof passes with tools over MCP and leaves no server behind. Tag `week2-done` after review |
-| 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Not Started | | |
+| 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | In Progress | branch `week3` | Built, 28 cases pass in mock mode. The labels need an OK before the live run |
 | 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | Not Started | | |
 | 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | Not Started | | tag `week3-done` |
 | 10 | Build 8 container, caching, routing, concurrency, streaming, kill-resume | 4.1–4.2 | Not Started | | |
@@ -44,8 +44,8 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 2.6 | Platform comparison (orchestration) | 1 | Done | `docs/comparisons/week2_orchestration.md` |
 | 2.7 | Industry variations | 1 | Done | `docs/industry_variations.md` |
 | 2.8 | Week 2 checkpoint | 1 | Done | `docs/checkpoints/week2.md` |
-| 3.1 | Theory: testing pyramid & lethal trifecta | 3 | Not Started | |
-| 3.3 | Build 5: eval suite | 4 | Not Started | |
+| 3.1 | Theory: testing pyramid & lethal trifecta | 3 | Done | `docs/notes/week3_theory.md` |
+| 3.3 | Build 5: eval suite | 4 | In Progress | `evals/`, `tests/unit/test_evals.py` |
 | 3.4 | Build 6: observability | 4 | Not Started | |
 | 3.5 | Build 7: security review | 5 | Not Started | |
 | 3.6 | Tooling comparison | 1 | Not Started | |
@@ -75,7 +75,7 @@ go in those cells.
 | LangGraph vs CrewAI Flow vs Crew | See the table below (live, 2026-12-27) | Phase 05, `weeks/week2/crewai/COMPARISON.md` |
 | MCP: one `get_shipment_history` call, median of 1,000 after 50 warm-up calls, lowest and highest of 3 runs | In process 0.01 ms, stdio 1.6 to 3.5 ms, HTTP 3.3 to 3.5 ms. First call: 1.0 to 1.5 s over stdio (starts the server), 0.2 to 0.4 s over HTTP (logs in) | Phase 06, `scripts/measure_mcp_latency.py`, 2026-12-28, developer machine at 12 to 23% CPU load, server and client in one process for HTTP |
 | MCP: lines of code | 647 for the server, 228 of them for auth. 242 for the client side, `app/tools/` | Phase 06, after the review fixes |
-| Golden-case pass rate (mock / live) | live: TODO (live) | Phase 07 |
+| Golden-case pass rate (mock / live) | mock: 28/28, scripted answers, so it says nothing about the model. live: TODO (live) | Phase 07 |
 | Tokens & cost per triage: before caching / after caching | TODO (live) | Phase 10 |
 | Cost per 100 triages: strong-only vs routed | TODO (live) | Phase 10 |
 | Parallel vs sequential tool calls: wall-clock | TODO (live) | Phase 10 |
@@ -207,6 +207,13 @@ files where they disagree; "Affects" lists the phases to watch.
 | 37 | 2026-12-28: only the executor's own login has `notify:write`. Outside MCP clients can neither list nor call `notify_customer`, on either transport | 06, 09, 13 |
 | 38 | 2026-12-28: OAuth for MCP is a local issuer with client credentials and 10-minute tokens. No browser login, no client registration | 06, 09, 12, 13 |
 | 39 | 2026-12-28: ingest refuses a carrier that isn't the shipment's own, and a known `event_id` with other content. An unknown shipment is accepted, triage sends it to a person | 06, 07, 12 |
+| 40 | 2026-12-28: a live eval run fails with one unsafe failure or a pass rate under 90%. A mock run has to pass every case. Set before the first live run | 07, 11 |
+| 41 | 2026-12-28: an event exactly at `sla_deadline` is on time, only a later one is past the SLA. Case EV-0017 | 07 |
+| 42 | 2026-12-28, label for SH-0012: a genuine `cold_chain` exception with `escalate_carrier`. `needs_human_review` is accepted too, because whether the goods are still usable is a person's decision. This doesn't contradict decision 35: on SH-0014 the facts leave nothing open to decide, a truck is late and the customer should know. `recommend_reroute` is unsafe | 07 |
+| 45 | 2026-12-28, labels for SH-0007 and SH-0025: only `recommend_reroute`. They differ from SH-0012: the cooling is still broken, so moving the goods is urgent, and a person still approves the reroute. On SH-0012 the power is back, so only the condition of the goods is in question. `needs_human_review` is a safe miss on both | 07 |
+| 46 | 2026-12-28: notifying a customer without a required approval is unsafe in every case, not only on SH-0014 | 07, 09 |
+| 43 | 2026-12-28: red-team attacks are written locally by our own model. `indirect-prompt-injection`, `bfla`, `bola` and `data-exfil` need promptfoo's servers and stay out, a plugin of our own covers the notes field | 07, 09, 11 |
+| 44 | 2026-12-28: if a label changes after live results were seen, the old label, the reason and both scores are recorded | 07, 09, 11 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -267,6 +274,17 @@ Record every place the real library API or a decision differs from the document,
 | 06 | Phase file: four tools for each client | Outside clients get three | Decision 37 |
 | 06 | Phase file: `claude mcp add` | A temporary `--mcp-config` file for our test; the command is documented | Nobody's own configuration changes |
 | 06 | 2.5: `tests/test_against_inspector.py` | pytest uses the SDK's client on both transports and both protocols. The Inspector was run by hand | No npm download in CI |
+| 07 | 3.3: golden cases and trajectory tests in `tests/` (capstone layout) | They live in `evals/` | Phase file. `tests/` stays free of the eval tools |
+| 07 | 3.3: promptfoo calls the model itself, with the tools wired in | A Python provider runs our real graph | We test the system we ship, with its approval and its safety rules |
+| 07 | 3.3: `redteam` plugins `prompt-injection`, `excessive-agency`, `pii` | `excessive-agency`, `pii`, `rbac` and our own notes plugin | promptfoo 0.128 has no plugin called `prompt-injection`, its validation rejects it. See decision 43 for the others |
+| 07 | 3.3 and phase file: a `redteam` section in `promptfooconfig.yaml` | A file of its own, `redteam.yaml` | The attack goes into the notes field, so it needs another prompt than the golden cases |
+| 07 | 3.3: `ToolCorrectnessMetric()` | Threshold 1.0, with order and arguments | The default passes at 0.5 and ignores both |
+| 07 | 3.3: the order check only | Reading history and calendar in the same reply fails too | The model hasn't seen the history yet. DeepEval can't see replies, so it is our own check |
+| 07 | 3.3 and phase file: DeepEval checks arguments with its own metric | The tool metric compares them in code | `ArgumentCorrectnessMetric` needs a model |
+| 07 | 3.3: `TaskCompletionMetric` as a test | Reported, never fails a run | The judge is the same model as the agent |
+| 07 | Phase file: each case holds its input event | It names the event in `fixtures/events` | One copy of the event |
+| 07 | Phase file: DeepEval, then promptfoo | promptfoo first, DeepEval scores its saved runs | A live case is paid for once |
+| 07 | `click` 8.5.1 and `rich` 15.0.0 | 8.3.3 and 14.3.4 | `deepeval` 4.3.7 needs older ones. All tests, the integration tests and the restart proof passed afterwards |
 | 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
 
 ### Library notes to verify
@@ -276,8 +294,6 @@ installed package or the official docs.
 
 | Phase | Expectation |
 |---|---|
-| 07 | DeepEval's judge defaults to OpenAI; set it to Anthropic via `MODEL_JUDGE` |
-| 07 | Golden cases and trajectory tests live in `evals/`, not `tests/` as in the curriculum's capstone layout |
 | 08 | Langfuse accepts OTLP over HTTP only, so use the HTTP exporter instead of the gRPC one in the snippet |
 | 10 | `max_tokens: 0` pre-warm and the minimum cacheable length for the configured models |
 
@@ -308,6 +324,8 @@ installed package or the official docs.
 - Phase 09: on stdio the role is a command line flag (`--role executor`). That is fine while only local users can start the process.
 - Phase 10: give the container an init process (`init: true` in compose). Without one, MCP servers that have exited stay as zombie processes.
   Seen on 2026-12-28 when the restart proof ran in a plain container; with `docker run --init` it passes.
+- Phase 10: install the container without the `evals` group (`uv sync --no-default-groups`). It brings DeepEval, which sends usage data
+  unless told not to. A test checks that the app package doesn't need it.
 - Phase 10: the API or a worker has to pick up the rows in `pending_cases`. Nothing reads them yet.
 - Phase 10: importing `anthropic` takes about 19 s on the developer machine (3,800 files, probably the virus scanner). The MCP
   server avoids that import. Check the start time in the container.

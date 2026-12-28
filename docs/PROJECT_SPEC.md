@@ -152,7 +152,8 @@ class ToolError(BaseModel):          # structured, model-recoverable errors
 
 Contract notes:
 - **SLA deadline**: code calculates `sla_deadline` as the first `PU` scan plus `sla_hours`, or null without a
-  pickup scan. The model compares it with `occurred_at` and never does the arithmetic.
+  pickup scan. The model compares it with `occurred_at` and never does the arithmetic. The deadline itself is still on time:
+  only an event later than `sla_deadline` is past the SLA.
 - **Deterministic clock**: elapsed-time checks (missed scan vs `sla_hours`) use the event's
   `occurred_at` as "now", never the wall clock.
 - **Strict mode**: the schema sent with `strict: true` is derived from `TriageResult`. `ge`/`le` are
@@ -278,7 +279,7 @@ LANGFUSE_SECRET_KEY=
 OTEL_EXPORTER_OTLP_ENDPOINT=
 TRACE_JSONL_PATH=./data/traces.jsonl
 CAPTURE_TOOL_IO=redacted           # off | redacted | full
-PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=true   # keep test data local; confirm name in Phase 07
+PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=true   # keep test data local
 ```
 
 ---

@@ -69,7 +69,7 @@ spec and the section→path map. `docs/PROGRESS.md` is the live tracker.
 - Developer machine: **Windows** (cmd / PowerShell), Docker Desktop, Git for Windows.
   All scripts must be cross-platform: prefer Python scripts run via `uv run` or `poe` tasks over
   bash-only scripts. If the curriculum asks for a `.sh` file, add it **and** a Python equivalent.
-- Python **3.12**, managed with **uv**. Node 20+ only for promptfoo, MCP Inspector and the
+- Python **3.12**, managed with **uv**. Node 24.15+ only for promptfoo, MCP Inspector and the
   minimal TypeScript raw loop (Phase 01).
 - Use `pathlib` for paths, never hardcoded `/` or `\\` separators.
 
@@ -121,6 +121,7 @@ uv run poe lint                 # ruff check + format check
 uv run poe types                # mypy (strict)
 uv run poe fmt                  # ruff format + fix
 docker compose up -d postgres   # local Postgres
+uv run poe evals                # all eval layers in mock mode (npm ci in evals/promptfoo first)
 uv run poe integration          # tests on Postgres, own database (agentdb_test)
 uv run python scripts/prove_restart.py                      # kill a paused run, resume elsewhere
 uv run python -m app.cli run --shipment SH-0007             # triage graph (Phase 04)

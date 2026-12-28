@@ -9,8 +9,8 @@ actions such as a reroute.
 
 > Status: early build. The shared core package, the test data, the mock model client, the Week 1
 > learning builds (a raw agent loop, the same agent on the Claude Agent SDK, and two ways to get
-> structured output), the LangGraph triage graph with durable approval, the same system in CrewAI and the MCP server
-> that gives the graph its tools exist so far.
+> structured output), the LangGraph triage graph with durable approval, the same system in CrewAI, the MCP server
+> that gives the graph its tools and the eval suite exist so far.
 > All shipments, customers and carrier data here are synthetic.
 
 ## Quick start
@@ -48,6 +48,7 @@ Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` 
 | `uv run python scripts/prove_restart.py` | Kill a paused run and resume it in a new process |
 | `uv run python -m app.mcp_server.main --transport http` | Start the MCP server on `127.0.0.1:8765` (or `stdio` for a local client) |
 | `uv run python -m app.mcp_server.main --print-token` | Print a 10-minute token for an MCP client |
+| `uv run poe evals` | Run the golden cases through promptfoo and DeepEval. Needs Node and `npm ci` in `evals/promptfoo` first |
 | `uv run poe integration` | Tests against Postgres, in a separate `agentdb_test` database |
 
 The CrewAI versions are a separate project, because their dependencies clash with ours. Run them from
@@ -69,8 +70,8 @@ The CrewAI versions are a separate project, because their dependencies clash wit
 | 2.4 Build 4 CrewAI Crew + Flow | [`weeks/week2/crewai/`](weeks/week2/crewai/COMPARISON.md) | 05 | done |
 | 2.5 MCP server + 3 clients | [`app/mcp_server/`](app/mcp_server/), [`docs/mcp_client_tests.md`](docs/mcp_client_tests.md) | 06 | done |
 | 2.6 Orchestration comparison | [`docs/comparisons/week2_orchestration.md`](docs/comparisons/week2_orchestration.md) | 05/06 | done |
-| 3.1 Testing pyramid & threat model | `docs/notes/week3_theory.md` | 07 | planned |
-| 3.3 Build 5 eval suite | `evals/` | 07 | planned |
+| 3.1 Testing pyramid & threat model | [`docs/notes/week3_theory.md`](docs/notes/week3_theory.md) | 07 | done |
+| 3.3 Build 5 eval suite | [`evals/`](evals/README.md) | 07 | mock done, live run pending |
 | 3.4 Build 6 observability | `observability/`, `docs/trace_debugging.md` | 08 | planned |
 | 3.5 Build 7 security review | `SECURITY_REVIEW.md`, `app/security/` | 09 | planned |
 | 3.6 Eval tooling comparison | `docs/comparisons/week3_tooling.md` | 09 | planned |

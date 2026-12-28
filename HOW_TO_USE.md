@@ -27,7 +27,7 @@ How this differs from your teammates' repos:
 ```powershell
 # Git for Windows and Docker Desktop: install from their websites if missing
 winget install --id=astral-sh.uv -e          # Python package/env manager
-winget install OpenJS.NodeJS.LTS              # Node 20+ for promptfoo / MCP Inspector
+winget install OpenJS.NodeJS.LTS              # Node 22.22+, 24.15+ or 26+ for promptfoo / MCP Inspector
 irm https://claude.ai/install.ps1 | iex       # Claude Code native installer (skip if installed)
 claude --version
 ```
