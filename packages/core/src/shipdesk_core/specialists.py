@@ -6,7 +6,7 @@ from typing import Final
 
 from anthropic.types import ToolParam
 
-from shipdesk_core.prompts import TRIAGE_SYSTEM, read_prompt
+from shipdesk_core.prompts import ACTION_RULES, TRIAGE_SYSTEM, read_prompt
 from shipdesk_core.schemas import CarrierId, ExceptionEvent
 from shipdesk_core.tools import TOOLS
 
@@ -26,7 +26,8 @@ class Specialist:
 
 
 def _specialist(carrier: CarrierId, prompt: str, *tool_names: str) -> Specialist:
-    parts = [TRIAGE_SYSTEM, read_prompt("specialist.md"), read_prompt(f"{prompt}.md")]
+    own = read_prompt(f"{prompt}.md")
+    parts = [TRIAGE_SYSTEM, read_prompt("specialist.md"), ACTION_RULES, own]
     return Specialist(
         carrier=carrier,
         system="\n\n".join(parts),

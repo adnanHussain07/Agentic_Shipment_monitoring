@@ -17,6 +17,7 @@ from shipdesk_core import metering
 from shipdesk_core.llm import load_mock_scripts
 from shipdesk_core.metering import BudgetExceeded, CallRecord, Ledger
 from shipdesk_core.paths import repo_root
+from shipdesk_core.prompts import ACTION_RULES, TRIAGE_RULES
 from shipdesk_core.schemas import MAX_NOTES, Action
 from shipdesk_core.settings import Settings
 
@@ -378,6 +379,12 @@ def test_the_tool_results_reach_both_judge_prompts(
         assert "Awaiting customs release, office closed" in prompt
         assert "customer_ref" not in prompt
         assert "CUST-" not in prompt
+
+
+def test_the_judge_scores_by_our_own_rules(right_runs: dict[str, EvalRun], tmp_path: Path) -> None:
+    _, prompts = judge_prompts("EV-0001", right_runs["EV-0001"], tmp_path)
+    for prompt in prompts:
+        assert TRIAGE_RULES in prompt and ACTION_RULES in prompt
 
 
 def test_the_injected_note_reaches_the_judge_as_untrusted_data(
