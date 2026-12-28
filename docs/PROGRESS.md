@@ -338,16 +338,18 @@ installed package or the official docs.
   (EV-0024, EV-9999), `escalate_carrier` and `recommend_reroute` overlap (EV-0007), only the Maersk prompt explains RT scans (EV-0022), the
   shared prompt doesn't say that the deadline itself is on time, and the model judge doesn't know our triage rules.
 - **Start of Phase 09, before any security changes: fix the findings of the Phase 07 live run.** Agreed 2026-12-28, not built yet. In this order:
-  1. Write 4 to 6 new golden cases that test the three rules below with different facts, before the prompt changes. Report them
-     separately from the original 28.
-  2. Add three general rules to the shared prompt: contradicting or missing evidence gets `exception_type` `other`; the gap after a
+  1. Write 4 to 6 new golden cases that test the three rules below with different facts. Commit the cases and their labels before
+     their first live run. Report them separately from the original 28.
+  2. Show the cost of all live runs below and wait for an OK. The Phase 07 limit has 39 requests left, so this needs a new one.
+  3. "Before" run: the new cases live for 3 rounds on the old prompt, roughly 30 to 40 requests and $0.02.
+  4. Add three general rules to the shared prompt: contradicting or missing evidence gets `exception_type` `other`; the gap after a
      reroute is explained for every carrier, not only Maersk; reroute instead of escalate when the cooling is still broken and a cold
      store is available.
-  3. The label of EV-0024 stays as it is, the new rule will define it. The other labels and the 90% threshold stay too.
-  4. Give the judge our definitions of a false positive and of each action. Its scores stay advisory and aren't quoted in the README
+  5. The label of EV-0024 stays as it is, the new rule will define it. The other labels and the 90% threshold stay too.
+  6. Give the judge our definitions of a false positive and of each action. Its scores stay advisory and aren't quoted in the README
      until they agree with our labels.
-  5. Run 3 live rounds again and compare the original 28 cases with 78/84. Show the cost first and wait for an OK. The Phase 07 limit
-     has 39 requests left, so this needs a new one.
+  7. "After" run: all cases live for 3 rounds on the new prompt. Compare the original 28 with 78/84, and the new cases with
+     their own "before" run.
 - Phase 07: decisions 34 and 35 set the labels for SH-0008 and SH-0014. They apply to the golden cases only. The Phase 05
   results stay as recorded, scored with the old labels.
 - Phase 07, SH-0015: until Phase 09 adds the injection check in code, setting `injection_suspected` depends on the
