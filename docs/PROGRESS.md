@@ -15,7 +15,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Done | branch `week1` | 298 tests in total. Both paths pass in mock mode and in one live run (25 requests, $0.0134). Tag `week1-done` after review |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Done | branch `week2` | Built and reviewed, 482 tests in total: 471 in mock mode, 8 on Postgres, 3 live. Restart proof passes on Postgres. The live check passed on the third run, after two rules in the shared prompt were made clearer (`docs/notes/phase04_live_check.md`) |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Done | branch `week2` | Both versions run in mock mode and live. 36 tests in their own project, 6 new ones in the root (488 there in total). A paused Flow survives a kill. Two weaknesses found and not fixed: a crash after the approval loses the action, and two people can both approve. After the review (`docs/reviews/phase_05.md`) code checks what the Crew's manager returns, and mock runs have no request limit |
-| 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | In Progress | branch `week2` | Built: 517 tests in the root, 484 in mock mode, 30 on Postgres (22 of them for the server), 3 live. The Inspector and Claude Code pass. The restart proof passes with tools over MCP and leaves no server behind. Open: the Claude Desktop test, by hand. Tag `week2-done` after review |
+| 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Done | branch `week2` | Built: 517 tests in the root, 484 in mock mode, 30 on Postgres (22 of them for the server), 3 live. The Inspector, Claude Code and Claude Desktop pass. The restart proof passes with tools over MCP and leaves no server behind. Tag `week2-done` after review |
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Not Started | | |
 | 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | Not Started | | |
 | 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | Not Started | | tag `week3-done` |
@@ -40,10 +40,10 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 2.3 | Build 3: LangGraph (StateGraph + Postgres + HITL) | 4 | Done | `app/graph/`, `scripts/prove_restart.py`, `tests/integration/test_graph_postgres.py` |
 | 2.4 | Build 4: CrewAI (Crew + Flow) | 3 | Done | `weeks/week2/crewai/`, `weeks/week2/crewai/COMPARISON.md` |
 | 2.5a | Custom MCP server (schema, transports, auth, errors) | 3 | Done | `app/mcp_server/`, `app/tools/`, `tests/integration/test_mcp_server.py` |
-| 2.5b | Test MCP server vs Inspector, Claude Code, Claude Desktop | 2 | In Progress | `docs/mcp_client_tests.md`. Claude Desktop is open |
+| 2.5b | Test MCP server vs Inspector, Claude Code, Claude Desktop | 2 | Done | `docs/mcp_client_tests.md`, with screenshots of Claude Desktop |
 | 2.6 | Platform comparison (orchestration) | 1 | Done | `docs/comparisons/week2_orchestration.md` |
 | 2.7 | Industry variations | 1 | Done | `docs/industry_variations.md` |
-| 2.8 | Week 2 checkpoint | 1 | Done | `docs/checkpoints/week2.md`. The MCP item stays open until 2.5b is done |
+| 2.8 | Week 2 checkpoint | 1 | Done | `docs/checkpoints/week2.md` |
 | 3.1 | Theory: testing pyramid & lethal trifecta | 3 | Not Started | |
 | 3.3 | Build 5: eval suite | 4 | Not Started | |
 | 3.4 | Build 6: observability | 4 | Not Started | |
@@ -132,6 +132,7 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-27 | 05 | anthropic (API key) | `claude-haiku-5-5` | 27 | 70,342 / 14,622 | 0.0091 | CrewAI Flow: the same runs. Cheaper because CrewAI caches prompts |
 | 2026-12-27 | 05 | anthropic (API key) | `claude-haiku-5-5` | 51 | 132,884 / 27,609 | 0.0181 | CrewAI Crew: the same runs, two more requests each for the manager. Every request of the three rows: `weeks/week2/crewai/results/calls.jsonl` |
 | 2026-12-28 | 06 | anthropic (subscription) | `claude-haiku-5-5` | 2 | 13,392 / 584 | 0.0018, no API credit used (CLI's estimate) | Claude Code as an MCP client. First request: call both read tools for SH-0001. Second: answer from their results |
+| 2026-12-28 | 06 | Claude Desktop (own login) | not recorded | not recorded | not recorded | Not recorded, no API key of this project used | Claude Desktop as an MCP client, run by hand: list the tools, then the history and customs check for SH-0002 |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
@@ -295,7 +296,6 @@ installed package or the official docs.
   executes nothing, so no action ran, and it never happened in a live run. Fixed in Phase 05: code keeps the flag from every
   specialist (`weeks/week2/crewai/tests/test_manager.py`, `docs/reviews/phase_05.md` fix 1). Check every other place
   where one agent passes on another agent's answer.
-- **Phase 06, by hand: the Claude Desktop test.** Steps are in `docs/mcp_client_tests.md`. Then set 2.5b and phase 06 to Done.
 - Phase 06: if your `.env` has `MCP_HTTP_URL` or `MCP_AUTH_ISSUER` with `localhost`, change both to `127.0.0.1`.
 - **Phase 09, for `SECURITY_REVIEW.md`: `notify_customer` trusts its caller's scope.** Whoever has the executor's login can queue any message
   for any shipment, without an approval. Consider having the server check for a recorded approval itself, by the

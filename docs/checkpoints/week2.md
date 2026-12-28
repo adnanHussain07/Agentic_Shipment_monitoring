@@ -45,8 +45,8 @@ Evidence: [comparison](../comparisons/week2_orchestration.md), [measurements](..
   session, so any copy of the server can answer any request.
 - **Secured:** every HTTP call needs a signed token that is valid for 10 minutes. Issuer, audience, algorithm and scope are checked. An
   outside client can neither see nor call `notify_customer`.
-- **Tested:** 22 integration tests, and [real clients](../mcp_client_tests.md). The Inspector and Claude Code pass. **Claude Desktop is
-  still open**, so this item is not complete.
+- **Tested:** 22 integration tests, and [real clients](../mcp_client_tests.md). The Inspector, Claude Code and
+  Claude Desktop pass.
 
 The graph is a client of the same server. A tool call takes about 13 ms over stdio and 23 ms over HTTP, against 0.07 ms in
 process. A triage takes seconds, so that is a fair price.

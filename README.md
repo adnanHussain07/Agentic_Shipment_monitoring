@@ -63,11 +63,11 @@ The CrewAI versions are a separate project, because their dependencies clash wit
 | 1.5 Structured outputs (strict vs instructor) | [`weeks/week1/structured/`](weeks/week1/structured/README.md) | 03 | done |
 | 1.6 Platform comparison | [`docs/comparisons/week1_architecture.md`](docs/comparisons/week1_architecture.md) | 03 | done |
 | 1.7 / 2.7 / 3.7 Industry variations | [`docs/industry_variations.md`](docs/industry_variations.md) | 03, 06, 09 | weeks 1 and 2 done |
-| 1.8 / 2.8 / 3.8 / 4.6 Checkpoints | [`week1.md`](docs/checkpoints/week1.md), [`week2.md`](docs/checkpoints/week2.md), then `weekN.md` | 03, 06, 09, 12 | week 1 done, week 2 waits for Claude Desktop |
+| 1.8 / 2.8 / 3.8 / 4.6 Checkpoints | [`week1.md`](docs/checkpoints/week1.md), [`week2.md`](docs/checkpoints/week2.md), then `weekN.md` | 03, 06, 09, 12 | weeks 1 and 2 done |
 | 2.1 Memory & orchestration | [`docs/notes/week2_theory.md`](docs/notes/week2_theory.md), [`app/memory/`](app/memory/) | 04 | done |
 | 2.3 Build 3 LangGraph + Postgres + HITL | [`app/graph/`](app/graph/) | 04 | done |
 | 2.4 Build 4 CrewAI Crew + Flow | [`weeks/week2/crewai/`](weeks/week2/crewai/COMPARISON.md) | 05 | done |
-| 2.5 MCP server + 3 clients | [`app/mcp_server/`](app/mcp_server/), [`docs/mcp_client_tests.md`](docs/mcp_client_tests.md) | 06 | built, Claude Desktop test open |
+| 2.5 MCP server + 3 clients | [`app/mcp_server/`](app/mcp_server/), [`docs/mcp_client_tests.md`](docs/mcp_client_tests.md) | 06 | done |
 | 2.6 Orchestration comparison | [`docs/comparisons/week2_orchestration.md`](docs/comparisons/week2_orchestration.md) | 05/06 | done |
 | 3.1 Testing pyramid & threat model | `docs/notes/week3_theory.md` | 07 | planned |
 | 3.3 Build 5 eval suite | `evals/` | 07 | planned |

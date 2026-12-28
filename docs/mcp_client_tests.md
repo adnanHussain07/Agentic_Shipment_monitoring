@@ -7,7 +7,7 @@ Curriculum 2.5. The server is [`app/mcp_server/`](../app/mcp_server/), ready con
 |---|---|---|---|
 | MCP Inspector 2.21.0 (its CLI) | stdio and HTTP | `2025-11-25` | Passed on 2026-12-28 |
 | Claude Code 2.1.358 | stdio | `2026-07-28` | Passed on 2026-12-28 |
-| Claude Desktop | stdio | – | **Not tested yet**, needs a person. Steps below |
+| Claude Desktop | stdio | Not recorded | Passed on 2026-12-28, by hand |
 
 The first two speak different versions of the protocol, and one server answers both.
 
@@ -82,9 +82,20 @@ because it knows today's date and not that the fixtures are from early 2026.
    it and set the real path of this repository. If `uv` isn't found, use its full path (`where uv`).
 3. Quit Claude Desktop from the tray icon and start it again.
 4. Check that `shipment-desk` is running under Settings, Developer, and lists three tools without `notify_customer`.
-5. Ask: "Get the history of shipment SH-0001 and check the customs calendar for DE on 2026-01-01. Is the hold expected?"
+5. Ask: "Use the shipment tools to get the history of SH-0002, then check the customs calendar for its country and date. Is the
+   hold explained?"
 6. Ask for SH-9999 too. It should explain that the shipment doesn't exist.
-7. Add screenshots of steps 4 and 5 here, fill in the table at the top, and set row 2.5b in
-   [`PROGRESS.md`](PROGRESS.md) to Done.
 
 If it doesn't connect, look in the `logs` folder next to the config file.
+
+What we saw on 2026-12-28, with the server added under the name `shipdesk`:
+
+| Check | Result |
+|---|---|
+| Tools | Three: `check_customs_calendar`, `get_shipment_history`, `ingest_exception_event`. No `notify_customer` |
+| SH-0002 | It called both read tools and answered that the holiday in China on 2026-02-17 explains the hold. It also pointed out that there are no scans after it |
+| Unknown SH-9999 (step 6) | No result recorded for this client. The Inspector covers it above |
+
+![The three tools Claude Desktop lists](local_mcp_tool_list.png)
+
+![Claude Desktop calls both read tools for SH-0002](local_mcp_toolCall_claudeDesktop.png)
