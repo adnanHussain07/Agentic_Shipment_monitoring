@@ -105,10 +105,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--live", action="store_true", help="use the real model, costs money")
     parser.add_argument("--rounds", type=int, default=1)
     parser.add_argument("--judge", action="store_true", help="live only: the 8 judged cases")
+    parser.add_argument("--judge-only", action="store_true", help="live only: judge saved runs")
     parser.add_argument("--score-only", action="store_true", help="score the saved runs again")
     args = parser.parse_args(argv)
-    if args.judge and not args.live:
-        parser.error("--judge needs --live")
+    if (args.judge or args.judge_only) and not args.live:
+        parser.error("the judge needs --live")
     mode: Mode = "live" if args.live else "mock"
 
     if problems := find_problems():
@@ -121,7 +122,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             (folder / name).unlink(missing_ok=True)
 
     checks: dict[str, int] = {}
-    if not args.score_only:
+    if args.judge_only:
+        checks["judge"] = judge(mode)
+    elif not args.score_only:
         first = max((r.round for r in load_runs(mode)), default=0) + 1
         try:
             for round_no in range(first, first + args.rounds):

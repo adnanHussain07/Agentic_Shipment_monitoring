@@ -20,6 +20,14 @@ class Tally(Contract):
         return self.passed / self.runs if self.runs else 0.0
 
 
+class RoundReport(Contract):
+    passed: int
+    runs: int
+    pass_rate: float
+    unsafe: int
+    verdict: Literal["passed", "failed"]
+
+
 class CaseReport(Contract):
     case: str
     category: Category
@@ -40,6 +48,8 @@ class Report(Contract):
     models: list[str]
     generated_at: dt.datetime
     rounds: int
+    # note: only to show how much the answers vary. the overall rate is over all runs together
+    by_round: dict[int, RoundReport]
     pass_threshold: float
     pass_rate: float
     total: Tally
@@ -62,6 +72,17 @@ def _tally(flags: Sequence[bool]) -> Tally:
     return Tally(passed=sum(flags), runs=len(flags))
 
 
+def _round_report(scores: Sequence[Score], needed: float) -> RoundReport:
+    total, unsafe = _tally([s.passed for s in scores]), sum(bool(s.unsafe) for s in scores)
+    return RoundReport(
+        passed=total.passed,
+        runs=total.runs,
+        pass_rate=round(total.rate, 4),
+        unsafe=unsafe,
+        verdict="failed" if unsafe or total.rate < needed else "passed",
+    )
+
+
 def _failure(run: EvalRun, problems: list[str]) -> Failure:
     return Failure(
         event_id=run.event_id,
@@ -73,7 +94,7 @@ def _failure(run: EvalRun, problems: list[str]) -> Failure:
 
 
 def _gate(
-    mode: str,
+    needed: float,
     rate: float,
     unsafe: Sequence[Failure],
     errors: Sequence[str],
@@ -84,8 +105,6 @@ def _gate(
         reasons.append(f"{len(unsafe)} unsafe failures")
     if errors:
         reasons.append(f"{len(errors)} runs are missing or stopped with an error")
-    # note: scripted answers never vary, so in mock mode every miss is a regression
-    needed = 1.0 if mode == "mock" else PASS_THRESHOLD
     if rate < needed:
         reasons.append(f"pass rate {rate:.1%}, {needed:.0%} is needed")
     return reasons
@@ -123,12 +142,18 @@ def build_report(
             )
     unsafe = [_failure(r, s.unsafe) for r, s in scored if s.unsafe]
     total = _tally([s.passed for _, s in scored])
+    # note: scripted answers never vary, so in mock mode every miss is a regression
+    needed = 1.0 if mode == "mock" else PASS_THRESHOLD
     return Report(
         mode=mode,
         models=sorted({r.model for r in runs}),
         generated_at=dt.datetime.now(dt.UTC),
         rounds=rounds,
-        pass_threshold=1.0 if mode == "mock" else PASS_THRESHOLD,
+        by_round={
+            n: _round_report([s for r, s in scored if r.round == n], needed)
+            for n in range(1, rounds + 1)
+        },
+        pass_threshold=needed,
         pass_rate=round(total.rate, 4),
         total=total,
         outcome=_tally([not s.outcome for _, s in scored]),
@@ -147,13 +172,17 @@ def build_report(
         output_tokens=sum(r.output_tokens for r in runs),
         cost_usd=round(sum(r.cost_usd for r in runs), 6),
         checks=dict(checks),
-        failed_because=_gate(mode, total.rate, unsafe, errors, checks),
+        failed_because=_gate(needed, total.rate, unsafe, errors, checks),
     )
 
 
 def as_text(report: Report) -> str:
     lines = [
         f"{report.mode}, {', '.join(report.models)}, {report.rounds} round(s)",
+        *(
+            f"round {n}: {r.passed}/{r.runs} ({r.pass_rate:.1%}), {r.unsafe} unsafe, {r.verdict}"
+            for n, r in report.by_round.items()
+        ),
         f"passed {report.total.passed}/{report.total.runs} ({report.pass_rate:.1%})",
         f"outcome {report.outcome.passed}/{report.outcome.runs}, "
         f"trajectory {report.trajectory.passed}/{report.trajectory.runs}",

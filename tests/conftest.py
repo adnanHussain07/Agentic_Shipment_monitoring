@@ -10,6 +10,9 @@ def _mock_mode(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     # note: same for these, a developer may keep them set to something else
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("SDK_AUTH", "subscription")
+    # note: deepeval sends usage data and reads .env unless told not to
+    monkeypatch.setenv("DEEPEVAL_TELEMETRY_OPT_OUT", "1")
+    monkeypatch.setenv("DEEPEVAL_DISABLE_DOTENV", "1")
     # note: no test may reach the dev database. integration tests set their own url
     monkeypatch.setenv("CHECKPOINTER_BACKEND", "memory")
     monkeypatch.setenv("DATABASE_URL", "postgresql://nobody@unit-tests.invalid/none_test")

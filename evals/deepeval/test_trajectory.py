@@ -1,15 +1,13 @@
 """Did the run call the right tools, in order, with the right arguments?"""
 
-from typing import Any
-
 import pytest
 from deepeval.evaluate import assert_test
-from deepeval.metrics import BaseMetric, TaskCompletionMetric, ToolCorrectnessMetric
-from deepeval.test_case import LLMTestCase, ToolCall, ToolCallParams
+from deepeval.metrics import BaseMetric, ToolCorrectnessMetric
+from deepeval.test_case import ToolCall, ToolCallParams
 from shipdesk_core.settings import Settings
 
 from evals.cases import GoldenCase, load_cases
-from evals.judge import Judgement, MeteredJudge, NoJudge, describe_task, save_judgement
+from evals.judge import MeteredJudge, NoJudge, as_test_case, judge_run, save_judgement
 from evals.record import EvalRun, open_ledger
 
 CASES = list(load_cases().values())
@@ -19,16 +17,6 @@ Runs = dict[str, list[EvalRun]]
 
 def case_id(case: GoldenCase) -> str:
     return f"{case.event_id}-{case.case}"
-
-
-def as_test_case(case: GoldenCase, run: EvalRun, **more: Any) -> LLMTestCase:
-    assert run.result is not None, run.error
-    return LLMTestCase(
-        input=describe_task(case),
-        actual_output=run.result.model_dump_json(),
-        tools_called=[ToolCall(name=s.name, input_parameters=s.input) for s in run.steps],
-        **more,
-    )
 
 
 @pytest.mark.parametrize("case", CASES, ids=case_id)
@@ -66,17 +54,4 @@ def test_task_completion(case: GoldenCase, runs: Runs) -> None:
     run = runs[case.event_id][-1]
     settings = Settings()
     judge = MeteredJudge(settings, open_ledger(settings), run.run_id)
-    metric = TaskCompletionMetric(task=describe_task(case), model=judge, async_mode=False)
-    metric.measure(as_test_case(case, run), _show_indicator=False)
-    assert metric.score is not None
-    save_judgement(
-        Judgement(
-            event_id=case.event_id,
-            round=run.round,
-            run_id=run.run_id,
-            model=settings.model_judge,
-            score=metric.score,
-            reason=metric.reason or "",
-        ),
-        run,
-    )
+    save_judgement(judge_run(case, run, judge), run)

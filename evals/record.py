@@ -6,19 +6,29 @@ import time
 import uuid
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Final, Literal
+from typing import Final, Literal
 
 from pydantic import Field, JsonValue
-from shipdesk_core.answers import ReviewReason
+from shipdesk_core.answers import LookupCall, ReviewReason
 from shipdesk_core.benchmark import metered_client
 from shipdesk_core.metering import CallRecord, Ledger
 from shipdesk_core.paths import repo_root
-from shipdesk_core.schemas import Action, Contract, ExceptionEvent, TriageResult
+from shipdesk_core.schemas import (
+    Action,
+    Contract,
+    ExceptionEvent,
+    NotificationReceipt,
+    NotifyCustomerInput,
+    ToolError,
+    TriageResult,
+)
 from shipdesk_core.settings import Settings
 from shipdesk_core.strict import SUBMIT_TOOL
+from shipdesk_core.tools import ToolOutcome
 
 from app.graph.checkpointer import open_persistence
 from app.graph.runner import TriageRunner
+from app.tools.gateway import ToolGateway
 from app.tools.mcp_client import open_tools
 
 REPORTS: Final = repo_root() / "evals" / "reports"
@@ -32,6 +42,8 @@ class Step(Contract):
     name: str
     input: dict[str, JsonValue]
     is_error: bool
+    # note: what the model got back. none in the runs of round 1, they were saved without it
+    result: str | None = None
 
 
 class EvalRun(Contract):
@@ -68,7 +80,31 @@ def open_ledger(settings: Settings) -> Ledger:
     return Ledger(path, max_requests=MAX_REQUESTS, max_usd=MAX_USD)
 
 
-def _with_turns(lookups: Sequence[Any], calls: Sequence[CallRecord]) -> list[Step]:
+class RecordingTools:
+    """Keeps every result, because the graph only saves which lookups it made."""
+
+    def __init__(self, tools: ToolGateway) -> None:
+        self._tools = tools
+        self.results: list[tuple[str, object, str]] = []
+
+    def lookup(self, name: str, tool_input: object) -> ToolOutcome:
+        outcome = self._tools.lookup(name, tool_input)
+        self.results.append((name, tool_input, outcome.model_dump_json()))
+        return outcome
+
+    def notify(self, request: NotifyCustomerInput) -> NotificationReceipt | ToolError:
+        return self._tools.notify(request)
+
+    def take(self, name: str, tool_input: object) -> str | None:
+        # note: a refused tool never got here, so its lookup has no result
+        if self.results and self.results[0][:2] == (name, tool_input):
+            return self.results.pop(0)[2]
+        return None
+
+
+def _with_turns(
+    lookups: Sequence[LookupCall], calls: Sequence[CallRecord], tools: RecordingTools
+) -> list[Step]:
     # note: the graph saves lookups in one flat list, the meter knows which reply asked for them
     turns = [
         turn
@@ -77,7 +113,13 @@ def _with_turns(lookups: Sequence[Any], calls: Sequence[CallRecord]) -> list[Ste
         if name != SUBMIT_TOOL["name"]
     ]
     return [
-        Step(turn=turn, name=c.name, input=c.input, is_error=c.is_error)
+        Step(
+            turn=turn,
+            name=c.name,
+            input=c.input,
+            is_error=c.is_error,
+            result=tools.take(c.name, c.input),
+        )
         for turn, c in zip(turns, lookups, strict=True)
     ]
 
@@ -88,6 +130,7 @@ def run_event(
     run_id = uuid.uuid4().hex
     before = len(ledger.records)
     view, error = None, None
+    steps: list[Step] = []
     started = time.perf_counter()
     try:
         client = metered_client(settings, ledger, run_id, "specialist")
@@ -96,7 +139,9 @@ def run_event(
             open_persistence(settings) as persistence,
             open_tools(settings, persistence.store) as tools,
         ):
-            view = TriageRunner(client, persistence, settings, tools).start(event, run_id)
+            recorder = RecordingTools(tools)
+            view = TriageRunner(client, persistence, settings, recorder).start(event, run_id)
+            steps = _with_turns(view.findings[0].lookups, ledger.records[before:], recorder)
     except Exception as exc:
         # note: a failed run has to show up in the report, not disappear from it
         error = f"{type(exc).__name__}: {exc}"
@@ -111,7 +156,7 @@ def run_event(
         finished_at=dt.datetime.now(dt.UTC),
         result=view.result if view else None,
         review_reason=finding.review_reason if finding else None,
-        steps=_with_turns(finding.lookups, calls) if finding else [],
+        steps=steps,
         tainted=view.tainted if view else False,
         status=view.status if view else None,
         executed=view.execution.action if view and view.execution else None,
