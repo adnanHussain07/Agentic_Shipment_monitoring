@@ -3,19 +3,24 @@
 Curriculum 3.4. The exercise plants a bug, runs one triage, and asks for the cause using only the trace. If that isn't possible, the
 spans are missing something.
 
-**Result: the cause was found from the trace. Which side of the MCP connection it was on was not, because one attribute was missing. That
-attribute is added now, and `docs/traces/run-2.jsonl` is there to repeat the test.**
+**Result: the cause was found from the trace, in two blind tests. The first one found the changed value, but not on which side of the MCP
+connection it changed, because one attribute was missing. With that attribute added, the second one named the exact step.**
 
 ## How the test was isolated
 
-- The trace is [`run-1.jsonl`](traces/run-1.jsonl), one mock run with 17 spans. The file name is neutral, and a search of the file for words
-  such as "bug", "wrong" and "demo" found nothing.
-- A separate session investigated it in an empty folder outside the repository. It had the trace file and nothing else: no source code, no
-  docs, no git history, no other traces.
-- Its report is [`run-1-findings.md`](traces/run-1-findings.md), kept as it was written. The span IDs and line numbers in it were checked against the trace
-  afterwards, all of them match.
-- Limit: the report doesn't record what the session was told beforehand. This test is about explaining a wrong triage. Noticing one is the job
-  of the evals.
+Two separate sessions, one per trace, each in an empty folder outside the repository with only its trace file: no source code, no docs, no git
+history, no other traces.
+
+| | Trace | Report, kept as written |
+|---|---|---|
+| Run 1 | [`run-1.jsonl`](traces/run-1.jsonl) | [`run-1-findings.md`](traces/run-1-findings.md) |
+| Run 2, the same case with one attribute more | [`run-2.jsonl`](traces/run-2.jsonl) | [`run-2-findings.md`](traces/run-2-findings.md) |
+
+- Both are mock runs with 17 spans. The file names are neutral, and a search of the files for words such as "bug", "wrong" and "demo" found nothing.
+- The first session was told only this: the file is a trace of one triage run, the final verdict is wrong, find the root cause using only this file,
+  and don't look outside the folder. It wasn't told the expected verdict.
+- The span IDs and line numbers in both reports were checked against the traces afterwards, all of them match.
+- Limit: this tests explaining a wrong triage. Noticing one in the first place is the job of the evals.
 
 ## The symptom
 
@@ -36,10 +41,10 @@ answer was "holiday", and a genuine hold was dismissed as expected.
 | 5. The result comes back | both tool spans | `gen_ai.tool.call.result` | `"CN"`, `is_holiday: true` |
 | 6. The verdict | `invoke_agent regional_agent` | `shipdesk.triage.*` | false positive, `no_action` |
 
-The parent IDs and the shared `jsonrpc.request.id` show that these spans belong to one call. The report also rules out the agent's choice of
+The parent IDs and the shared `jsonrpc.request.id` show that these spans belong to one call. The first report also rules out the agent's choice of
 country, the shipment data, the calendar itself, the way back, routing, memory and injected text, each with the span that shows it.
 
-**Compared with the planted bug:** correct. The exercise replaces the country code between the agent's tool span and the MCP client
+**Compared with the planted bug:** correct, as far as run 1 could show. The exercise replaces the country code between the agent's tool span and the MCP client
 (`WrongCountry` in `observability/inject_bug_demo.py`), which is between hops 2 and 3.
 
 ## What was missing
@@ -47,10 +52,11 @@ country, the shipment data, the calendar itself, the way back, routing, memory a
 Hop 3. Without it the trace can't say whether our client sent `CN` or the server changed it, and that decides which code to fix. The MCP SDK
 opens this span itself and records no arguments. Now it carries `gen_ai.tool.call.arguments` too, under the same redaction rule as the rest.
 
-The same case again, in [`run-2.jsonl`](traces/run-2.jsonl): `NL` at hop 2, **`CN` at hop 3**, `CN` at hop 4. So the value changes on our side, before it is sent.
-This was read by someone who knew the answer. A blind repeat with run 2 is still to be done.
+**Run 2 closes the gap.** `NL` at hop 2, **`CN` at hop 3**, `CN` at hop 4. The second session placed the change in our own service, in the code between
+`execute_tool check_customs_calendar` and its child `MCP send tools/call check_customs_calendar`, and ruled out the server. That is exactly where
+the bug is planted. It can't name the line of code, and no span could.
 
-The report lists more gaps. We left these as they are:
+The first report lists more gaps. We left these as they are:
 
 | Gap | Why |
 |---|---|
@@ -61,7 +67,7 @@ The report lists more gaps. We left these as they are:
 
 ## Would the right country have changed the verdict?
 
-The report couldn't tell, because the run was in mock mode. It would: the mock model of this exercise answers from the calendar result, and a
+Neither report could tell, because the runs were in mock mode. It would: the mock model of this exercise answers from the calendar result, and a
 test runs the case both ways. The case also ran live on `claude-haiku-5-5`, once each way:
 
 | | Without the bug | With the bug |
@@ -74,5 +80,5 @@ In that one live run the model didn't trust the result and asked for a person. T
 ## What to take from it
 
 - Record a value on both sides of every boundary it crosses. One side alone shows that something is wrong, but not where.
-- The result said `CN` next to a request for `NL`, and no code compared the two. A check that a result matches its request would have
-  stopped this run. It isn't built yet, see the open questions in [`PROGRESS.md`](PROGRESS.md).
+- The result said `CN` next to a request for `NL`, and no code compared the two. Both reports point this out. Phase 09 adds that check: a tool
+  result that doesn't match its request is rejected and the run goes to a person (decision 51 in [`PROGRESS.md`](PROGRESS.md)).
