@@ -18,6 +18,7 @@ from shipdesk_core.providers import require_anthropic
 from shipdesk_core.schemas import (
     CarrierId,
     ExceptionEvent,
+    ShipmentHistory,
     ToolError,
     TriageResult,
 )
@@ -25,6 +26,7 @@ from shipdesk_core.settings import Settings
 from shipdesk_core.specialists import SPECIALISTS, Specialist, event_prompt
 from shipdesk_core.strict import SUBMIT_TOOL
 from shipdesk_core.tools import ToolOutcome
+from shipdesk_core.untrusted import check_history, data_block
 
 from app.graph.state import (
     CarrierFinding,
@@ -39,6 +41,9 @@ from app.tools.gateway import ToolGateway
 from observability.instrumentation import agent_span, chat_span, record_triage, tool_span
 
 MAX_TURNS: Final = 8
+
+# note: why the code didn't accept a result, and the text for the person who gets the case
+Refusal = tuple[ReviewReason, str]
 
 ModelClient = Anthropic | MockAnthropic
 
@@ -87,7 +92,7 @@ def _traced_lookup(
     call: ToolUseBlock,
     tools: ToolGateway,
     settings: Settings,
-) -> tuple[ToolOutcome, list[str]]:
+) -> tuple[ToolOutcome, Refusal | None]:
     with tool_span(call.name, call.input, settings.capture_tool_io, call.id) as span:
         outcome = _lookup(specialist, call, tools)
         span.record(outcome)
@@ -95,14 +100,22 @@ def _traced_lookup(
         wrong = result_mismatch(event, call.name, call.input, outcome)
         if wrong:
             span.reject("tool_result_mismatch", wrong)
-        return outcome, wrong
+            detail = f"{call.name} answered for another {', '.join(wrong)} than was asked for"
+            return outcome, ("tool_result_mismatch", detail)
+        rules = check_history(event, outcome) if isinstance(outcome, ShipmentHistory) else []
+        if rules:
+            span.reject("injection_detected", rules)
+            detail = f"a scan note of {call.input.get('shipment_id')} matched: {', '.join(rules)}"
+            return outcome, ("injection_detected", detail)
+        return outcome, None
 
 
 def _tool_result(call: ToolUseBlock, outcome: ToolOutcome) -> ToolResultBlockParam:
+    text = outcome.model_dump_json()
     return {
         "type": "tool_result",
         "tool_use_id": call.id,
-        "content": outcome.model_dump_json(),
+        "content": data_block(text) if isinstance(outcome, ShipmentHistory) else text,
         "is_error": isinstance(outcome, ToolError),
     }
 
@@ -137,7 +150,7 @@ def triage(
     messages = [_first_message(event, priors)]
     model = settings.model_for("strong")
 
-    def finish(outcome: TriageResult | tuple[ReviewReason, str]) -> Answer:
+    def finish(outcome: TriageResult | Refusal) -> Answer:
         if isinstance(outcome, TriageResult):
             return Answer(outcome, lookups, usage, tainted, None)
         reason, detail = outcome
@@ -170,14 +183,13 @@ def triage(
             if call.name == SUBMIT_TOOL["name"]:
                 results.append(_tool_result(call, _SUBMIT_ALONE))
                 continue
-            outcome, wrong = _traced_lookup(specialist, event, call, tools, settings)
+            outcome, refusal = _traced_lookup(specialist, event, call, tools, settings)
             # note: a rejected result is no evidence either
-            failed = isinstance(outcome, ToolError) or bool(wrong)
+            failed = isinstance(outcome, ToolError) or refusal is not None
             lookups.append(LookupCall(name=call.name, input=call.input, is_error=failed))
-            if wrong:
-                fields = ", ".join(wrong)
-                detail = f"{call.name} answered for another {fields} than was asked for"
-                return finish(("tool_result_mismatch", detail))
+            if refusal:
+                # note: no retry, and the model never gets this result
+                return finish(refusal)
             tainted = tainted or is_untrusted(outcome)
             results.append(_tool_result(call, outcome))
         # note: send back every block, the api wants the thinking blocks too

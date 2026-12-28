@@ -40,5 +40,5 @@ def test_the_wrong_answer_is_stopped_and_shows_in_the_trace(
     assert (asked, sent, received) == ("NL", "CN", "CN")
     rejected = spans["execute_tool check_customs_calendar"]["attributes"]
     assert rejected["error.type"] == "tool_result_mismatch"
-    assert list(rejected["shipdesk.tool.rejected_fields"]) == ["country_code"]
+    assert list(rejected["shipdesk.tool.rejected_because"]) == ["country_code"]
     assert len({show_trace.trace_id(s) for s in show_trace.read_spans(tmp_path / "a.jsonl")}) == 1

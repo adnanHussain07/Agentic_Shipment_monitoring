@@ -19,6 +19,7 @@ from app.graph.supervisor import ROUTES, route_to_carrier
 from app.storage import CaseStore, SqliteDatabase
 from app.tools.gateway import InProcessTools
 from tests.graph_helpers import (
+    ANSWERED,
     EVENTS,
     SCRIPTS,
     RecordingMessages,
@@ -56,7 +57,7 @@ def test_every_carrier_has_a_route_and_a_specialist() -> None:
     assert set(ROUTES) == set(SPECIALISTS) == set(get_args(CarrierId))
 
 
-@pytest.mark.parametrize("script", SCRIPTS.values(), ids=SCRIPTS.keys())
+@pytest.mark.parametrize("script", ANSWERED.values(), ids=ANSWERED.keys())
 def test_each_specialist_returns_the_scripted_answer(script: MockScript) -> None:
     assert script.event_id
     messages = RecordingMessages()

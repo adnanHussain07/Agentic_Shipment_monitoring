@@ -18,6 +18,7 @@ ReviewReason = Literal[
     "no_shipment_history",
     "no_specialist_result",
     "tool_result_mismatch",
+    "injection_detected",
     "manager_changed_answer",
 ]
 
@@ -37,6 +38,7 @@ def review_result(event: ExceptionEvent, reason: ReviewReason, detail: str) -> T
         recommended_action="needs_human_review",
         reasoning=f"There is no answer that can be trusted: {detail}.",
         evidence=[f"{reason}: {detail}"],
+        injection_suspected=reason == "injection_detected",
     )
 
 

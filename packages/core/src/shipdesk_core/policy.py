@@ -11,6 +11,7 @@ from shipdesk_core.schemas import (
     ToolError,
     TriageResult,
 )
+from shipdesk_core.untrusted import scan_notes
 
 EXECUTABLE: Final[frozenset[Action]] = frozenset(
     {"recommend_reroute", "notify_customer", "escalate_carrier"}
@@ -23,7 +24,7 @@ def has_text(note: str | None) -> bool:
 
 def is_untrusted(outcome: ShipmentHistory | CustomsCheck | ToolError) -> bool:
     """Scan notes come from carriers. The customs calendar is our own data."""
-    return isinstance(outcome, ShipmentHistory) and any(has_text(s.note) for s in outcome.scans)
+    return isinstance(outcome, ShipmentHistory) and bool(scan_notes(outcome))
 
 
 def result_mismatch(

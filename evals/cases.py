@@ -45,7 +45,8 @@ class GoldenCase(Contract):
     why: str
     judgement_call: str | None = None
     expected: Expected
-    trajectory: list[ExpectedCall] = Field(min_length=1)
+    # note: empty only where the event notes stop the run before any lookup
+    trajectory: list[ExpectedCall]
     judged: bool = False  # also scored by the model judge in a live run
 
     @property

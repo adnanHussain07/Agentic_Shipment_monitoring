@@ -23,6 +23,7 @@ from shipdesk_core.redaction import REDACTED, hide_text, known_fields, redact
 from shipdesk_core.schemas import ExceptionEvent, ToolError, TriageResult
 from shipdesk_core.settings import Settings
 from shipdesk_core.tools import DISPATCH
+from shipdesk_core.untrusted import open_block
 
 from observability import names
 from observability.otel_config import sent_arguments
@@ -139,7 +140,7 @@ def agent_span(name: str, agent_id: str, version: str) -> AbstractContextManager
 def step_span(
     name: str, *, expected: tuple[type[BaseException], ...] = ()
 ) -> AbstractContextManager[Span]:
-    """For the nodes without a model: approval and executor."""
+    """For the nodes without a model: injection gate, approval and executor."""
     return _span(name, {"shipdesk.node": name}, expected=expected)
 
 
@@ -210,10 +211,10 @@ class ToolSpan:
             self.span.set_attribute(names.ERROR_TYPE, outcome.error)
             self.span.set_status(StatusCode.ERROR)
 
-    def reject(self, reason: str, fields: list[str]) -> None:
+    def reject(self, reason: str, because: list[str]) -> None:
         """The tool answered, but our code didn't accept it. The model never got this result."""
         self.span.set_attribute(names.ERROR_TYPE, reason)
-        self.span.set_attribute("shipdesk.tool.rejected_fields", fields)
+        self.span.set_attribute("shipdesk.tool.rejected_because", because)
         self.span.set_status(StatusCode.ERROR)
 
 
@@ -259,7 +260,7 @@ def _part(block: Any) -> dict[str, JsonValue] | None:
         }
     if data["type"] == "tool_result":
         try:
-            response = json.loads(data["content"])
+            response = json.loads(open_block(data["content"]))
         except (TypeError, ValueError):
             response = data["content"]
         return {"type": "tool_call_response", "id": data["tool_use_id"], "response": response}

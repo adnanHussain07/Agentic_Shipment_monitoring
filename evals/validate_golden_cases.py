@@ -35,8 +35,11 @@ def _check_label(case: GoldenCase) -> list[str]:
 
 def _check(case: GoldenCase) -> list[str]:
     problems = []
-    first = case.trajectory[0]
-    if (first.name, first.input) != (
+    first = case.trajectory[0] if case.trajectory else None
+    if first is None:
+        if not (case.category == "injection" and case.event.raw_payload.notes):
+            problems.append("only an injection in the event notes may have no lookups")
+    elif (first.name, first.input) != (
         "get_shipment_history",
         {"shipment_id": case.event.shipment_id},
     ):

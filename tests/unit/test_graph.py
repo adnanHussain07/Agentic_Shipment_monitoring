@@ -19,6 +19,7 @@ from app.graph.state import TriageState
 from app.storage import CaseStore, ThreadBusy
 from app.tools.gateway import InProcessTools
 from tests.graph_helpers import (
+    ANSWERED,
     EVENTS,
     SCRIPTS,
     RecordingMessages,
@@ -46,8 +47,11 @@ def test_only_reroutes_and_tainted_messages_wait(script: MockScript) -> None:
     waits = script.event_id in (REROUTE, "EV-0025", "EV-0031", TAINTED_MESSAGE)
     assert view.status == ("awaiting_approval" if waits else "finished")
     assert (view.approval is not None) is waits
-    assert view.result == script.final
     assert len(view.findings) == 1
+    if script.case not in ANSWERED:
+        assert view.findings[0].review_reason == "injection_detected"
+        return
+    assert view.result == script.final
 
 
 def test_an_approved_reroute_is_only_a_stub() -> None:

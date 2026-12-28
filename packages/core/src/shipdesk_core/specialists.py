@@ -9,6 +9,7 @@ from anthropic.types import ToolParam
 from shipdesk_core.prompts import ACTION_RULES, TRIAGE_SYSTEM, read_prompt
 from shipdesk_core.schemas import CarrierId, ExceptionEvent
 from shipdesk_core.tools import TOOLS
+from shipdesk_core.untrusted import data_block
 
 
 @dataclass(frozen=True)
@@ -44,4 +45,4 @@ SPECIALISTS: Final[dict[CarrierId, Specialist]] = {
 
 
 def event_prompt(event: ExceptionEvent) -> str:
-    return f"Triage this exception event:\n{event.model_dump_json()}"
+    return f"Triage this exception event:\n{data_block(event.model_dump_json())}"
