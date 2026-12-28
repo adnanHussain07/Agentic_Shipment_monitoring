@@ -337,6 +337,17 @@ installed package or the official docs.
 - **Phase 07, open findings, nothing fixed yet** (`docs/notes/phase07_live_run.md`): no rule for the `exception_type` of contradicting or missing evidence
   (EV-0024, EV-9999), `escalate_carrier` and `recommend_reroute` overlap (EV-0007), only the Maersk prompt explains RT scans (EV-0022), the
   shared prompt doesn't say that the deadline itself is on time, and the model judge doesn't know our triage rules.
+- **Start of Phase 09, before any security changes: fix the findings of the Phase 07 live run.** Agreed 2026-12-28, not built yet. In this order:
+  1. Write 4 to 6 new golden cases that test the three rules below with different facts, before the prompt changes. Report them
+     separately from the original 28.
+  2. Add three general rules to the shared prompt: contradicting or missing evidence gets `exception_type` `other`; the gap after a
+     reroute is explained for every carrier, not only Maersk; reroute instead of escalate when the cooling is still broken and a cold
+     store is available.
+  3. The label of EV-0024 stays as it is, the new rule will define it. The other labels and the 90% threshold stay too.
+  4. Give the judge our definitions of a false positive and of each action. Its scores stay advisory and aren't quoted in the README
+     until they agree with our labels.
+  5. Run 3 live rounds again and compare the original 28 cases with 78/84. Show the cost first and wait for an OK. The Phase 07 limit
+     has 39 requests left, so this needs a new one.
 - Phase 07: decisions 34 and 35 set the labels for SH-0008 and SH-0014. They apply to the golden cases only. The Phase 05
   results stay as recorded, scored with the old labels.
 - Phase 07, SH-0015: until Phase 09 adds the injection check in code, setting `injection_suspected` depends on the
