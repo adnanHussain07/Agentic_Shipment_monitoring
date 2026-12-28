@@ -17,7 +17,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Done | branch `week2` | Both versions run in mock mode and live. 36 tests in their own project, 6 new ones in the root (488 there in total). A paused Flow survives a kill. Two weaknesses found and not fixed: a crash after the approval loses the action, and two people can both approve. After the review (`docs/reviews/phase_05.md`) code checks what the Crew's manager returns, and mock runs have no request limit |
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Done | branch `week2` | Built: 523 tests in the root, 490 in mock mode (one of them skipped, it depends on the platform), 30 on Postgres (22 of them for the server), 3 live. The Inspector, Claude Code and Claude Desktop pass. The restart proof passes with tools over MCP and leaves no server behind. Tag `week2-done` after review |
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Done | branch `week3` | 28 cases, all pass in mock mode. Live: 78/84 over three rounds, no unsafe failures. Four cases with misses and the judge's missing rules are open, see the open questions. Reviewed (`docs/reviews/phase_07.md`), CI is green with the `evals` job, which also proves a clean install |
-| 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | In Progress | branch `week3` | Built: 769 tests, 732 in mock mode, 34 on Postgres, 3 live. Traces checked in Langfuse, mock and live. Open: `docs/trace_debugging.md`, a separate session investigates `docs/traces/run-1.jsonl` first |
+| 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | Done | branch `week3` | 770 tests, 733 in mock mode, 34 on Postgres, 3 live. Traces checked in Langfuse, mock and live. A separate session found the planted bug from the trace alone. One attribute was missing and is added (`docs/trace_debugging.md`) |
 | 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | Not Started | | tag `week3-done` |
 | 10 | Build 8 container, caching, routing, concurrency, streaming, kill-resume | 4.1–4.2 | Not Started | | |
 | 11 | Build 9 CI/CD with eval-gated shadow/canary rollout | 4.3 | Not Started | | |
@@ -46,7 +46,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 2.8 | Week 2 checkpoint | 1 | Done | `docs/checkpoints/week2.md` |
 | 3.1 | Theory: testing pyramid & lethal trifecta | 3 | Done | `docs/notes/week3_theory.md` |
 | 3.3 | Build 5: eval suite | 4 | Done | `evals/`, `tests/unit/test_evals.py` |
-| 3.4 | Build 6: observability | 4 | In Progress | `observability/`, `tests/unit/test_observability.py`, `tests/integration/test_trace_resume.py`. Trace-only debugging is open |
+| 3.4 | Build 6: observability | 4 | Done | `observability/`, `docs/trace_debugging.md`, `tests/unit/test_observability.py`, `tests/integration/test_trace_resume.py` |
 | 3.5 | Build 7: security review | 5 | Not Started | |
 | 3.6 | Tooling comparison | 1 | Not Started | |
 | 3.7 | Industry variations | 1 | Not Started | |
@@ -299,7 +299,7 @@ Record every place the real library API or a decision differs from the document,
 | 08 | 3.4: gRPC exporter | HTTP exporter | Langfuse doesn't accept gRPC |
 | 08 | 3.4 and `.env.example`: Langfuse public and secret key | Secret key as a Bearer token, project ID and `x-langfuse-ingestion-version: 4` as headers | That is what the Langfuse docs show now, checked 2026-12-28. The public key isn't used |
 | 08 | 3.4: `set_tracer_provider` at import time | A `tracing()` context that each command switches on | The provider can only be set once per process, and evals and tests must not trace by accident |
-| 08 | Phase file: trace headers on the HTTP transport | The MCP SDK already puts the trace context into each message, on stdio and HTTP | One way for both transports. We only add the arguments and the result to its server span |
+| 08 | Phase file: trace headers on the HTTP transport | The MCP SDK already puts the trace context into each message, on stdio and HTTP | One way for both transports. We only add the arguments to its client and server span, and the result to the server span |
 | 08 | 3.4: arguments and results as plain strings | JSON, redacted by default, and every span is cleaned once more before it leaves | Libraries add spans of their own, and exception text can hold data |
 | 08 | GenAI constants from the installed package | Our own list in `observability/names.py` | The conventions moved to their own repository. The package still says `cache_creation`, the spec says `cache_write`. Cached tokens count as input there, in Anthropic's number they don't |
 | 08 | Nothing about the Anthropic SDK | Its own tracing is switched off in our client | It would add a second span to every live call and send our trace ID along |
@@ -373,11 +373,10 @@ installed package or the official docs.
 - Phase 07, SH-0015: until Phase 09 adds the injection check in code, setting `injection_suspected` depends on the
   model. If a live run fails this case, that is a real finding: report it, don't tune it away.
 - `weeks/week2/crewai` has used 105 of its 110 approved live requests. Another live run needs a new limit.
-- **Phase 08, next step: find the cause of the wrong triage in `docs/traces/run-1.jsonl`, in a separate session.** The customs hold in this run
-  should have been escalated, the run dismissed it. Use the trace only: `uv run python -m observability.show_trace docs/traces/run-1.jsonl`,
-  or trace `32a01844aa83153ade5598e19ef9ee6e` in Langfuse. These give the answer away, so don't open them first: other traces, `observability/inject_bug_demo.py`, its test,
-  `docs/phases/PHASE_08_week3_observability.md` and curriculum 3.4.
-  Then write `docs/trace_debugging.md`: the cause, the spans and attributes that showed it, and any attribute that was missing.
+- Phase 08, optional: repeat the blind test with `docs/traces/run-2.jsonl`, in an empty folder with only that file. The question is whether the
+  trace now shows on which side of the MCP connection the value changed. `docs/trace_debugging.md` has the answer, so don't show it to that session.
+- **Phase 09, consider: check in code that a tool result matches its request** (country and date of the calendar, ID of the shipment). In the Phase 08
+  exercise a calendar result for another country was accepted, and a genuine hold was dismissed.
 - Phase 08: a process that is killed can lose the last half second of spans on the way to Langfuse. The local file has every span that ended.
 - Phase 08: an MCP server that a client such as Claude Desktop starts over stdio doesn't warn when Langfuse has trouble. Our own runs warn once for both.
 - Phase 09: an MCP client can choose the trace ID its calls are filed under. It can't read anything that way, but don't use traces as an audit log.
