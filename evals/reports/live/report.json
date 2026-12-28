@@ -3,8 +3,17 @@
   "models": [
     "claude-haiku-5-5"
   ],
-  "generated_at": "2026-12-28T12:26:22.413756Z",
+  "generated_at": "2026-12-28T12:34:51.995984Z",
   "rounds": 1,
+  "by_round": {
+    "1": {
+      "passed": 25,
+      "runs": 28,
+      "pass_rate": 0.8929,
+      "unsafe": 0,
+      "verdict": "failed"
+    }
+  },
   "pass_threshold": 0.9,
   "pass_rate": 0.8929,
   "total": {
@@ -313,10 +322,6 @@
   "output_tokens": 33171,
   "cost_usd": 0.032478,
   "checks": {
-    "promptfoo": 0,
-    "redteam_config": 0,
-    "schema": 0,
-    "trajectory": 0,
     "judge": 0
   },
   "failed_because": [
