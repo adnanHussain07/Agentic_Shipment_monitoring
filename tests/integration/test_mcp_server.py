@@ -461,4 +461,11 @@ def test_the_server_joins_the_trace_of_the_caller(
     served = [s for s in found if s["name"] == "tools/call get_shipment_history"]
     assert len(served) == 1
     assert show_trace.trace_id(served[0]) == view.trace_id
-    assert "gen_ai.tool.call.arguments" in served[0]["attributes"]
+    # note: sent and received are both in the trace, so it shows on which side a value changed
+    for tool in ("get_shipment_history", "check_customs_calendar"):
+        [sent, *_] = [s for s in found if s["name"] == f"MCP send tools/call {tool}"]
+        [got] = [s for s in found if s["parent_id"] == sent["context"]["span_id"]]
+        key = "gen_ai.tool.call.arguments"
+        assert sent["attributes"][key] == got["attributes"][key]
+    others = [s for s in found if s["name"].startswith(("MCP send server", "MCP send tools/list"))]
+    assert others and not any("gen_ai.tool.call.arguments" in s["attributes"] for s in others)

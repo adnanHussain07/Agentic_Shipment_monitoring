@@ -24,6 +24,7 @@ from shipdesk_core.schemas import ExceptionEvent, ToolError, TriageResult
 from shipdesk_core.settings import Settings
 
 from observability import names
+from observability.otel_config import sent_arguments
 
 if TYPE_CHECKING:
     # note: a type only. the MCP server uses this module, and anthropic is slow to load
@@ -158,13 +159,22 @@ def _json(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, default=str)
 
 
-def _record_arguments(span: Span, arguments: object, capture: Capture) -> None:
+def _shown_arguments(arguments: object, capture: Capture) -> str | None:
     if capture == "off":
-        return
+        return None
     raw: JsonValue = json.loads(_json(arguments))
-    span.set_attribute(
-        names.TOOL_ARGUMENTS, _json(raw if capture == "full" else redact(codes_only(raw)))
-    )
+    return _json(raw if capture == "full" else redact(codes_only(raw)))
+
+
+def _record_arguments(span: Span, arguments: object, capture: Capture) -> None:
+    shown = _shown_arguments(arguments, capture)
+    if shown is not None:
+        span.set_attribute(names.TOOL_ARGUMENTS, shown)
+
+
+def sending(arguments: object, capture: Capture) -> AbstractContextManager[None]:
+    """What our MCP client puts on the wire, to compare with what the server received."""
+    return sent_arguments(_shown_arguments(arguments, capture))
 
 
 def _record_result(span: Span, tool_name: str, result: JsonValue, capture: Capture) -> None:

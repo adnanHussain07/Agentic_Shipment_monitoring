@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from anthropic.types import TextBlock
 from mcp import Client
+from opentelemetry import trace
 from pydantic import SecretStr
 from shipdesk_core.metering import Ledger
 from shipdesk_core.paths import repo_root
@@ -446,3 +447,26 @@ def test_the_viewer_prints_a_tree(capsys: pytest.CaptureFixture[str]) -> None:
     assert view.trace_id in out
     assert "\n  invoke_agent dhl_agent" in out and "\n    execute_tool" in out
     assert show_trace.main([path, "0" * 32]) == 1
+
+
+def test_the_sent_arguments_follow_the_same_rules() -> None:
+    def send(capture: instrumentation.Capture) -> dict[str, Any]:
+        settings = Settings()
+        settings.trace_jsonl_path.unlink(missing_ok=True)
+        arguments = {"shipment_id": "SH-0003", "country_code": RAW_NOTE}
+        with (
+            tracing(settings),
+            instrumentation.sending(arguments, capture),
+            trace.get_tracer("mcp").start_as_current_span(
+                "send", kind=trace.SpanKind.CLIENT, attributes={names.MCP_METHOD: "tools/call"}
+            ),
+        ):
+            pass
+        [span] = spans()
+        return dict(span["attributes"])
+
+    assert json.loads(send("redacted")[names.TOOL_ARGUMENTS]) == {
+        "shipment_id": "SH-0003",
+        "country_code": "[REDACTED]",
+    }
+    assert names.TOOL_ARGUMENTS not in send("off")

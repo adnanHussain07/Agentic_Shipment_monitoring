@@ -33,6 +33,8 @@ TOOL_CALL_ID: Final = "gen_ai.tool.call.id"
 TOOL_ARGUMENTS: Final = "gen_ai.tool.call.arguments"
 TOOL_RESULT: Final = "gen_ai.tool.call.result"
 
+MCP_METHOD: Final = "mcp.method.name"
+
 ERROR_TYPE: Final = "error.type"
 # note: not in the conventions, langfuse reads it
 COST: Final = "gen_ai.usage.cost"

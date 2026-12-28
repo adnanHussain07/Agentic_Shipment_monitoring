@@ -11,7 +11,7 @@ from typing import IO, Final
 from urllib.parse import urlsplit
 
 from opentelemetry import trace
-from opentelemetry.context import Context
+from opentelemetry.context import Context, attach, create_key, detach, get_value, set_value
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan, Span, SpanProcessor, TracerProvider
 from opentelemetry.sdk.trace.export import (
@@ -20,7 +20,7 @@ from opentelemetry.sdk.trace.export import (
     SpanExporter,
     SpanExportResult,
 )
-from opentelemetry.trace import Status
+from opentelemetry.trace import SpanKind, Status
 from opentelemetry.util.types import Attributes, AttributeValue
 from shipdesk_core.redaction import redact_text
 from shipdesk_core.settings import Settings
@@ -147,6 +147,19 @@ class SafeExporter(SpanExporter):
         self._inner.shutdown()
 
 
+_SENT_ARGUMENTS: Final = create_key("shipdesk-sent-arguments")
+
+
+@contextmanager
+def sent_arguments(arguments: str | None) -> Iterator[None]:
+    """The MCP SDK opens the span of a request itself, so leave the arguments where it starts."""
+    token = attach(set_value(_SENT_ARGUMENTS, arguments))
+    try:
+        yield
+    finally:
+        detach(token)
+
+
 class _Switch(SpanProcessor):
     """OpenTelemetry takes a provider only once per process, so what is behind it changes."""
 
@@ -160,6 +173,11 @@ class _Switch(SpanProcessor):
             run = parent.attributes.get(names.CONVERSATION_ID)
             if run is not None:
                 span.set_attribute(names.CONVERSATION_ID, run)
+        sent = get_value(_SENT_ARGUMENTS, parent_context)
+        # note: connecting and listing tools happen inside the same call, they have no arguments
+        method = (span.attributes or {}).get(names.MCP_METHOD)
+        if isinstance(sent, str) and method == "tools/call" and span.kind is SpanKind.CLIENT:
+            span.set_attribute(names.TOOL_ARGUMENTS, sent)
 
     def on_end(self, span: ReadableSpan) -> None:
         for target in self.targets:

@@ -30,6 +30,7 @@ from app.mcp_server.errors import unavailable
 from app.mcp_server.roles import ROLE_SCOPES, Role
 from app.storage import CaseStore
 from app.tools.gateway import InProcessTools, ToolGateway
+from observability.instrumentation import sending
 from observability.otel_config import tracing_is_on
 
 logger = logging.getLogger(__name__)
@@ -170,7 +171,8 @@ class _Session:
             connection: _Connection | None = None
             try:
                 connection = self._connection()
-                return connection.call(name, arguments)
+                with sending(arguments, self._settings.capture_tool_io):
+                    return connection.call(name, arguments)
             except Exception as exc:
                 # note: type only, the text could hold a url, a path or a token
                 logger.warning("MCP call %s failed: %s", name, type(exc).__name__)
