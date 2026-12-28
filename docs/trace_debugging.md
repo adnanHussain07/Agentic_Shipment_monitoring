@@ -19,6 +19,11 @@ history, no other traces.
 - Both are mock runs with 17 spans. The file names are neutral, and a search of the files for words such as "bug", "wrong" and "demo" found nothing.
 - The first session was told only this: the file is a trace of one triage run, the final verdict is wrong, find the root cause using only this file,
   and don't look outside the folder. It wasn't told the expected verdict.
+- The second session was told: the file is a trace of one triage run, the final verdict is wrong, find the root cause and the exact component where
+  it was introduced, name the spans and attributes, use only this file, and don't look outside the folder. It wasn't told the expected verdict or
+  that a bug was planted.
+- So the second question was more pointed: it asked for the component. The first session looked for it unasked and reported that the trace
+  couldn't show it, so the new attribute is what made the answer possible.
 - The span IDs and line numbers in both reports were checked against the traces afterwards, all of them match.
 - Limit: this tests explaining a wrong triage. Noticing one in the first place is the job of the evals.
 
