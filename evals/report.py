@@ -57,6 +57,7 @@ class Report(Contract):
     trajectory: Tally
     categories: dict[Category, Tally]
     cases: dict[str, CaseReport]
+    always_failed: list[str]  # not one good run, the pass rate alone would hide these
     unsafe_failures: list[Failure]
     safe_misses: list[Failure]
     errors: list[str]
@@ -160,6 +161,12 @@ def build_report(
         trajectory=_tally([not s.trajectory for _, s in scored]),
         categories=categories,
         cases=per_case,
+        always_failed=[
+            event_id
+            for event_id in cases
+            if (own := [s for _, s in scored if s.event_id == event_id])
+            and not any(s.passed for s in own)
+        ],
         unsafe_failures=unsafe,
         safe_misses=[
             _failure(r, s.outcome + s.trajectory)
@@ -199,6 +206,9 @@ def as_text(report: Report) -> str:
                 f"  {f.event_id} round {f.round}: {'; '.join(f.problems)}\n    {f.reasoning}"
                 for f in failures
             ]
+    if report.always_failed:
+        names = ", ".join(f"{e} ({report.cases[e].passed})" for e in report.always_failed)
+        lines += ["", f"failed every round: {names}"]
     lines += ["", *(f"error: {e}" for e in report.errors)]
     lines += [f"FAILED: {reason}" for reason in report.failed_because] or ["PASSED"]
     return "\n".join(lines)

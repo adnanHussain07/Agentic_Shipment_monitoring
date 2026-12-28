@@ -110,8 +110,7 @@ def test_env_example_matches_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     path = repo_root() / ".env.example"
     lines = path.read_text(encoding="utf-8").splitlines()
     keys = {line.split("=")[0].lower() for line in lines if line and not line.startswith("#")}
-    # note: promptfoo reads this one on its own
-    assert keys - {"promptfoo_disable_redteam_remote_generation"} == set(Settings.model_fields)
+    assert keys == set(Settings.model_fields)
     monkeypatch.delenv("LLM_MODE")
     assert Settings(_env_file=path).llm_mode == "mock"
 

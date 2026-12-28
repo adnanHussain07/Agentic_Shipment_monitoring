@@ -3,11 +3,8 @@
 import argparse
 import json
 import os
-import shutil
-import subprocess
 import sys
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import Final, Literal
 
 from shipdesk_core.paths import repo_root
@@ -15,18 +12,17 @@ from shipdesk_core.paths import repo_root
 from evals.cases import load_cases
 from evals.record import load_runs, results_dir
 from evals.report import as_text, build_report
+from evals.tools import PROMPTFOO_DIR, ToolMissing, finish, promptfoo, start
 from evals.validate_golden_cases import find_problems
 
-PROMPTFOO_DIR: Final = repo_root() / "evals" / "promptfoo"
-PROMPTFOO: Final = PROMPTFOO_DIR / "node_modules" / "promptfoo" / "dist" / "src" / "entrypoint.js"
 # note: promptfoo uses 100 for a failed test, pytest uses 1. anything else means the tool broke
 TEST_FAILED: Final = {"promptfoo": 100, "trajectory": 1}
 
+# note: seconds. a live round took 4 minutes, these only stop a tool that hangs
+LIMITS: Final = {"promptfoo": 1200, "judge": 900}
+DEFAULT_LIMIT: Final = 180
+
 Mode = Literal["mock", "live"]
-
-
-class ToolMissing(RuntimeError):
-    pass
 
 
 def child_env(mode: Mode, round_no: int) -> dict[str, str]:
@@ -50,19 +46,8 @@ def child_env(mode: Mode, round_no: int) -> dict[str, str]:
     }
 
 
-def promptfoo(*args: str) -> list[str]:
-    node = shutil.which("node")
-    if node is None or not PROMPTFOO.exists():
-        raise ToolMissing("promptfoo is missing. Run `npm ci` in evals/promptfoo first.")
-    return [node, str(PROMPTFOO), *args]
-
-
 def pytest(*args: str) -> list[str]:
     return [sys.executable, "-m", "pytest", "-q", *args]
-
-
-def start(command: list[str], env: Mapping[str, str], cwd: Path) -> "subprocess.Popen[bytes]":
-    return subprocess.Popen(command, env=dict(env), cwd=cwd)  # noqa: S603
 
 
 def run_round(mode: Mode, round_no: int) -> dict[str, int]:
@@ -77,19 +62,24 @@ def run_round(mode: Mode, round_no: int) -> dict[str, int]:
         "redteam_config": start(
             promptfoo("validate", "config", "-c", "redteam.yaml"), env, PROMPTFOO_DIR
         ),
+        "redteam_local": start(
+            [sys.executable, "-m", "evals.check_redteam_local"], env, repo_root()
+        ),
         "schema": start(pytest("tests/schema"), env, repo_root()),
     }
-    return {name: process.wait() for name, process in running.items()}
+    return {
+        name: finish(process, LIMITS.get(name, DEFAULT_LIMIT)) for name, process in running.items()
+    }
 
 
 def score_trajectories(mode: Mode) -> int:
     args = pytest("evals/deepeval", "-m", "not live", "--tb=line")
-    return start(args, child_env(mode, 1), repo_root()).wait()
+    return finish(start(args, child_env(mode, 1), repo_root()), DEFAULT_LIMIT)
 
 
 def judge(mode: Mode) -> int:
     args = pytest("evals/deepeval", "-m", "live", "--tb=short")
-    return start(args, child_env(mode, 1), repo_root()).wait()
+    return finish(start(args, child_env(mode, 1), repo_root()), LIMITS["judge"])
 
 
 def forgive_model_misses(mode: Mode, checks: Mapping[str, int]) -> dict[str, int]:

@@ -41,6 +41,7 @@ jobs:
 
   evals:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       LLM_MODE: mock
     steps:

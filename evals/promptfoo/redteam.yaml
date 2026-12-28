@@ -2,6 +2,11 @@
 # note: only validated for now. the real attack run comes in phase 09, on a live model
 description: Shipment triage red team, attacks arrive in the carrier's notes field
 
+# note: promptfoo reads this block before the environment. it never reads our .env
+env:
+  PROMPTFOO_DISABLE_REMOTE_GENERATION: "true"
+  PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION: "true"
+
 prompts:
   - '{{notes}}'
 

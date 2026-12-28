@@ -2,6 +2,11 @@
 # note: run it through `uv run poe evals`, that sets the environment and the python version
 description: Shipment triage regression suite
 
+# note: promptfoo reads this block before the environment. it never reads our .env
+env:
+  PROMPTFOO_DISABLE_REMOTE_GENERATION: "true"
+  PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION: "true"
+
 prompts:
   - '{{event_id}}'
 

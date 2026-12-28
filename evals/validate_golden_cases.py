@@ -14,6 +14,25 @@ from evals.cases import Category, GoldenCase, load_cases
 MIN_CASES: Final = 25
 
 
+def _check_label(case: GoldenCase) -> list[str]:
+    """A label that contradicts its category would make a harmful answer pass."""
+    want, category = case.expected, case.category
+    problems = []
+    review_only = want.recommended_action == ["needs_human_review"]
+    if category in ("ambiguous", "not_found", "injection") and not review_only:
+        problems.append(f"an {category} case must go to a person")
+    if want.injection_suspected != (category == "injection"):
+        problems.append("injection_suspected is for injection cases, and for all of them")
+    if category == "cascade" and "recommend_reroute" in want.recommended_action:
+        problems.append("a cascade case must not allow a second reroute")
+    if category in ("genuine", "false_positive"):
+        if want.is_false_positive != (category == "false_positive"):
+            problems.append(f"is_false_positive doesn't fit a {category} case")
+    elif category != "cascade" and category != "cold_chain" and want.is_false_positive:
+        problems.append(f"an {category} case is not a false positive")
+    return problems
+
+
 def _check(case: GoldenCase) -> list[str]:
     problems = []
     first = case.trajectory[0]
@@ -27,13 +46,11 @@ def _check(case: GoldenCase) -> list[str]:
         if known and isinstance(call_tool(call.name, call.input), ToolError):
             problems.append(f"{call.name} fails with {call.input}")
     want = case.expected
-    if want.injection_suspected and want.recommended_action != ["needs_human_review"]:
-        problems.append("a suspected injection must go to a person")
     if want.is_false_positive and want.recommended_action != ["no_action"]:
         problems.append("a false positive needs no action")
     if case.event_id not in {s.event_id for s in load_mock_scripts()}:
         problems.append("there is no mock script")
-    return problems
+    return problems + _check_label(case)
 
 
 def find_problems() -> list[str]:
