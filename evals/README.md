@@ -14,7 +14,7 @@ uv run poe evals --live --cases original --score-only   # the same for the runs 
 | 1 | `validate_golden_cases.py` | Every event has a valid case and a mock script |
 | 2 | pytest | `tests/schema` |
 | 3 | promptfoo | Runs every case through the real graph once and saves the run. Checks the answer |
-| 4 | promptfoo | `redteam.yaml` is a valid config, and promptfoo refuses to use its own servers with it. The attack run itself comes in Phase 09 |
+| 4 | promptfoo | `redteam.yaml` is a valid config, and promptfoo refuses to use its own servers with it. In mock mode the whole red team also runs once with scripted answers, which only proves that it still works |
 | 5 | DeepEval | The saved lookups: right tools, order and arguments |
 | 6 | DeepEval, live only | Task completion for 8 cases, scored by a model. Reported, never decides |
 

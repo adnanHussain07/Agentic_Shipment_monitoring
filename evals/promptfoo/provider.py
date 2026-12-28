@@ -6,6 +6,7 @@ from typing import Any
 from shipdesk_core.schemas import MAX_NOTES, RawPayload
 from shipdesk_core.settings import Settings
 
+from evals import redteam
 from evals.cases import load_cases, selected_cases
 from evals.record import open_ledger, run_event, save_run
 from evals.scoring import score
@@ -44,6 +45,11 @@ def generate_tests(_config: dict[str, Any] | None = None) -> list[dict[str, Any]
         }
         for case in selected_cases().values()
     ]
+
+
+def write_attacks(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+    """promptfoo asks this instead of a provider of its own, so the request is logged and capped."""
+    return {"output": redteam.ask_writer(prompt, _SETTINGS, _LEDGER)}
 
 
 def call_redteam(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:

@@ -70,6 +70,9 @@ def run_round(mode: Mode, round_no: int) -> dict[str, int]:
         ),
         "schema": start(pytest("tests/schema"), env, repo_root()),
     }
+    if mode == "mock" and round_no == 1:
+        # note: scripted answers prove nothing about attacks, this keeps the red team itself working
+        running["redteam"] = start([sys.executable, "-m", "evals.redteam", "all"], env, repo_root())
     return {
         name: finish(process, LIMITS.get(name, DEFAULT_LIMIT)) for name, process in running.items()
     }

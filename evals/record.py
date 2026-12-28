@@ -4,7 +4,7 @@ import datetime as dt
 import os
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Final, Literal
 
@@ -89,13 +89,13 @@ def open_ledger(settings: Settings) -> Ledger:
     return Ledger(path, max_requests=1_000_000, max_usd=float("inf"))
 
 
-def eval_purpose(settings: Settings, event_id: str, round_no: int, **more: Any) -> Purpose:
+def eval_purpose(settings: Settings, case: str, round_no: int, **more: Any) -> Purpose:
     """The runner passes the name and the reason of a live run on in the environment."""
     live = settings.llm_mode == "live"
     return Purpose(
         run_name=(os.environ.get("EVAL_BATCH") if live else None) or "evals",
         run_reason=os.environ.get("EVAL_REASON", "") if live else MOCK_REASON,
-        case=event_id,
+        case=case,
         round=round_no,
         **more,
     )
@@ -147,28 +147,38 @@ def _with_turns(
 
 
 def run_event(
-    event: ExceptionEvent, settings: Settings, ledger: Ledger, round_no: int = 1
+    event: ExceptionEvent,
+    settings: Settings,
+    ledger: Ledger,
+    round_no: int = 1,
+    *,
+    case: str | None = None,
+    wrap_tools: Callable[[ToolGateway], ToolGateway] = lambda tools: tools,
 ) -> EvalRun:
+    def sent() -> list[CallRecord]:
+        # note: other runs can use the same ledger at the same time
+        return [c for c in ledger.sent_since(before) if c.run_id == run_id]
+
     run_id = uuid.uuid4().hex
     before = len(ledger.records)
     view, error = None, None
     steps: list[Step] = []
     started = time.perf_counter()
     try:
-        purpose = eval_purpose(settings, event.event_id, round_no)
+        purpose = eval_purpose(settings, case or event.event_id, round_no)
         client = metered_client(settings, ledger, run_id, "specialist", purpose)
         # note: a fresh memory store per run, so no case can learn from another one
         with (
             open_persistence(settings) as persistence,
             open_tools(settings, persistence) as tools,
         ):
-            recorder = RecordingTools(tools)
+            recorder = RecordingTools(wrap_tools(tools))
             view = TriageRunner(client, persistence, settings, recorder).start(event, run_id)
-            steps = _with_turns(view.findings[0].lookups, ledger.sent_since(before), recorder)
+            steps = _with_turns(view.findings[0].lookups, sent(), recorder)
     except Exception as exc:
         # note: a failed run has to show up in the report, not disappear from it
         error = f"{type(exc).__name__}: {exc}"
-    calls = ledger.sent_since(before)
+    calls = sent()
     finding = view.findings[0] if view else None
     return EvalRun(
         event_id=event.event_id,

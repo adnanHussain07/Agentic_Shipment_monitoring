@@ -14,12 +14,14 @@ from shipdesk_core.llm import get_async_client, get_client
 from shipdesk_core.metering import (
     LIVE_BUDGET,
     MOCK_REASON,
+    RED_TEAM,
     WORST_REQUEST_USD,
     BudgetExceeded,
     CallRecord,
     Ledger,
     Meter,
     MissingReason,
+    Part,
     Purpose,
     SessionMeter,
     SessionTotal,
@@ -230,6 +232,19 @@ def test_only_the_factory_builds_clients() -> None:
             text = path.read_text(encoding="utf-8")
             found = {kind for kind, pattern in patterns.items() if re.search(pattern, text)}
             assert found <= allowed.get(name, set()), name
+
+
+def test_the_red_team_limit_holds_for_every_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    small = LIVE_BUDGET.model_copy(update={"parts": {RED_TEAM: Part(max_requests=2, max_usd=1)}})
+    monkeypatch.setattr(metering, "LIVE_BUDGET", small)
+    attack = WHY.model_copy(update={"run_name": RED_TEAM})
+    for _ in range(2):
+        ask(live_client(Wire(), attack))
+    wire = Wire()
+    with pytest.raises(Exception, match="redteam stopped before request 3"):
+        ask(live_client(wire, attack))
+    assert logged()[-1].result == "refused"
+    ask(live_client(Wire()))
 
 
 def test_every_retry_is_logged_with_its_own_reason(monkeypatch: pytest.MonkeyPatch) -> None:

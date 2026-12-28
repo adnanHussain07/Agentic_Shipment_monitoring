@@ -4,7 +4,8 @@ import argparse
 import datetime as dt
 import threading
 import time
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Annotated, Any, Final, Literal
 
@@ -34,15 +35,33 @@ Step = Literal[
 ]
 
 
+class Part(Contract):
+    """A limit of its own for one kind of run, inside the limit of the phase."""
+
+    max_requests: int
+    max_usd: float
+
+
 class Budget(Contract):
     phase: str
     max_requests: int
     max_usd: float
     subscription_requests: int
+    # note: by run name. every request of such a run counts, whoever makes it
+    parts: dict[str, Part] = Field(default_factory=dict)
+
+
+RED_TEAM: Final = "redteam"
 
 
 # note: what was approved for the current phase, for all its live runs together
-LIVE_BUDGET: Final = Budget(phase="09", max_requests=800, max_usd=0.60, subscription_requests=6)
+LIVE_BUDGET: Final = Budget(
+    phase="09",
+    max_requests=800,
+    max_usd=0.60,
+    subscription_requests=6,
+    parts={RED_TEAM: Part(max_requests=200, max_usd=0.12)},
+)
 # note: one committed file for the whole project, docs/LIVE_CALLS.md is made from it
 LIVE_LOG: Path = repo_root() / "docs" / "live_calls" / "calls.jsonl"
 
@@ -186,8 +205,12 @@ class Ledger:
         worst_request_usd: float = WORST_REQUEST_USD,
         phase: str | None = None,
         login: Login = "api_key",
+        parts: Mapping[str, Part] | None = None,
     ) -> None:
         self.login = login
+        self._parts = parts or {}
+        # note: requests that were sent and have no answer yet, by run name
+        self._open: Counter[str | None] = Counter()
         self._path = path
         self._max_requests = max_requests
         self._max_usd = max_usd
@@ -222,16 +245,28 @@ class Ledger:
     def sent_since(self, start: int) -> list[CallRecord]:
         return [r for r in self.records[start:] if r.result != "refused"]
 
-    def _check(self) -> None:
+    def _check(self, run_name: str | None = None) -> None:
+        # note: requests can be under way at the same time, each may still cost the most
+        worst = self._worst_usd * (self._open.total() + 1)
         if self._started >= self._max_requests:
             raise BudgetExceeded(f"stopped before request {self._max_requests + 1}")
-        if self.spent_usd + self._worst_usd > self._max_usd:
+        if self.spent_usd + worst > self._max_usd:
             raise BudgetExceeded(f"stopped at ${self.spent_usd}, the limit is ${self._max_usd}")
+        part = self._parts.get(run_name or "")
+        if part is None:
+            return
+        done, under_way = [r for r in self._counted if r.run_name == run_name], self._open[run_name]
+        spent = round(sum(r.cost_usd for r in done), 6)
+        if len(done) + under_way >= part.max_requests:
+            raise BudgetExceeded(f"{run_name} stopped before request {part.max_requests + 1}")
+        if spent + self._worst_usd * (under_way + 1) > part.max_usd:
+            raise BudgetExceeded(f"{run_name} stopped at ${spent}, its limit is ${part.max_usd}")
 
-    def reserve(self) -> int:
+    def reserve(self, run_name: str | None = None) -> int:
         with self._lock:
-            self._check()
+            self._check(run_name)
             self._started += 1
+            self._open[run_name] += 1
             return self._started
 
     def room(self, wanted: int) -> int:
@@ -248,6 +283,8 @@ class Ledger:
             if not reserved:
                 self._started += 1
                 record.number = self._started
+            elif record.result != "refused" and self._open[record.run_name]:
+                self._open[record.run_name] -= 1
             self.records.append(record)
             record.phase_usd = self.spent_usd
             self._path.parent.mkdir(parents=True, exist_ok=True)
@@ -268,6 +305,7 @@ def open_live_ledger(login: Login = "api_key") -> Ledger:
         max_usd=float("inf") if subscription else LIVE_BUDGET.max_usd,
         phase=LIVE_BUDGET.phase,
         login=login,
+        parts=LIVE_BUDGET.parts,
     )
 
 
@@ -343,7 +381,7 @@ class Meter(Middleware):
             thinking_sent_back=_has_thinking(body.get("messages")),
         )
         try:
-            record.number = self._ledger.reserve()
+            record.number = self._ledger.reserve(record.run_name)
         except BudgetExceeded:
             record.result = "refused"
             self._ledger.add(record)

@@ -423,6 +423,7 @@ class Desk:
             "promptfooconfig.yaml": "promptfoo",
             "validate config": "redteam_config",
             "check_redteam_local": "redteam_local",
+            "evals.redteam all": "redteam",
             "tests/schema": "schema",
             "not live": "trajectory",
         }
@@ -455,7 +456,7 @@ def test_nothing_in_the_environment_makes_a_mock_run_live(
     monkeypatch.setenv("LLM_MODE", "live")
     monkeypatch.setenv("LLM_PROVIDER", "openrouter")
     assert main([]) == 0
-    assert len(desk.environments) == 5
+    assert len(desk.environments) == 6
     assert {e["LLM_MODE"] for e in desk.environments} == {"mock"}
     assert {e["LLM_PROVIDER"] for e in desk.environments} == {"anthropic"}
 
@@ -469,7 +470,7 @@ def test_the_judge_is_refused_without_live(desk: Desk, flag: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "step", ["promptfoo", "redteam_config", "redteam_local", "schema", "trajectory"]
+    "step", ["promptfoo", "redteam", "redteam_config", "redteam_local", "schema", "trajectory"]
 )
 def test_a_failed_step_fails_the_run(desk: Desk, step: str) -> None:
     desk.codes[step, 1] = 7
