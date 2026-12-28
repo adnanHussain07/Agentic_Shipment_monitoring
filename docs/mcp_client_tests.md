@@ -94,7 +94,7 @@ What we saw on 2026-12-28, with the server added under the name `shipdesk`:
 |---|---|
 | Tools | Three: `check_customs_calendar`, `get_shipment_history`, `ingest_exception_event`. No `notify_customer` |
 | SH-0002 | It called both read tools and answered that the holiday in China on 2026-02-17 explains the hold. It also pointed out that there are no scans after it |
-| Unknown SH-9999 (step 6) | No result recorded for this client. The Inspector covers it above |
+| Unknown SH-9999 (step 6) | It reported `shipment_not_found` with our message, "No shipment with ID SH-9999. Check the ID or ask for human review." It didn't try again, because the error is marked as not retryable, and suggested checking the ID for a typo |
 
 ![The three tools Claude Desktop lists](local_mcp_tool_list.png)
 

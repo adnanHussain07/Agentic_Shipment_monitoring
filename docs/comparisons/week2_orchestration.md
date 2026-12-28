@@ -46,8 +46,8 @@ crash recovery and storing cases, which the Flow doesn't have.
 one approver and cheap actions, the Flow would be enough.
 
 **Tools don't have to belong to the framework.** Since Phase 06 the graph calls its tools over
-[MCP](../../app/mcp_server/), and any framework in this table could use the same server. It adds 13 ms per call
-over stdio, plus about 3 seconds once to start the server. The numbers above are from before that change.
+[MCP](../../app/mcp_server/), and any framework in this table could use the same server. It adds 2 to 4 ms per call
+over stdio, plus 1 to 1.5 seconds once to start the server. The numbers above are from before that change.
 
 ## What the curriculum says, and what we saw
 

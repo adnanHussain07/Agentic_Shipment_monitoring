@@ -7,6 +7,14 @@
 
 No live model request was sent. The Claude Code and Claude Desktop answers were checked from the notes and screenshots, not repeated.
 
+**Status on 2026-12-28:** fixes 2 to 6 are done, fix 1 is open until `week2` is pushed. The code is in `9f90c41`, the latency script and the
+docs are in the commit after it. The findings below describe `3641022` and were not changed.
+
+- Windows: `poe check` 489 passed and 1 skipped, all 30 integration tests, the restart proof, and 36 CrewAI tests.
+- Linux, in a container: 426 unit tests, 29 integration tests and the restart proof. `test_sdk_agent.py` and `test_prompts.py` were left out
+  there, because the download of `claude-agent-sdk` was too slow. The proof needs a container with an init process.
+- macOS: not tested. It uses the same code as Linux.
+
 ## Findings
 
 | Item | Status | Evidence | Fix needed |
@@ -39,26 +47,26 @@ No live model request was sent. The Claude Code and Claude Desktop answers were 
 
 ### Before the tag
 
-1. **CI has never run on Phase 06.** It is also the first time the server process, the key files and the kill in the restart proof
+1. [Open] **CI has never run on Phase 06.** It is also the first time the server process, the key files and the kill in the restart proof
    run on Linux. Fix: push `week2` when you are ready, check both jobs, then tag `week2-done`.
 
 ### Smaller
 
-2. **The signing key and the client secrets are not private on Windows.** `app/mcp_server/auth.py:49` says "mkstemp makes the
+2. [Fixed] **The signing key and the client secrets are not private on Windows.** `app/mcp_server/auth.py:49` says "mkstemp makes the
    file readable for its owner only". That is true on Linux, not on Windows, which is the developer machine.
    - `icacls` on `signing_key.pem` and `clients.json`: `BUILTIN\Users` can read, `Authenticated Users` can modify.
    - Any other account on this machine can sign an executor token, or replace the key. `docs/PROGRESS.md` mentions the
      reading, not the writing.
    - Fix: restrict the folder with `icacls` when it is created on Windows, or correct the comment and document the limit.
 
-3. **Ingest calls queue up while the database is down.** `LazyStore.get` holds its lock during the 10-second connection attempt
+3. [Fixed] **Ingest calls queue up while the database is down.** `LazyStore.get` holds its lock during the 10-second connection attempt
    (`app/mcp_server/server.py:50`).
    - Three ingest calls at once took 10, 20 and 30 seconds. Our client gives up after 30.
    - A read in between took 9 ms. Waiting calls do hold worker threads that reads need too, so many of them could block
      reads. That part follows from the code and was not tested.
    - Fix: remember a failed attempt for a few seconds and answer the waiting calls with the same error. Add a test.
 
-4. **The latency numbers have no script and were not reproducible.** The same measurement, one call and the median of 200:
+4. [Fixed] **The latency numbers have no script and were not reproducible.** The same measurement, one call and the median of 200:
 
    | | `docs/PROGRESS.md` | This review |
    |---|---|---|
@@ -72,10 +80,10 @@ No live model request was sent. The Claude Code and Claude Desktop answers were 
    - Fix: add a small script, measure on an idle machine, and update `docs/PROGRESS.md`, `docs/checkpoints/week2.md` and
      `docs/comparisons/week2_orchestration.md`.
 
-5. **`notify_customer` over MCP on SQLite has no test.** The spec says the graph uses MCP on SQLite. The SQLite tests in
+5. [Fixed] **`notify_customer` over MCP on SQLite has no test.** The spec says the graph uses MCP on SQLite. The SQLite tests in
    `tests/unit/test_app_cli.py` never send a message. It works today, checked by hand. Such a test needs a way to give the server
    process its own database file, or it writes to `data/shipdesk.sqlite`. Fix: add that setting and one test, or say in
    the spec that this is untested.
 
-6. **Claude Desktop: the unknown shipment was not recorded.** Fix: ask for SH-9999 once and fill in the row in
+6. [Fixed] **Claude Desktop: the unknown shipment was not recorded.** Fix: ask for SH-9999 once and fill in the row in
    `docs/mcp_client_tests.md`. Optional, the Inspector and the tests cover the error.

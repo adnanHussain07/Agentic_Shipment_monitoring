@@ -15,7 +15,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 03 | Structured outputs (strict vs instructor) + Week 1 write-ups + checkpoint | 1.5–1.8 | Done | branch `week1` | 298 tests in total. Both paths pass in mock mode and in one live run (25 requests, $0.0134). Tag `week1-done` after review |
 | 04 | Build 3 LangGraph multi-agent + Postgres + durable HITL | 2.1–2.3 | Done | branch `week2` | Built and reviewed, 482 tests in total: 471 in mock mode, 8 on Postgres, 3 live. Restart proof passes on Postgres. The live check passed on the third run, after two rules in the shared prompt were made clearer (`docs/notes/phase04_live_check.md`) |
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Done | branch `week2` | Both versions run in mock mode and live. 36 tests in their own project, 6 new ones in the root (488 there in total). A paused Flow survives a kill. Two weaknesses found and not fixed: a crash after the approval loses the action, and two people can both approve. After the review (`docs/reviews/phase_05.md`) code checks what the Crew's manager returns, and mock runs have no request limit |
-| 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Done | branch `week2` | Built: 517 tests in the root, 484 in mock mode, 30 on Postgres (22 of them for the server), 3 live. The Inspector, Claude Code and Claude Desktop pass. The restart proof passes with tools over MCP and leaves no server behind. Tag `week2-done` after review |
+| 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Done | branch `week2` | Built: 523 tests in the root, 490 in mock mode (one of them skipped, it depends on the platform), 30 on Postgres (22 of them for the server), 3 live. The Inspector, Claude Code and Claude Desktop pass. The restart proof passes with tools over MCP and leaves no server behind. Tag `week2-done` after review |
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Not Started | | |
 | 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | Not Started | | |
 | 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | Not Started | | tag `week3-done` |
@@ -73,8 +73,8 @@ go in those cells.
 | Strict vs instructor | See the table below (live, 2026-12-26) | Phase 03, `weeks/week1/structured/` |
 | LangGraph version: lines of code (same count as above) | 966 in total: graph and nodes 378, runner guards 118, state 84, storage and checkpointer 284, memory 16, CLI 86. Prompts not counted. 876 since Phase 05, the shared rules moved to core | Phase 04, `app/` |
 | LangGraph vs CrewAI Flow vs Crew | See the table below (live, 2026-12-27) | Phase 05, `weeks/week2/crewai/COMPARISON.md` |
-| MCP: one `get_shipment_history` call, median of 200 | In process 0.07 ms, stdio 12.8 ms, HTTP 23.1 ms. First call: 3.4 s over stdio (starts the server), 0.6 s over HTTP (logs in) | Phase 06, 2026-12-28, developer machine, server and client in one process for HTTP |
-| MCP: lines of code | 580 for the server, 180 of them for auth. 241 for the client side, `app/tools/` | Phase 06 |
+| MCP: one `get_shipment_history` call, median of 1,000 after 50 warm-up calls, lowest and highest of 3 runs | In process 0.01 ms, stdio 1.6 to 3.5 ms, HTTP 3.3 to 3.5 ms. First call: 1.0 to 1.5 s over stdio (starts the server), 0.2 to 0.4 s over HTTP (logs in) | Phase 06, `scripts/measure_mcp_latency.py`, 2026-12-28, developer machine at 12 to 23% CPU load, server and client in one process for HTTP |
+| MCP: lines of code | 647 for the server, 228 of them for auth. 242 for the client side, `app/tools/` | Phase 06, after the review fixes |
 | Golden-case pass rate (mock / live) | live: TODO (live) | Phase 07 |
 | Tokens & cost per triage: before caching / after caching | TODO (live) | Phase 10 |
 | Cost per 100 triages: strong-only vs routed | TODO (live) | Phase 10 |
@@ -299,8 +299,15 @@ installed package or the official docs.
 - Phase 06: if your `.env` has `MCP_HTTP_URL` or `MCP_AUTH_ISSUER` with `localhost`, change both to `127.0.0.1`.
 - **Phase 09, for `SECURITY_REVIEW.md`: `notify_customer` trusts its caller's scope.** Whoever has the executor's login can queue any message
   for any shipment, without an approval. Consider having the server check for a recorded approval itself, by the
-  `request_id`. The secret is in `data/mcp_auth/clients.json`, readable by anyone who can read the developer's files.
+  `request_id`. The secret is in `data/mcp_auth/clients.json`, which only the developer's own account can open.
+- **Phase 09, finding for `SECURITY_REVIEW.md`: other Windows accounts could read and change the MCP signing key and client secrets.**
+  On Windows the files inherited the access of their folder, so any local account could sign an executor token. Found in the
+  Phase 06 review (`docs/reviews/phase_06.md` fix 2) and fixed on 2026-12-28: only the owner has access, on Windows, Linux and
+  macOS, and nothing is written if that can't be set. The old key and secrets were replaced. Still open: the folder itself keeps its
+  inherited access, so another account could swap the files. Files that already exist are not checked when they are read.
 - Phase 09: on stdio the role is a command line flag (`--role executor`). That is fine while only local users can start the process.
+- Phase 10: give the container an init process (`init: true` in compose). Without one, MCP servers that have exited stay as zombie processes.
+  Seen on 2026-12-28 when the restart proof ran in a plain container; with `docker run --init` it passes.
 - Phase 10: the API or a worker has to pick up the rows in `pending_cases`. Nothing reads them yet.
 - Phase 10: importing `anthropic` takes about 19 s on the developer machine (3,800 files, probably the virus scanner). The MCP
   server avoids that import. Check the start time in the container.

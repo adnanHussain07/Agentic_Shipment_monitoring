@@ -48,7 +48,7 @@ Evidence: [comparison](../comparisons/week2_orchestration.md), [measurements](..
 - **Tested:** 22 integration tests, and [real clients](../mcp_client_tests.md). The Inspector, Claude Code and
   Claude Desktop pass.
 
-The graph is a client of the same server. A tool call takes about 13 ms over stdio and 23 ms over HTTP, against 0.07 ms in
+The graph is a client of the same server. A tool call takes about 2 to 4 ms over stdio or HTTP, against 0.01 ms in
 process. A triage takes seconds, so that is a fair price.
 
 Evidence: [`app/mcp_server/`](../../app/mcp_server/), [`mcp_client.py`](../../app/tools/mcp_client.py),
