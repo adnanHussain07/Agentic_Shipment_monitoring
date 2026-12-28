@@ -16,6 +16,9 @@ from app.mcp_server.auth import AuthNotSetUp, open_issuer
 from app.mcp_server.http import http_app
 from app.mcp_server.roles import ROLE_SCOPES, Role
 from app.mcp_server.server import build_server
+from observability.otel_config import tracing
+
+SERVICE = "shipdesk-mcp"
 
 
 async def _stdio(settings: Settings, role: Role) -> None:
@@ -57,11 +60,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         except AuthNotSetUp as exc:
             print(exc, file=sys.stderr)
             return 1
-        uvicorn.run(app, host=args.host, port=port, log_level="info")
+        with tracing(settings, service=SERVICE):
+            uvicorn.run(app, host=args.host, port=port, log_level="info")
         return 0
     # note: stdout belongs to the protocol, one stray line there breaks the client
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
-    anyio.run(_stdio, settings, args.role or "client")
+    # note: a client kills this process 2 seconds after closing it, so sending has to be quick.
+    # quiet, because a client that sends traces warns about it already
+    with tracing(settings, service=SERVICE, quiet=True, send_seconds=1.0):
+        anyio.run(_stdio, settings, args.role or "client")
     return 0
 
 

@@ -38,6 +38,8 @@ from app.mcp_server.auth import TOKEN_TYPE, Issuer, client_secret, open_issuer
 from app.mcp_server.http import http_app
 from app.mcp_server.main import main as server_main
 from app.tools.mcp_client import McpTools
+from observability import show_trace
+from observability.otel_config import tracing
 from scripts.testdb import test_database_url as database_url
 from tests.graph_helpers import EVENTS, open_runner
 
@@ -96,6 +98,8 @@ async def stdio_session(
         args=[*args, "--role", role] if role else args,
         env={
             "CHECKPOINTER_BACKEND": "postgres",
+            "TRACE_EXPORT": "none",
+            "TRACE_JSONL_PATH": str(settings.trace_jsonl_path),
             "DATABASE_URL": settings.database_url.get_secret_value(),
         },
     )
@@ -442,3 +446,19 @@ def test_secrets_stay_out_of_git_and_the_printed_token_is_a_plain_client(
     token = capsys.readouterr().out.strip()
     claims = jwt.decode(token, options={"verify_signature": False})
     assert (claims["sub"], claims["scope"]) == ("client", "events:ingest shipments:read")
+
+
+@pytest.mark.parametrize("transport", ["stdio", "http"])
+def test_the_server_joins_the_trace_of_the_caller(
+    http_settings: Settings, transport: Literal["stdio", "http"], tmp_path: Path
+) -> None:
+    settings = http_settings.model_copy(
+        update={"mcp_transport": transport, "trace_jsonl_path": tmp_path / "traces.jsonl"}
+    )
+    with tracing(settings), open_runner(settings=settings) as (runner, _):
+        view = runner.start(EVENTS["EV-0003"])
+    found = show_trace.read_spans(settings.trace_jsonl_path)
+    served = [s for s in found if s["name"] == "tools/call get_shipment_history"]
+    assert len(served) == 1
+    assert show_trace.trace_id(served[0]) == view.trace_id
+    assert "gen_ai.tool.call.arguments" in served[0]["attributes"]

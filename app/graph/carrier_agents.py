@@ -1,8 +1,8 @@
 """One tool loop for all three specialists. They differ in prompt and tools only."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Final, get_args
+from typing import Final
 
 from anthropic import Anthropic
 from anthropic.types import (
@@ -36,10 +36,9 @@ from app.graph.state import (
 from app.graph.supervisor import ROUTES, CarrierNode
 from app.memory.store import VerdictSource, as_prompt, recall
 from app.tools.gateway import ToolGateway
+from observability.instrumentation import agent_span, chat_span, record_triage, tool_span
 
 MAX_TURNS: Final = 8
-# note: thinking counts towards this limit, so a small one can cut the answer off
-MAX_TOKENS: Final = 16_000
 
 ModelClient = Anthropic | MockAnthropic
 
@@ -82,6 +81,15 @@ def _lookup(specialist: Specialist, call: ToolUseBlock, tools: ToolGateway) -> T
         )
 
 
+def _traced_lookup(
+    specialist: Specialist, call: ToolUseBlock, tools: ToolGateway, settings: Settings
+) -> ToolOutcome:
+    with tool_span(call.name, call.input, settings.capture_tool_io, call.id) as span:
+        outcome = _lookup(specialist, call, tools)
+        span.record(outcome)
+        return outcome
+
+
 def _tool_result(call: ToolUseBlock, outcome: ToolOutcome) -> ToolResultBlockParam:
     return {
         "type": "tool_result",
@@ -119,6 +127,7 @@ def triage(
     usage: list[ModelUsage] = []
     tainted = has_text(event.raw_payload.notes)
     messages = [_first_message(event, priors)]
+    model = settings.model_for("strong")
 
     def finish(outcome: TriageResult | tuple[ReviewReason, str]) -> Answer:
         if isinstance(outcome, TriageResult):
@@ -127,15 +136,17 @@ def triage(
         return Answer(review_result(event, reason, detail), lookups, usage, tainted, reason)
 
     for _ in range(max_turns):
-        response = client.messages.create(
-            model=settings.model_for("strong"),
-            max_tokens=MAX_TOKENS,
-            system=specialist.system,
-            tools=[*specialist.tools, SUBMIT_TOOL],
-            # note: auto, because newer models answer a forced choice with a 400
-            tool_choice={"type": "auto"},
-            messages=messages,
-        )
+        with chat_span(settings, model, specialist.max_tokens, messages, tainted=tainted) as chat:
+            response = client.messages.create(
+                model=model,
+                max_tokens=specialist.max_tokens,
+                system=specialist.system,
+                tools=[*specialist.tools, SUBMIT_TOOL],
+                # note: auto, because newer models answer a forced choice with a 400
+                tool_choice={"type": "auto"},
+                messages=messages,
+            )
+            chat.record(response)
         usage.append(_usage(response, settings))
         calls = [b for b in response.content if isinstance(b, ToolUseBlock)]
         # note: a refused or cut off reply can hold half a call, so check the stop reason first
@@ -151,7 +162,7 @@ def triage(
             if call.name == SUBMIT_TOOL["name"]:
                 results.append(_tool_result(call, _SUBMIT_ALONE))
                 continue
-            outcome = _lookup(specialist, call, tools)
+            outcome = _traced_lookup(specialist, call, tools, settings)
             tainted = tainted or is_untrusted(outcome)
             lookups.append(
                 LookupCall(
@@ -167,20 +178,29 @@ def triage(
 
 
 def make_agent(
-    carrier: CarrierId,
+    specialist: Specialist,
     client: ModelClient,
     memory: VerdictSource,
     settings: Settings,
     tools: ToolGateway,
 ) -> Node:
-    specialist = SPECIALISTS[carrier]
+    name = ROUTES[specialist.carrier]
 
     def agent(state: TriageState) -> TriageState:
         event = state["event"]
-        priors = recall(memory, event)
-        answer = triage(specialist, event, priors, client, settings, tools)
+        with agent_span(name, f"shipdesk.{name}", specialist.version) as span:
+            priors = recall(memory, event)
+            answer = triage(specialist, event, priors, client, settings, tools)
+            record_triage(span, answer.result)
+            span.set_attributes(
+                {
+                    "shipdesk.memory.prior_verdicts": len(priors),
+                    "shipdesk.run.tainted": answer.tainted,
+                    "shipdesk.triage.review_reason": answer.review_reason or "none",
+                }
+            )
         finding = CarrierFinding(
-            carrier=carrier,
+            carrier=specialist.carrier,
             lookups=answer.lookups,
             prior_verdicts=priors,
             result=answer.result,
@@ -199,9 +219,13 @@ def make_agent(
 
 
 def carrier_agents(
-    client: ModelClient, memory: VerdictSource, settings: Settings, tools: ToolGateway
+    client: ModelClient,
+    memory: VerdictSource,
+    settings: Settings,
+    tools: ToolGateway,
+    specialists: Mapping[CarrierId, Specialist] = SPECIALISTS,
 ) -> dict[CarrierNode, Node]:
     return {
-        ROUTES[carrier]: make_agent(carrier, client, memory, settings, tools)
-        for carrier in get_args(CarrierId)
+        ROUTES[carrier]: make_agent(specialist, client, memory, settings, tools)
+        for carrier, specialist in specialists.items()
     }

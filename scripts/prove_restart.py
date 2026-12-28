@@ -47,6 +47,7 @@ def _environment(database_url: str) -> dict[str, str]:
         "LLM_PROVIDER": "anthropic",
         "CHECKPOINTER_BACKEND": "postgres",
         "MCP_TRANSPORT": "stdio",
+        "TRACE_EXPORT": "none",
         "DATABASE_URL": database_url,
     }
 

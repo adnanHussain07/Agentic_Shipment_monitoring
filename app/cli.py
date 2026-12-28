@@ -23,6 +23,7 @@ from app.graph.runner import RunRefused, RunView, TriageRunner
 from app.graph.state import DecisionValue
 from app.storage import ThreadBusy
 from app.tools.mcp_client import open_tools
+from observability.otel_config import tracing
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -44,6 +45,7 @@ def _print(view: RunView) -> None:
     # note: the model never sees customer data, this is the second layer
     print(json.dumps(redact(view.model_dump(mode="json")), indent=2, ensure_ascii=False))
     print(f"thread_id: {view.thread_id}")
+    print(f"trace_id: {view.trace_id}")
     if view.status == "awaiting_approval" and view.approval:
         print(
             f"Waiting for a decision on {view.approval.action}. Answer with:\n"
@@ -75,7 +77,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     active: str | None = None
     try:
         client = get_client(settings)
+        # note: outermost, so the spans of closing the tools are still sent
         with (
+            tracing(settings),
             open_persistence(settings) as persistence,
             open_tools(settings, persistence.store) as tools,
         ):

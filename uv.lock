@@ -6,6 +6,7 @@ requires-python = "==3.12.*"
 members = [
     "shipdesk-app",
     "shipdesk-core",
+    "shipdesk-observability",
     "shipment-monitoring-agents",
 ]
 
@@ -1846,6 +1847,7 @@ dependencies = [
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "shipdesk-core" },
+    { name = "shipdesk-observability" },
 ]
 
 [package.metadata]
@@ -1856,6 +1858,7 @@ requires-dist = [
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.11,<3.4" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15,<3" },
     { name = "shipdesk-core", editable = "packages/core" },
+    { name = "shipdesk-observability", editable = "observability" },
 ]
 
 [[package]]
@@ -1878,6 +1881,25 @@ requires-dist = [
 ]
 
 [[package]]
+name = "shipdesk-observability"
+version = "0.1.0"
+source = { editable = "observability" }
+dependencies = [
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-exporter-otlp-proto-http" },
+    { name = "opentelemetry-sdk" },
+    { name = "shipdesk-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "opentelemetry-api", specifier = ">=1.46.1,<2" },
+    { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.46.1,<2" },
+    { name = "opentelemetry-sdk", specifier = ">=1.46.1,<2" },
+    { name = "shipdesk-core", editable = "packages/core" },
+]
+
+[[package]]
 name = "shipment-monitoring-agents"
 version = "0.1.0"
 source = { virtual = "." }
@@ -1885,6 +1907,7 @@ default-groups = ["dev", "evals", "week1"]
 dependencies = [
     { name = "shipdesk-app" },
     { name = "shipdesk-core" },
+    { name = "shipdesk-observability" },
 ]
 
 [package.dev-dependencies]
@@ -1910,6 +1933,7 @@ week1 = [
 requires-dist = [
     { name = "shipdesk-app", editable = "app" },
     { name = "shipdesk-core", editable = "packages/core" },
+    { name = "shipdesk-observability", editable = "observability" },
 ]
 
 [package.metadata.requires-dev]

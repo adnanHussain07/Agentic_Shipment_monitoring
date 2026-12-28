@@ -30,6 +30,7 @@ from app.mcp_server.errors import unavailable
 from app.mcp_server.roles import ROLE_SCOPES, Role
 from app.storage import CaseStore
 from app.tools.gateway import InProcessTools, ToolGateway
+from observability.otel_config import tracing_is_on
 
 logger = logging.getLogger(__name__)
 
@@ -60,9 +61,26 @@ class _TokenMemory:
         self._client = client_info
 
 
+def _tracing_env(settings: Settings) -> dict[str, str]:
+    """The server follows this process, or its own .env could make it send when we don't."""
+    env = {
+        "TRACE_EXPORT": settings.trace_export if tracing_is_on() else "none",
+        "TRACE_JSONL_PATH": str(settings.trace_jsonl_path),
+        "CAPTURE_TOOL_IO": settings.capture_tool_io,
+    }
+    if env["TRACE_EXPORT"] == "langfuse" and settings.langfuse_secret_key:
+        env["LANGFUSE_HOST"] = settings.langfuse_host
+        env["LANGFUSE_PROJECT_ID"] = settings.langfuse_project_id or ""
+        env["LANGFUSE_SECRET_KEY"] = settings.langfuse_secret_key.get_secret_value()
+    if env["TRACE_EXPORT"] == "otlp":
+        env["OTEL_EXPORTER_OTLP_ENDPOINT"] = settings.otel_exporter_otlp_endpoint or ""
+    return env
+
+
 def _stdio(settings: Settings, role: Role) -> AbstractAsyncContextManager[Any]:
     # note: the SDK passes on only a few safe variables, so say what the server needs
     env: dict[str, str] = {"CHECKPOINTER_BACKEND": settings.checkpointer_backend}
+    env |= _tracing_env(settings)
     if role == "executor":
         env["DATABASE_URL"] = settings.database_url.get_secret_value()
         env["SQLITE_PATH"] = str(settings.sqlite_path)

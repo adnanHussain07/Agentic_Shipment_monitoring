@@ -3,6 +3,7 @@
 import os
 import stat
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -106,3 +107,9 @@ async def test_calls_do_not_wait_for_each_other_while_the_database_is_down() -> 
         assert (error.error, error.retryable) == ("upstream_unavailable", True)
     # note: one after the other would take three times as long
     assert seconds < 2 * CONNECT_SECONDS
+
+
+def test_the_server_starts_without_loading_anthropic() -> None:
+    # note: it is slow to load, and every run starts a server
+    code = "import sys, app.mcp_server.main; sys.exit('anthropic' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], check=False, timeout=60).returncode == 0  # noqa: S603

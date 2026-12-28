@@ -1,0 +1,27 @@
+[project]
+name = "shipdesk-observability"
+version = "0.1.0"
+description = "Tracing for the shipment triage app"
+requires-python = ">=3.12"
+dependencies = [
+    "opentelemetry-api>=1.46.1,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.46.1,<2",
+    "opentelemetry-sdk>=1.46.1,<2",
+    "shipdesk-core",
+]
+
+[tool.uv.sources]
+shipdesk-core = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# note: same layout as app/, the folder is the package itself
+[tool.hatch.build.targets.wheel]
+only-include = ["."]
+exclude = ["pyproject.toml", "inject_bug_demo.py"]
+dev-mode-dirs = [".."]
+
+[tool.hatch.build.targets.wheel.sources]
+"" = "observability"

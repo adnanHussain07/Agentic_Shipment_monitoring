@@ -41,6 +41,7 @@ def child_env(mode: Mode, round_no: int) -> dict[str, str]:
         "PROMPTFOO_DISABLE_SHARING": "1",
         "PROMPTFOO_DISABLE_REMOTE_GENERATION": "true",
         "PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION": "true",
+        "TRACE_EXPORT": "none",
         "DEEPEVAL_TELEMETRY_OPT_OUT": "1",
         "DEEPEVAL_DISABLE_DOTENV": "1",
     }

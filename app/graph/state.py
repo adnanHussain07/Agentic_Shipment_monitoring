@@ -76,6 +76,8 @@ class TriageState(TypedDict, total=False):
     event: ExceptionEvent
     thread_id: str
     trace_id: str
+    # note: a resumed run hangs its spans below this one, also in another process
+    root_span_id: str | None
     tainted: bool
     model_used: str
     usage: Annotated[list[ModelUsage], operator.add]

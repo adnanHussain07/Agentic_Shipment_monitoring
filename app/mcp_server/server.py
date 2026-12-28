@@ -17,13 +17,17 @@ from mcp.types import (
     PaginatedRequestParams,
     ReadResourceRequestParams,
     ReadResourceResult,
+    TextContent,
 )
+from pydantic import JsonValue
+from shipdesk_core.schemas import ToolError
 from shipdesk_core.settings import Settings
 
 from app.mcp_server.resources import read_resource, visible_resources, visible_templates
 from app.mcp_server.roles import Scope
 from app.mcp_server.tools import run_tool, visible_tools
 from app.storage import CaseStore
+from observability.instrumentation import record_served_call
 
 Context = ServerRequestContext[Any, Any]
 GetScopes = Callable[[], frozenset[Scope]]
@@ -75,6 +79,14 @@ class LazyStore:
             opened.__exit__(None, None, None)
 
 
+def _answer(result: CallToolResult) -> JsonValue:
+    """What the caller got. An error only has its text."""
+    if result.structured_content is not None:
+        return dict(result.structured_content)
+    texts = [block.text for block in result.content if isinstance(block, TextContent)]
+    return ToolError.model_validate_json(texts[0]).model_dump(mode="json") if texts else None
+
+
 def build_server(settings: Settings, scopes: GetScopes) -> Server[Any]:
     store = LazyStore(settings)
 
@@ -90,9 +102,13 @@ def build_server(settings: Settings, scopes: GetScopes) -> Server[Any]:
 
     async def call_tool(_: Context, params: CallToolRequestParams) -> CallToolResult:
         # note: database calls block, a thread keeps the other requests going
-        return await anyio.to_thread.run_sync(
+        result = await anyio.to_thread.run_sync(
             run_tool, params.name, params.arguments or {}, scopes(), store.get
         )
+        record_served_call(
+            params.name, params.arguments or {}, _answer(result), settings.capture_tool_io
+        )
+        return result
 
     async def list_resources(_: Context, __: PaginatedRequestParams | None) -> ListResourcesResult:
         return ListResourcesResult(resources=visible_resources(scopes()))

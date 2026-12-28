@@ -2,7 +2,7 @@
 
 import datetime as dt
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from threading import BoundedSemaphore
 from typing import Any, Literal
@@ -11,8 +11,9 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command, StateSnapshot
 from langsmith import tracing_context
 from pydantic import ValidationError
-from shipdesk_core.schemas import Contract, ExceptionEvent, TriageResult
+from shipdesk_core.schemas import CarrierId, Contract, ExceptionEvent, TriageResult
 from shipdesk_core.settings import Settings
+from shipdesk_core.specialists import SPECIALISTS, Specialist
 
 from app.graph.build_graph import build_graph
 from app.graph.carrier_agents import ModelClient
@@ -26,6 +27,7 @@ from app.graph.state import (
     TriageState,
 )
 from app.tools.gateway import ToolGateway
+from observability.instrumentation import run_span
 
 APPROVAL_NODE = "human_approval"
 
@@ -56,9 +58,11 @@ class TriageRunner:
         persistence: Persistence,
         settings: Settings,
         tools: ToolGateway,
+        specialists: Mapping[CarrierId, Specialist] = SPECIALISTS,
     ) -> None:
         self._store = persistence.store
-        self._graph = build_graph(client, persistence, settings, tools)
+        self._settings = settings
+        self._graph = build_graph(client, persistence, settings, tools, specialists)
         self._slots = BoundedSemaphore(settings.max_parallel_runs)
 
     @contextmanager
@@ -93,18 +97,42 @@ class TriageRunner:
             # note: a used thread would keep its old findings and its old approval
             if self._snapshot(thread_id).values:
                 raise RunRefused(f"thread {thread_id} already exists, start a new one")
-            return self._invoke(
-                thread_id,
-                {
-                    "event": event,
-                    "thread_id": thread_id,
-                    "trace_id": uuid.uuid4().hex,
-                    "tainted": False,
-                    "triage_result": None,
-                    "human_decision": None,
-                    "execution": None,
-                },
-            )
+            with run_span("start", thread_id, event, self._settings) as run:
+                trace_id, root_span_id = run.ids or (uuid.uuid4().hex, None)
+                view = self._invoke(
+                    thread_id,
+                    {
+                        "event": event,
+                        "thread_id": thread_id,
+                        "trace_id": trace_id,
+                        "root_span_id": root_span_id,
+                        "tainted": False,
+                        "triage_result": None,
+                        "human_decision": None,
+                        "execution": None,
+                    },
+                )
+                run.finish(view.status, view.result, view.tainted)
+                return view
+
+    def _go_on(
+        self,
+        step: Literal["resume", "continue"],
+        thread_id: str,
+        state: Mapping[str, Any],
+        command: Command[Any] | None,
+    ) -> RunView:
+        with run_span(
+            step,
+            thread_id,
+            state["event"],
+            self._settings,
+            trace_id=state["trace_id"],
+            root_span_id=state.get("root_span_id"),
+        ) as run:
+            view = self._invoke(thread_id, command)
+            run.finish(view.status, view.result, view.tainted)
+            return view
 
     def resume(self, thread_id: str, decision: str, by: str) -> RunView:
         try:
@@ -120,7 +148,8 @@ class TriageRunner:
             snapshot = self._existing(thread_id)
             if snapshot.next != (APPROVAL_NODE,) or not snapshot.interrupts:
                 raise RunRefused(f"thread {thread_id} is not waiting for a decision")
-            return self._invoke(thread_id, Command(resume=answer.model_dump(mode="json")))
+            command: Command[Any] = Command(resume=answer.model_dump(mode="json"))
+            return self._go_on("resume", thread_id, snapshot.values, command)
 
     def carry_on(self, thread_id: str) -> RunView:
         """Finish a run that a crash or an API error stopped. Never answers an approval."""
@@ -130,7 +159,7 @@ class TriageRunner:
                 raise RunRefused(f"thread {thread_id} is waiting for a decision")
             if not snapshot.next:
                 raise RunRefused(f"thread {thread_id} is already finished")
-            return self._invoke(thread_id, None)
+            return self._go_on("continue", thread_id, snapshot.values, None)
 
     def view(self, thread_id: str) -> RunView:
         snapshot = self._existing(thread_id)
