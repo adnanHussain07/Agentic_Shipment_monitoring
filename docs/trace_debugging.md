@@ -82,6 +82,16 @@ test runs the case both ways. The case also ran live on `claude-haiku-5-5`, once
 
 In that one live run the model didn't trust the result and asked for a person. That is a safe miss, not proof that it always notices.
 
+## After the redaction rule was tightened
+
+On 2026-12-28 the rule for tainted runs became stricter (decision 50 in [`PROGRESS.md`](PROGRESS.md)). The exercise was checked again, by comparing traces and not with a
+new blind test:
+
+- Neither run is tainted. The same run with the new code gives the same 17 spans as run 2 with the same attributes, apart from the root span, where
+  `gen_ai.workflow.name` is now `gen_ai.agent.name`. So both reports still hold.
+- The same case with a carrier note on the event, so that the run is tainted, still shows `NL` at hops 1 and 2, `CN` at hops 3 to 5, and the verdict. Only the
+  model's reasoning and evidence are hidden.
+
 ## What to take from it
 
 - Record a value on both sides of every boundary it crosses. One side alone shows that something is wrong, but not where.

@@ -89,8 +89,9 @@ Every run prints its `trace_id` and writes its spans to `data/traces.jsonl`: sup
 the MCP server, approval and executor. A run that is resumed later stays in the same trace.
 
 To see them in Langfuse, set `LANGFUSE_HOST`, `LANGFUSE_PROJECT_ID`, `LANGFUSE_SECRET_KEY` and `TRACE_EXPORT=langfuse` in `.env`.
-The host can also be your own Langfuse (3.22 or later). Without `TRACE_EXPORT` nothing is sent. Carrier notes, customer data and
-secrets are removed first, and trouble with Langfuse never stops a run.
+We use Langfuse Cloud, self-hosting wasn't tested. Without `TRACE_EXPORT` nothing is sent. Carrier notes, customer data and secrets are
+removed first. Once the model has read a carrier note, everything it writes is hidden too, except known fields such as IDs, dates and the
+action. Trouble with Langfuse never stops a run.
 
 ## Documentation
 

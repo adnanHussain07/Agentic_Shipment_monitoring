@@ -7,6 +7,21 @@ on purpose in exported copies of the commit, outside the repository.
 promises don't hold: the local file can lose most of a trace, and a one-word carrier note can get into it. The core works: one trace
 from the supervisor to the MCP server, and the bug can be found from the trace alone.
 
+**Status on 2026-12-28:** fixes 1 to 6 are done, fix 7 is open until CI has run. The findings below describe `641551d` and were not changed.
+
+| Fix | Status | What was done |
+|---|---|---|
+| 1 | Done | The delay that sending adds is measured in process, without the imports: at most 7 s. The full command has its own limit of 120 s for a real hang |
+| 2 | Done | A failed write loses its own span only, and trouble with Langfuse never pauses the file. The wait for a locked file is limited to 1 s, or a locked file would now hold up every span |
+| 3 | Done | On a tainted run only known fields in their own format are shown, everything else the model writes is hidden. Tested with a one-word and a paraphrased note, in the file and in what is sent. Two more leaks were found and closed: error texts that repeat the input, and made-up tool names. Decision 50 is corrected |
+| 4 | Done | All missing tests are there. 16 changes that break the code were made in copies, and each one is caught. The inconclusive one is settled: the slow Langfuse tests never notice a missing pause, the new test does |
+| 5 | Done | Recorded as a deviation: Langfuse Cloud only, self-hosting wasn't tested |
+| 6 | Done | The root span has `gen_ai.agent.name`, checked against the conventions |
+| 7 | **Open** | Not pushed. The new file lock hasn't run on Linux yet |
+
+Afterwards: `poe check` 745 passed and 1 skipped, 34 integration tests, `poe evals` and the restart proof pass. No live request was made and nothing was sent to
+Langfuse. The bug of run 1 and run 2 can still be found under the new rule, checked by comparing traces and not with a new blind test.
+
 | Item | Status | Evidence | Fix needed |
 |---|---|---|---|
 | Acceptance: `poe check` | **Fail** | Lint and types clean. Tests: 2 failed, 730 passed, 1 skipped. `test_langfuse_trouble_is_one_warning[down]` and `[slow]` hit their 28 s limit. Run alone all three variants pass, in 27.2, 24.0 and 24.0 s | 1 |
