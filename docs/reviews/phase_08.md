@@ -7,7 +7,7 @@ on purpose in exported copies of the commit, outside the repository.
 promises don't hold: the local file can lose most of a trace, and a one-word carrier note can get into it. The core works: one trace
 from the supervisor to the MCP server, and the bug can be found from the trace alone.
 
-**Status on 2026-12-28:** fixes 1 to 6 are done, fix 7 is open until CI has run. The findings below describe `641551d` and were not changed.
+**Status on 2026-12-28:** all fixes are done. The findings below describe `641551d` and were not changed.
 
 | Fix | Status | What was done |
 |---|---|---|
@@ -17,7 +17,7 @@ from the supervisor to the MCP server, and the bug can be found from the trace a
 | 4 | Done | All missing tests are there. 16 changes that break the code were made in copies, and each one is caught. The inconclusive one is settled: the slow Langfuse tests never notice a missing pause, the new test does |
 | 5 | Done | Recorded as a deviation: Langfuse Cloud only, self-hosting wasn't tested |
 | 6 | Done | The root span has `gen_ai.agent.name`, checked against the conventions |
-| 7 | **Open** | Not pushed. The new file lock hasn't run on Linux yet |
+| 7 | Done | All three CI jobs passed on GitHub for `572ecab` ([run](https://github.com/adnanHussain07/Agentic_Shipment_monitoring/actions/runs/52330559947)): 745 passed and 1 skipped, 34 integration tests, evals 28/28. The new file lock and the slow Langfuse tests ran on Linux there |
 
 Afterwards: `poe check` 745 passed and 1 skipped, 34 integration tests, `poe evals` and the restart proof pass. No live request was made and nothing was sent to
 Langfuse. The bug of run 1 and run 2 can still be found under the new rule, checked by comparing traces and not with a new blind test.
