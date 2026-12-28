@@ -96,7 +96,7 @@ Tips:
 ## 6. Things only you can do
 
 - Add `ANTHROPIC_API_KEY` to `.env` locally, and as a GitHub Actions secret for the live eval job.
-- Create a Langfuse Cloud free account and put its keys in `.env` (Phase 08).
+- Create a Langfuse Cloud free account and put its secret key and project ID in `.env` (Phase 08).
 - Connect the MCP server to Claude Desktop and Claude Code, and take screenshots (Phase 06).
 - Set up branch protection with the required checks (Phase 11).
 - Read the write-ups (comparisons, checkpoints, `SECURITY_REVIEW.md`) and make sure you agree.

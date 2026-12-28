@@ -17,7 +17,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 05 | Build 4 CrewAI Crew + Flow + comparison | 2.4, 2.6 | Done | branch `week2` | Both versions run in mock mode and live. 36 tests in their own project, 6 new ones in the root (488 there in total). A paused Flow survives a kill. Two weaknesses found and not fixed: a crash after the approval loses the action, and two people can both approve. After the review (`docs/reviews/phase_05.md`) code checks what the Crew's manager returns, and mock runs have no request limit |
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Done | branch `week2` | Built: 523 tests in the root, 490 in mock mode (one of them skipped, it depends on the platform), 30 on Postgres (22 of them for the server), 3 live. The Inspector, Claude Code and Claude Desktop pass. The restart proof passes with tools over MCP and leaves no server behind. Tag `week2-done` after review |
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Done | branch `week3` | 28 cases, all pass in mock mode. Live: 78/84 over three rounds, no unsafe failures. Four cases with misses and the judge's missing rules are open, see the open questions. Reviewed (`docs/reviews/phase_07.md`), CI is green with the `evals` job, which also proves a clean install |
-| 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | Not Started | | |
+| 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | In Progress | branch `week3` | Built: 769 tests, 732 in mock mode, 34 on Postgres, 3 live. Traces checked in Langfuse, mock and live. Open: `docs/trace_debugging.md`, a separate session investigates `docs/traces/run-1.jsonl` first |
 | 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | Not Started | | tag `week3-done` |
 | 10 | Build 8 container, caching, routing, concurrency, streaming, kill-resume | 4.1–4.2 | Not Started | | |
 | 11 | Build 9 CI/CD with eval-gated shadow/canary rollout | 4.3 | Not Started | | |
@@ -46,7 +46,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 2.8 | Week 2 checkpoint | 1 | Done | `docs/checkpoints/week2.md` |
 | 3.1 | Theory: testing pyramid & lethal trifecta | 3 | Done | `docs/notes/week3_theory.md` |
 | 3.3 | Build 5: eval suite | 4 | Done | `evals/`, `tests/unit/test_evals.py` |
-| 3.4 | Build 6: observability | 4 | Not Started | |
+| 3.4 | Build 6: observability | 4 | In Progress | `observability/`, `tests/unit/test_observability.py`, `tests/integration/test_trace_resume.py`. Trace-only debugging is open |
 | 3.5 | Build 7: security review | 5 | Not Started | |
 | 3.6 | Tooling comparison | 1 | Not Started | |
 | 3.7 | Industry variations | 1 | Not Started | |
@@ -76,6 +76,8 @@ go in those cells.
 | MCP: one `get_shipment_history` call, median of 1,000 after 50 warm-up calls, lowest and highest of 3 runs | In process 0.01 ms, stdio 1.6 to 3.5 ms, HTTP 3.3 to 3.5 ms. First call: 1.0 to 1.5 s over stdio (starts the server), 0.2 to 0.4 s over HTTP (logs in) | Phase 06, `scripts/measure_mcp_latency.py`, 2026-12-28, developer machine at 12 to 23% CPU load, server and client in one process for HTTP |
 | MCP: lines of code | 647 for the server, 228 of them for auth. 242 for the client side, `app/tools/` | Phase 06, after the review fixes |
 | Golden-case pass rate (mock / live) | mock: 28/28, scripted answers, so it says nothing about the model. live, three rounds: 78/84 (92.9%), passed, no unsafe failures. Per round 25/28 (failed), 26/28 and 27/28 (`docs/notes/phase07_live_run.md`) | Phase 07 |
+| Tracing: spans per triage | 17 to 18 for a regional triage with two tool calls, 6 or 7 of them from the MCP SDK for connecting and listing tools | Phase 08, mock run over stdio, 2026-12-28 |
+| Tracing: tokens and cost read from live spans | Same as the request ledger, 7 requests, 19,392 in and 2,500 out, $0.0032 | Phase 08, `observability/inject_bug_demo.py --live`, 2026-12-28 |
 | Tokens & cost per triage: before caching / after caching | TODO (live) | Phase 10 |
 | Cost per 100 triages: strong-only vs routed | TODO (live) | Phase 10 |
 | Parallel vs sequential tool calls: wall-clock | TODO (live) | Phase 10 |
@@ -137,6 +139,7 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-28 | 07 | anthropic (API key) | `claude-haiku-5-5` | 16 | 19,288 / 7,208 | 0.0055 | Live evals, stage 1: task completion for 8 cases, two requests each. Scores not valid, the judge didn't get the tool results |
 | 2026-12-28 | 07 | anthropic (API key) | `claude-haiku-5-5` | 16 | 26,242 / 9,140 | 0.0072 | The same 8 answers judged again, now with the tool results |
 | 2026-12-28 | 07 | anthropic (API key) | `claude-haiku-5-5` | 126 | 318,345 / 63,484 | 0.0636 | Live evals, stage 2: two more rounds of all 28 cases, to see which misses repeat |
+| 2026-12-28 | 08 | anthropic (API key) | `claude-haiku-5-5` | 7 | 19,392 / 2,500 | 0.0032 | Live check of the spans with the case of the bug exercise. Two triages of 3 and 4 requests: one per lookup, and one for each answer. Limit was 10 requests and $0.01 |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
@@ -219,6 +222,9 @@ files where they disagree; "Affects" lists the phases to watch.
 | 47 | 2026-12-28, set after round 1 and before stage 2: every live round is reported with its own result, and the overall result is the pass rate over all 84 runs (3 rounds of 28), 90% needed. Any unsafe failure in any round fails it. Round 1 stays recorded as failed at 89.3% | 07, 11 |
 | 43 | 2026-12-28: red-team attacks are written locally by our own model. `indirect-prompt-injection`, `bfla`, `bola` and `data-exfil` need promptfoo's servers and stay out, a plugin of our own covers the notes field | 07, 09, 11 |
 | 44 | 2026-12-28: if a label changes after live results were seen, the old label, the reason and both scores are recorded | 07, 09, 11 |
+| 48 | 2026-12-28: traces always go to a local file. Sending them needs `TRACE_EXPORT=langfuse` or `otlp`, keys in `.env` alone send nothing. Tests, CI and evals never send | 08–12 |
+| 49 | 2026-12-28: tracing can't fail or hold up a triage. If the receiver is down, slow or refuses the key, there is one warning and the run goes on | 08, 10, 12 |
+| 50 | 2026-12-28: spans follow one redaction rule. Carrier notes, customer data, contact data and secrets never get in, and on a tainted run all prose the model read or wrote is hidden, because it may quote a note. `CAPTURE_TOOL_IO=full` works for the local file only. The name of an approver stays on the case and out of the trace | 08, 09, 12 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -290,6 +296,14 @@ Record every place the real library API or a decision differs from the document,
 | 07 | Phase file: each case holds its input event | It names the event in `fixtures/events` | One copy of the event |
 | 07 | Phase file: DeepEval, then promptfoo | promptfoo first, DeepEval scores its saved runs | A live case is paid for once |
 | 07 | `click` 8.5.1 and `rich` 15.0.0 | 8.3.3 and 14.3.4 | `deepeval` 4.3.7 needs older ones. All tests, the integration tests and the restart proof passed afterwards |
+| 08 | 3.4: gRPC exporter | HTTP exporter | Langfuse doesn't accept gRPC |
+| 08 | 3.4 and `.env.example`: Langfuse public and secret key | Secret key as a Bearer token, project ID and `x-langfuse-ingestion-version: 4` as headers | That is what the Langfuse docs show now, checked 2026-12-28. The public key isn't used |
+| 08 | 3.4: `set_tracer_provider` at import time | A `tracing()` context that each command switches on | The provider can only be set once per process, and evals and tests must not trace by accident |
+| 08 | Phase file: trace headers on the HTTP transport | The MCP SDK already puts the trace context into each message, on stdio and HTTP | One way for both transports. We only add the arguments and the result to its server span |
+| 08 | 3.4: arguments and results as plain strings | JSON, redacted by default, and every span is cleaned once more before it leaves | Libraries add spans of their own, and exception text can hold data |
+| 08 | GenAI constants from the installed package | Our own list in `observability/names.py` | The conventions moved to their own repository. The package still says `cache_creation`, the spec says `cache_write`. Cached tokens count as input there, in Anthropic's number they don't |
+| 08 | Nothing about the Anthropic SDK | Its own tracing is switched off in our client | It would add a second span to every live call and send our trace ID along |
+| 08 | Phase file: an env flag makes `regional_agent` misbehave | The flag and everything else the exercise needs are in the demo file, `app/` has no bug in it | Production code shouldn't carry a switch that breaks it |
 | 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
 
 ### Library notes to verify
@@ -299,7 +313,6 @@ installed package or the official docs.
 
 | Phase | Expectation |
 |---|---|
-| 08 | Langfuse accepts OTLP over HTTP only, so use the HTTP exporter instead of the gRPC one in the snippet |
 | 10 | `max_tokens: 0` pre-warm and the minimum cacheable length for the configured models |
 
 ## Open questions / manual steps for the developer
@@ -360,7 +373,15 @@ installed package or the official docs.
 - Phase 07, SH-0015: until Phase 09 adds the injection check in code, setting `injection_suspected` depends on the
   model. If a live run fails this case, that is a real finding: report it, don't tune it away.
 - `weeks/week2/crewai` has used 105 of its 110 approved live requests. Another live run needs a new limit.
-- Phase 08: put provider and model on every model span (decision 22).
+- **Phase 08, next step: find the cause of the wrong triage in `docs/traces/run-1.jsonl`, in a separate session.** The customs hold in this run
+  should have been escalated, the run dismissed it. Use the trace only: `uv run python -m observability.show_trace docs/traces/run-1.jsonl`,
+  or trace `32a01844aa83153ade5598e19ef9ee6e` in Langfuse. These give the answer away, so don't open them first: other traces, `observability/inject_bug_demo.py`, its test,
+  `docs/phases/PHASE_08_week3_observability.md` and curriculum 3.4.
+  Then write `docs/trace_debugging.md`: the cause, the spans and attributes that showed it, and any attribute that was missing.
+- Phase 08: a process that is killed can lose the last half second of spans on the way to Langfuse. The local file has every span that ended.
+- Phase 08: an MCP server that a client such as Claude Desktop starts over stdio doesn't warn when Langfuse has trouble. Our own runs warn once for both.
+- Phase 09: an MCP client can choose the trace ID its calls are filed under. It can't read anything that way, but don't use traces as an audit log.
+- Phase 10: `data/traces.jsonl` grows without a limit. Decide in the container whether to rotate it or switch it off.
 - **Optional: OpenRouter smoke test, retry when convenient.** Not a blocker for any phase (decision 23).
   No model has answered through `/api/v1/messages` yet.
   On 2026-12-26 the new key authenticated, but `nemotron-3-ultra` returned 404 (its only provider was down:
@@ -371,5 +392,4 @@ installed package or the official docs.
   at a quieter time, one request each, stop at the first tool call:
   `LLM_MODE=live LLM_PROVIDER=openrouter uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0001 --max-turns 1`.
   Their providers may keep prompts; send synthetic data only.
-- Phase 08: add the Langfuse Cloud keys to `.env`.
 - Any time: run the `TODO (live)` measurements with `LLM_MODE=live`.

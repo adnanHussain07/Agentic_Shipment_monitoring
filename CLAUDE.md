@@ -134,6 +134,8 @@ uv run python -m scripts.measure_langgraph                  # LangGraph side of 
 uv run python -m app.mcp_server.main --transport http       # MCP server, --transport stdio for local clients (Phase 06)
 uv run python -m app.mcp_server.main --print-token          # 10-minute token for an MCP client
 uv run python -m scripts.measure_mcp_latency                # one tool call in process, over stdio and HTTP
+uv run python observability/inject_bug_demo.py               # one triage for the trace exercise (Phase 08), --live costs money
+uv run python -m observability.show_trace <file> [trace_id] # print a trace as a tree, sending needs TRACE_EXPORT=langfuse
 cd weeks/week2/crewai && uv sync && uv run pytest           # CrewAI project, own venv (Phase 05)
 cd weeks/week2/crewai && uv run python main.py --version flow --shipment SH-0007   # or --version crew
 cd weeks/week2/crewai && uv run python measure.py --version flow   # the five comparison cases, or --version crew
