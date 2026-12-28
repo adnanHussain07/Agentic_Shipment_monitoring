@@ -1,0 +1,29 @@
+{
+  "case": "delivered_on_time",
+  "shipment_id": "SH-0016",
+  "event_id": "EV-0016",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0016"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0016",
+    "exception_type": "other",
+    "is_false_positive": true,
+    "confidence": 0.97,
+    "recommended_action": "no_action",
+    "reasoning": "The shipment was delivered well before its SLA deadline.",
+    "evidence": [
+      "DL scan at DEDUS on 2026-01-21T09:00Z",
+      "sla_deadline is 2026-01-22T07:00Z"
+    ]
+  }
+}

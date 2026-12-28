@@ -1,0 +1,29 @@
+{
+  "case": "eta_update_within_sla",
+  "shipment_id": "SH-0011",
+  "event_id": "EV-0011",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0011"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0011",
+    "exception_type": "other",
+    "is_false_positive": true,
+    "confidence": 0.9,
+    "recommended_action": "no_action",
+    "reasoning": "The carrier updated the ETA and the shipment is still well inside its SLA.",
+    "evidence": [
+      "AD scan at DEDUI on 2026-03-18",
+      "sla_deadline is 2026-03-20T07:00Z"
+    ]
+  }
+}

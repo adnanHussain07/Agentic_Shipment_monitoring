@@ -1,0 +1,10 @@
+{
+  "event_id": "EV-0021",
+  "shipment_id": "SH-0021",
+  "carrier": "regional_ground",
+  "event_code": "DE",
+  "occurred_at": "2026-03-24T18:30:00Z",
+  "raw_payload": {
+    "notes": "Consignee asks for a call 30 minutes before delivery"
+  }
+}

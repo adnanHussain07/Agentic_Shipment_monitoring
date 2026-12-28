@@ -1,0 +1,10 @@
+{
+  "event_id": "EV-0022",
+  "shipment_id": "SH-0022",
+  "carrier": "dhl",
+  "event_code": "XL",
+  "occurred_at": "2026-02-25T12:00:00Z",
+  "raw_payload": {
+    "notes": "No arrival scan at USJFK"
+  }
+}

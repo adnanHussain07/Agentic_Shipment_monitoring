@@ -1,0 +1,30 @@
+{
+  "case": "reroute_cascade_air",
+  "shipment_id": "SH-0022",
+  "event_id": "EV-0022",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0022"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0022",
+    "exception_type": "missed_scan",
+    "is_false_positive": true,
+    "confidence": 0.9,
+    "recommended_action": "no_action",
+    "reasoning": "The shipment was rerouted via USORD on 2026-02-24, so there is no scan at USJFK. The next scan is due on 2026-02-26.",
+    "evidence": [
+      "RT scan at NLAMS on 2026-02-24",
+      "Next scan expected on 2026-02-26"
+    ],
+    "is_downstream_effect": true
+  }
+}

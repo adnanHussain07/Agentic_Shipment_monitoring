@@ -1,0 +1,29 @@
+{
+  "case": "cold_chain_in_range",
+  "shipment_id": "SH-0005",
+  "event_id": "EV-0005",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0005"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0005",
+    "exception_type": "cold_chain",
+    "is_false_positive": true,
+    "confidence": 0.95,
+    "recommended_action": "no_action",
+    "reasoning": "The alert reading of 7.4 C is inside the 2 to 8 C range. Gate transfers at AEDXB often raise short alerts.",
+    "evidence": [
+      "CC scan at AEDXB: 7.4 C",
+      "Allowed range: 2 to 8 C"
+    ]
+  }
+}

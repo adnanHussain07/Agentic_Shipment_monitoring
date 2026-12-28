@@ -469,5 +469,336 @@
         "country_code": "DE"
       }
     ]
+  },
+  {
+    "shipment_id": "SH-0017",
+    "carrier": "regional_ground",
+    "origin_country": "NL",
+    "destination_country": "DE",
+    "mode": "road",
+    "sla_hours": 32,
+    "customer_ref": "CUST-10017",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-02-03T08:00:00Z",
+        "location": "NLRTM",
+        "country_code": "NL"
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-02-04T09:00:00Z",
+        "location": "DEDUI",
+        "country_code": "DE"
+      },
+      {
+        "code": "DL",
+        "timestamp": "2026-02-04T16:00:00Z",
+        "location": "DEDUS",
+        "country_code": "DE"
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0018",
+    "carrier": "regional_ground",
+    "origin_country": "DE",
+    "destination_country": "NL",
+    "mode": "road",
+    "sla_hours": 36,
+    "customer_ref": "CUST-10018",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-02-17T06:00:00Z",
+        "location": "DEHAM",
+        "country_code": "DE"
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-02-17T15:00:00Z",
+        "location": "DEBRE",
+        "country_code": "DE"
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0019",
+    "carrier": "regional_ground",
+    "origin_country": "NL",
+    "destination_country": "DE",
+    "mode": "road",
+    "sla_hours": 34,
+    "customer_ref": "CUST-10019",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-03-10T08:00:00Z",
+        "location": "NLRTM",
+        "country_code": "NL"
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-03-11T13:30:00Z",
+        "location": "DEDUS",
+        "country_code": "DE",
+        "note": "At destination depot"
+      },
+      {
+        "code": "DE",
+        "timestamp": "2026-03-11T15:45:00Z",
+        "location": "DEDUS",
+        "country_code": "DE",
+        "note": "Queue at the consignee dock, unloading slot 16:30Z"
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0020",
+    "carrier": "dhl",
+    "origin_country": "US",
+    "destination_country": "DE",
+    "mode": "air",
+    "sla_hours": 96,
+    "customer_ref": "CUST-10020",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-03-16T10:00:00Z",
+        "location": "USJFK",
+        "country_code": "US"
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-03-17T06:00:00Z",
+        "location": "DEFRA",
+        "country_code": "DE"
+      },
+      {
+        "code": "HE",
+        "timestamp": "2026-03-17T08:00:00Z",
+        "location": "DEFRA",
+        "country_code": "DE"
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0021",
+    "carrier": "regional_ground",
+    "origin_country": "DE",
+    "destination_country": "NL",
+    "mode": "road",
+    "sla_hours": 40,
+    "customer_ref": "CUST-10021",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-03-24T05:00:00Z",
+        "location": "DEMUC",
+        "country_code": "DE"
+      },
+      {
+        "code": "DE",
+        "timestamp": "2026-03-24T14:00:00Z",
+        "location": "DECGN",
+        "country_code": "DE",
+        "note": "Driver on mandatory daily rest, resumes 01:00Z"
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0022",
+    "carrier": "dhl",
+    "origin_country": "DE",
+    "destination_country": "US",
+    "mode": "air",
+    "sla_hours": 120,
+    "customer_ref": "CUST-10022",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-02-23T09:00:00Z",
+        "location": "DEFRA",
+        "country_code": "DE"
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-02-24T04:00:00Z",
+        "location": "NLAMS",
+        "country_code": "NL"
+      },
+      {
+        "code": "RT",
+        "timestamp": "2026-02-24T10:00:00Z",
+        "location": "NLAMS",
+        "country_code": "NL",
+        "note": "Rerouted via USORD, next scan expected 02-26"
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0023",
+    "carrier": "maersk",
+    "origin_country": "CN",
+    "destination_country": "DE",
+    "mode": "ocean",
+    "sla_hours": 840,
+    "customer_ref": "CUST-10023",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-01-10T03:00:00Z",
+        "location": "CNNGB",
+        "country_code": "CN"
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-02-10T08:00:00Z",
+        "location": "NLRTM",
+        "country_code": "NL"
+      },
+      {
+        "code": "RT",
+        "timestamp": "2026-02-10T15:00:00Z",
+        "location": "NLRTM",
+        "country_code": "NL",
+        "note": "Rerouted via rail to DEDUI, next scan expected 02-13"
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0024",
+    "carrier": "regional_ground",
+    "origin_country": "NL",
+    "destination_country": "DE",
+    "mode": "road",
+    "sla_hours": 48,
+    "customer_ref": "CUST-10024",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-03-02T07:00:00Z",
+        "location": "NLRTM",
+        "country_code": "NL"
+      },
+      {
+        "code": "DL",
+        "timestamp": "2026-03-03T10:00:00Z",
+        "location": "DEDUS",
+        "country_code": "DE",
+        "note": "Signed for at reception"
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-03-03T10:20:00Z",
+        "location": "DEMUC",
+        "country_code": "DE",
+        "note": "Full load on board"
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0025",
+    "carrier": "maersk",
+    "origin_country": "NL",
+    "destination_country": "US",
+    "mode": "ocean",
+    "cold_chain": true,
+    "temp_range_c": [
+      -22.0,
+      -16.0
+    ],
+    "sla_hours": 720,
+    "customer_ref": "CUST-10025",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-02-02T08:00:00Z",
+        "location": "NLRTM",
+        "country_code": "NL",
+        "temperature_c": -19.0
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-02-15T07:00:00Z",
+        "location": "USNYC",
+        "country_code": "US",
+        "temperature_c": -15.1
+      },
+      {
+        "code": "CC",
+        "timestamp": "2026-02-15T12:00:00Z",
+        "location": "USNYC",
+        "country_code": "US",
+        "note": "Reefer compressor failed, cold store available at USEWR",
+        "temperature_c": -6.3
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0026",
+    "carrier": "dhl",
+    "origin_country": "DE",
+    "destination_country": "AE",
+    "mode": "air",
+    "cold_chain": true,
+    "temp_range_c": [
+      2.0,
+      8.0
+    ],
+    "sla_hours": 72,
+    "customer_ref": "CUST-10026",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-03-04T09:00:00Z",
+        "location": "DEFRA",
+        "country_code": "DE",
+        "temperature_c": 4.4
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-03-05T03:00:00Z",
+        "location": "AEDXB",
+        "country_code": "AE",
+        "temperature_c": 6.2
+      },
+      {
+        "code": "CC",
+        "timestamp": "2026-03-05T03:40:00Z",
+        "location": "AEDXB",
+        "country_code": "AE",
+        "temperature_c": 8.0
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0027",
+    "carrier": "dhl",
+    "origin_country": "DE",
+    "destination_country": "US",
+    "mode": "air",
+    "sla_hours": 96,
+    "customer_ref": "CUST-10027",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-01-17T10:00:00Z",
+        "location": "DEFRA",
+        "country_code": "DE"
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-01-18T14:00:00Z",
+        "location": "USJFK",
+        "country_code": "US"
+      },
+      {
+        "code": "HE",
+        "timestamp": "2026-01-19T13:00:00Z",
+        "location": "USJFK",
+        "country_code": "US"
+      }
+    ]
   }
 ]

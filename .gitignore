@@ -20,6 +20,14 @@ node_modules/
 .env.*
 !.env.example
 
+# eval reports, only the live results are kept
+evals/reports/*
+!evals/reports/live/
+.deepeval/
+
+# personal notes
+docs/next.md
+
 # local data: logs, traces, outbox
 data/
 

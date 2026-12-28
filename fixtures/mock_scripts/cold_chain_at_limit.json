@@ -1,0 +1,29 @@
+{
+  "case": "cold_chain_at_limit",
+  "shipment_id": "SH-0026",
+  "event_id": "EV-0026",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0026"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0026",
+    "exception_type": "cold_chain",
+    "is_false_positive": true,
+    "confidence": 0.85,
+    "recommended_action": "no_action",
+    "reasoning": "The reading of 8.0 C is the upper limit of the allowed range and still inside it.",
+    "evidence": [
+      "CC scan at AEDXB: 8.0 C",
+      "Allowed range: 2 to 8 C"
+    ]
+  }
+}

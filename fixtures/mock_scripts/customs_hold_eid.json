@@ -1,0 +1,40 @@
+{
+  "case": "customs_hold_eid",
+  "shipment_id": "SH-0013",
+  "event_id": "EV-0013",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0013"
+          }
+        }
+      ]
+    },
+    {
+      "tool_calls": [
+        {
+          "name": "check_customs_calendar",
+          "input": {
+            "country_code": "PK",
+            "date": "2026-03-21"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0013",
+    "exception_type": "customs_hold",
+    "is_false_positive": true,
+    "confidence": 0.92,
+    "recommended_action": "no_action",
+    "reasoning": "The hold at PKKHI falls on Eid al-Fitr, inside a known delay window, and the SLA has not passed.",
+    "evidence": [
+      "HE scan at PKKHI on 2026-03-21",
+      "PK customs calendar: holiday and delay window"
+    ]
+  }
+}
