@@ -26,6 +26,7 @@ from app.graph.state import (
     ModelUsage,
     TriageState,
 )
+from app.security.limits import over_run_limit
 from app.tools.gateway import ToolGateway
 from observability.instrumentation import run_span
 
@@ -97,6 +98,7 @@ class TriageRunner:
             # note: a used thread would keep its old findings and its old approval
             if self._snapshot(thread_id).values:
                 raise RunRefused(f"thread {thread_id} already exists, start a new one")
+            over_limit = over_run_limit(self._store, event, thread_id, self._settings)
             with run_span("start", thread_id, event, self._settings) as run:
                 trace_id, root_span_id = run.ids or (uuid.uuid4().hex, None)
                 view = self._invoke(
@@ -107,6 +109,7 @@ class TriageRunner:
                         "trace_id": trace_id,
                         "root_span_id": root_span_id,
                         "tainted": False,
+                        "over_run_limit": over_limit,
                         "triage_result": None,
                         "human_decision": None,
                         "execution": None,

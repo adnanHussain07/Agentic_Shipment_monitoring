@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     sqlite_path: Path = Path("data/shipdesk.sqlite")
     # note: per process. each run also holds one postgres connection for its lock
     max_parallel_runs: int = Field(default=8, ge=1)
+    # note: over any of these, the run goes to a person (decision 55)
+    max_tool_calls: int = Field(default=12, ge=1)
+    max_tries_per_call: int = Field(default=2, ge=1)
+    max_runs_per_shipment_per_hour: int = Field(default=5, ge=1)
 
     mcp_transport: Literal["stdio", "http"] = "stdio"
     # note: 127.0.0.1, on windows localhost tries ipv6 first and that costs time

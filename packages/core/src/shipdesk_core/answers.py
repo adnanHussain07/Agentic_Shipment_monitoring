@@ -19,6 +19,9 @@ ReviewReason = Literal[
     "no_specialist_result",
     "tool_result_mismatch",
     "injection_detected",
+    "tool_call_limit",
+    "repeated_failure",
+    "run_limit",
     "manager_changed_answer",
 ]
 

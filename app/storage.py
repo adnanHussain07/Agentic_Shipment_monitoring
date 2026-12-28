@@ -63,7 +63,19 @@ _TABLES: Final = (
         status TEXT NOT NULL,
         received_at {timestamp} NOT NULL
     )""",
+    """CREATE TABLE IF NOT EXISTS runs (
+        thread_id TEXT PRIMARY KEY,
+        shipment_id TEXT NOT NULL,
+        started_at {timestamp} NOT NULL
+    )""",
+    """CREATE INDEX IF NOT EXISTS runs_shipment ON runs (shipment_id, started_at)""",
 )
+
+_ADD_RUN: Final = """INSERT INTO runs (thread_id, shipment_id, started_at)
+    VALUES (:thread_id, :shipment_id, :started_at) ON CONFLICT (thread_id) DO NOTHING"""
+
+_RUNS_SINCE: Final = """SELECT COUNT(*) AS runs FROM runs
+    WHERE shipment_id = :shipment_id AND started_at > :since"""
 
 _ADD_PENDING: Final = """INSERT INTO pending_cases (
         event_id, shipment_id, carrier, event_code, occurred_at, event, status, received_at
@@ -211,6 +223,16 @@ class CaseStore:
 
     def thread_lock(self, thread_id: str) -> AbstractContextManager[None]:
         return self._db.thread_lock(thread_id)
+
+    def add_run(self, thread_id: str, shipment_id: str, started_at: dt.datetime) -> None:
+        self._db.run(
+            _ADD_RUN,
+            {"thread_id": thread_id, "shipment_id": shipment_id, "started_at": started_at},
+        )
+
+    def runs_since(self, shipment_id: str, since: dt.datetime) -> int:
+        [row] = self._db.run(_RUNS_SINCE, {"shipment_id": shipment_id, "since": since})
+        return int(row["runs"])
 
     def close_case(self, case: ClosedCase) -> None:
         event, result, decision = case.event, case.result, case.decision

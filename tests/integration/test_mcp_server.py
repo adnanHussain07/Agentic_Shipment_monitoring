@@ -85,7 +85,7 @@ def http_settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Settings
 def clean_tables(http_settings: Settings) -> None:
     with psycopg.connect(http_settings.database_url.get_secret_value(), autocommit=True) as conn:
         assert conn.info.dbname.endswith("_test")
-        conn.execute("TRUNCATE cases, outbox, pending_cases")
+        conn.execute("TRUNCATE cases, outbox, pending_cases, runs")
 
 
 @asynccontextmanager

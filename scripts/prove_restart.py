@@ -38,6 +38,7 @@ def _settings(database_url: str) -> Settings:
         checkpointer_backend="postgres",
         mcp_transport="stdio",
         database_url=SecretStr(database_url),
+        max_runs_per_shipment_per_hour=1000,
     )
 
 
@@ -49,6 +50,8 @@ def _environment(database_url: str) -> dict[str, str]:
         "MCP_TRANSPORT": "stdio",
         "TRACE_EXPORT": "none",
         "DATABASE_URL": database_url,
+        # note: a proof can run more than 5 times an hour
+        "MAX_RUNS_PER_SHIPMENT_PER_HOUR": "1000",
     }
 
 

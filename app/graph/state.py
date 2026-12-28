@@ -82,6 +82,7 @@ class TriageState(TypedDict, total=False):
     root_span_id: str | None
     # note: once tainted, always tainted. the reducer ignores a False
     tainted: Annotated[bool, keep_taint]
+    over_run_limit: bool
     model_used: str
     usage: Annotated[list[ModelUsage], operator.add]
     # note: the reducer appends, a plain field would be overwritten

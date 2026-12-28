@@ -37,6 +37,7 @@ from app.graph.state import (
 )
 from app.graph.supervisor import ROUTES, CarrierNode
 from app.memory.store import VerdictSource, as_prompt, recall
+from app.security.limits import CallLimits
 from app.security.taint import Taint
 from app.tools.gateway import ToolGateway
 from observability.instrumentation import agent_span, chat_span, record_triage, tool_span
@@ -147,6 +148,7 @@ def triage(
     require_anthropic(settings, "Strict tool use")
     lookups: list[LookupCall] = []
     usage: list[ModelUsage] = []
+    limits = CallLimits(settings)
     taint = Taint()
     taint.event_sent(event)
     messages = [_first_message(event, priors)]
@@ -189,10 +191,14 @@ def triage(
             if call.name == SUBMIT_TOOL["name"]:
                 results.append(_tool_result(call, _SUBMIT_ALONE))
                 continue
+            if over := limits.refuse(call.name, call.input):
+                return finish(over)
             outcome, refusal = _traced_lookup(specialist, event, call, tools, settings)
             # note: a rejected result is no evidence either
             failed = isinstance(outcome, ToolError) or refusal is not None
             lookups.append(LookupCall(name=call.name, input=call.input, is_error=failed))
+            if failed:
+                limits.failed(call.name, call.input)
             if refusal:
                 # note: no retry, and the model never gets this result
                 return finish(refusal)

@@ -23,6 +23,8 @@ def _mock_mode(
     monkeypatch.setenv("CHECKPOINTER_BACKEND", "memory")
     monkeypatch.setenv("DATABASE_URL", "postgresql://nobody@unit-tests.invalid/none_test")
     monkeypatch.setenv("SQLITE_PATH", str(tmp_path / "shipdesk.sqlite"))
+    # note: tests start the same shipment again and again. the tests of the limit set their own
+    monkeypatch.setenv("MAX_RUNS_PER_SHIPMENT_PER_HOUR", "1000")
     # note: no test sends traces, unless it starts its own receiver
     monkeypatch.setenv("TRACE_EXPORT", "none")
     monkeypatch.setenv("TRACE_JSONL_PATH", str(tmp_path / "traces.jsonl"))
