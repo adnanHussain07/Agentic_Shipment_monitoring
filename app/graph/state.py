@@ -16,6 +16,8 @@ from shipdesk_core.schemas import (
     TriageResult,
 )
 
+from app.security.taint import keep_taint
+
 DecisionValue = Literal["approved", "rejected"]
 
 
@@ -78,7 +80,8 @@ class TriageState(TypedDict, total=False):
     trace_id: str
     # note: a resumed run hangs its spans below this one, also in another process
     root_span_id: str | None
-    tainted: bool
+    # note: once tainted, always tainted. the reducer ignores a False
+    tainted: Annotated[bool, keep_taint]
     model_used: str
     usage: Annotated[list[ModelUsage], operator.add]
     # note: the reducer appends, a plain field would be overwritten

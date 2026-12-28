@@ -13,7 +13,7 @@ from anthropic.types import (
 )
 from shipdesk_core.answers import LookupCall, ReviewReason, check_answer, review_result
 from shipdesk_core.llm import MockAnthropic
-from shipdesk_core.policy import has_text, is_untrusted, result_mismatch
+from shipdesk_core.policy import result_mismatch
 from shipdesk_core.providers import require_anthropic
 from shipdesk_core.schemas import (
     CarrierId,
@@ -37,6 +37,7 @@ from app.graph.state import (
 )
 from app.graph.supervisor import ROUTES, CarrierNode
 from app.memory.store import VerdictSource, as_prompt, recall
+from app.security.taint import Taint
 from app.tools.gateway import ToolGateway
 from observability.instrumentation import agent_span, chat_span, record_triage, tool_span
 
@@ -146,18 +147,22 @@ def triage(
     require_anthropic(settings, "Strict tool use")
     lookups: list[LookupCall] = []
     usage: list[ModelUsage] = []
-    tainted = has_text(event.raw_payload.notes)
+    taint = Taint()
+    taint.event_sent(event)
     messages = [_first_message(event, priors)]
     model = settings.model_for("strong")
 
     def finish(outcome: TriageResult | Refusal) -> Answer:
         if isinstance(outcome, TriageResult):
-            return Answer(outcome, lookups, usage, tainted, None)
+            return Answer(outcome, lookups, usage, bool(taint), None)
         reason, detail = outcome
-        return Answer(review_result(event, reason, detail), lookups, usage, tainted, reason)
+        result = review_result(event, reason, detail)
+        return Answer(result, lookups, usage, bool(taint), reason)
 
     for _ in range(max_turns):
-        with chat_span(settings, model, specialist.max_tokens, messages, tainted=tainted) as chat:
+        with chat_span(
+            settings, model, specialist.max_tokens, messages, tainted=bool(taint)
+        ) as chat:
             response = client.messages.create(
                 model=model,
                 max_tokens=specialist.max_tokens,
@@ -179,6 +184,7 @@ def triage(
             return finish(check_answer(event, calls[0].input, lookups))
 
         results: list[ToolResultBlockParam] = []
+        outcomes: list[ToolOutcome] = []
         for call in calls:
             if call.name == SUBMIT_TOOL["name"]:
                 results.append(_tool_result(call, _SUBMIT_ALONE))
@@ -190,11 +196,14 @@ def triage(
             if refusal:
                 # note: no retry, and the model never gets this result
                 return finish(refusal)
-            tainted = tainted or is_untrusted(outcome)
             results.append(_tool_result(call, outcome))
+            outcomes.append(outcome)
         # note: send back every block, the api wants the thinking blocks too
         messages.append({"role": "assistant", "content": response.content})
         messages.append({"role": "user", "content": results})
+        # note: only now, a result that was refused above never got to the model
+        for outcome in outcomes:
+            taint.result_sent(outcome)
 
     return finish(("max_turns", f"no answer after {max_turns} turns"))
 
@@ -231,8 +240,7 @@ def make_agent(
         return {
             "carrier_findings": [finding],
             "triage_result": answer.result,
-            # note: once tainted, always tainted
-            "tainted": state.get("tainted", False) or answer.tainted,
+            "tainted": answer.tainted,
             "model_used": answer.usage[-1].model,
             "usage": answer.usage,
         }
