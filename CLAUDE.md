@@ -129,6 +129,7 @@ uv run poe types                # mypy (strict)
 uv run poe fmt                  # ruff format + fix
 docker compose up -d postgres   # local Postgres
 uv run poe evals                # all eval layers in mock mode (npm ci in evals/promptfoo first)
+uv run python -m evals.redteam all   # red team with scripted answers, write|run|report with --live costs money
 uv run poe live-calls            # write docs/LIVE_CALLS.md from the log of live requests
 uv run poe integration          # tests on Postgres, own database (agentdb_test)
 uv run python scripts/prove_restart.py                      # kill a paused run, resume elsewhere

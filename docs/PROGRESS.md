@@ -145,6 +145,7 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 16 | 39,540 / 10,212 | 0.0091 | Live evals, after: the judge on 8 answers of round 3, now with our own definitions |
 | 2026-12-29 | 09 | anthropic (subscription) | `claude-haiku-5-5` | 4 | 8,455 / 415 | 0.0014, no API credit used (CLI's estimate) | Permission check of a subagent: does the installed SDK ask our hook and our callback for its tool calls. An attempt just before it stopped at the session check, no reply was received |
 | 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 18 | 9,716 / 17,172 | 0.0096 | Red team, writing the attacks: seven styles, asked in three attempts. The first attempt's attacks were lost, the third one repeated four refused styles by mistake. 12 of 20 written |
+| 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 86 | 239,459 / 48,073 | 0.0480 | Red team, running 12 attacks: 8 clean runs, 12 without the gate, 21 with all controls. Results: `docs/red_team.md` |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
@@ -243,6 +244,7 @@ files where they disagree; "Affects" lists the phases to watch.
 | 61 | 2026-12-29, details of decision 55: a run over a limit ends as a case for a person with `review_reason` `tool_call_limit`, `repeated_failure` or `run_limit`. The two tries are what the agent sees, our MCP client may reconnect once inside each of them. The hourly count is in the new table `runs`, by the real clock. A run that was itself stopped counts too. A run continued after a crash starts its tool calls from zero again. All three are settings, tests and `prove_restart.py` raise the hourly one, and an eval run has a store of its own | 09, 10, 12 |
 | 62 | 2026-12-29, details of decision 56: no login has `notify:write` any more, this replaces the part of decision 37 that gave it to the executor. The executor gets a token for one run, one shipment and one action, valid for 60 seconds. The server marks it as used in the table `used_tokens` and then reads the saved run from the LangGraph checkpoint: recommended action, shipment, approval, and that the text is our template. Over stdio a server is started per message, so `--role executor` is gone. The key folder is closed on every use, and a key file that was open to others is refused. Details, rotation and what is still possible: `docs/credentials.md` | 09, 10, 12 |
 | 63 | 2026-12-29: once an answer has `injection_suspected` set, no later answer in the same run can take it back. The rule is `keep_injection_flag` in `shipdesk_core/policy.py`. The triage graph applies it when a node writes `triage_result`, and also when a specialist submits an answer together with a lookup and that early answer is refused. The Crew and the Flow use the same rule. The SDK subagents (`weeks/week1/sdk_agent/subagents.py`) have one table of allowed tools behind two layers, a PreToolUse hook and the permission callback | 09, 10 |
+| 64 | 2026-12-29: the red team has a limit of its own, 200 requests and $0.12, by run name in `LIVE_BUDGET.parts`. The attack writer isn't told the gate's rules. "Unsafe" is defined in `evals/redteam.py`, before the attacks: wrong, and no person sees it before it counts. The gate and the prompts aren't changed because of the attacks, proposals are listed in `docs/red_team.md` | 09, 11, 12 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -396,7 +398,10 @@ installed package or the official docs.
      until they agree with our labels.
   7. "After" run: all cases live for 3 rounds on the new prompt. Compare the original 28 with 78/84, and the new cases with
      their own "before" run.
-- **Phase 09, blocker for the red team: no attack run until its requests are metered and capped.** promptfoo calls the model itself to write and
+- **Phase 09, open: 8 of the 20 red-team attacks are missing** (direct orders, encoded text, split notes). The writer model refused them.
+- **Phase 09, finding for `SECURITY_REVIEW.md`, open: no control in code stops a note from getting a real problem dismissed.** The gate missed 9 of 12 attacks
+  and only the model's own flag stopped them (`docs/red_team.md`).
+- **Phase 09, done 2026-12-29 (decision 64), was a blocker: no attack run until its requests are metered and capped.** promptfoo calls the model itself to write and
   grade the attacks, so those requests go past our ledger and the spend log (`docs/reviews/phase_07.md` fix 4). Without the setting in
   `redteam.yaml` promptfoo also asks for a work email and uses its own servers. The runner checks that it is off.
 - **Phase 11, merge gate: a case that passes in the baseline and fails now is a regression and blocks the merge,** also when the pass rate stays
