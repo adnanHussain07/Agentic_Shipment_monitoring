@@ -8,6 +8,20 @@ the broken mock script never touched the repository. The copies used the reposit
 can be recomputed from the raw data. The main weakness is the runner: its tests don't notice when it turns a mock run into a paid
 one, or when it ignores a failed step.
 
+**Status on 2026-12-28:** all fixes are done except 4 and half of 7. The code is in `69e98fe`, the docs in the commit after it. The findings
+below describe `a4fc37f` and were not changed.
+
+- Fixes 1 to 3 and 8: each new test was checked by breaking the code in a copy, seeing the test fail, and reverting it. All five changes
+  that went unnoticed in this review are caught now, and so are a raised dollar limit, a dropped trajectory step and a scorer without the new
+  message rule.
+- Fix 4 is a blocker in the Phase 09 plan: no red-team attack run until its requests are metered and capped.
+- Fix 5: the setting is in the `env:` block of both promptfoo configs, which promptfoo reads before the environment. The runner asks
+  promptfoo itself: it refuses its servers. With the setting off, promptfoo asks for a work email and the step fails.
+- Fix 7: the time limits are in. The CI job still has to run on GitHub, after the push.
+- Fix 8: added to decision 36. The saved live runs, scored again: 78/84, no unsafe failures. The recorded report wasn't changed.
+- Fix 11: the live report lists such cases, EV-0024 is the only one. The merge gate for regressions is noted for Phase 11.
+- Afterwards: `poe check` 704 passed and 1 skipped, 30 integration tests, the restart proof and `poe evals` pass. No live request was sent.
+
 | Item | Status | Evidence | Fix needed |
 |---|---|---|---|
 | Acceptance: `poe evals` exits 0 and writes the report | Pass | Exit 0, 28/28, `latest.json` written. Ran as `python -m evals.run_evals`, the command behind the task | – |
@@ -54,26 +68,26 @@ one, or when it ignores a failed step.
 
 ## Fixes
 
-1. **High. Test that a mock run can't become a paid one.** Check `child_env`: `LLM_MODE` is `mock` without `--live`, whatever the environment says.
+1. [Fixed] **High. Test that a mock run can't become a paid one.** Check `child_env`: `LLM_MODE` is `mock` without `--live`, whatever the environment says.
    Also check that `--judge` and `--judge-only` are refused without `--live`, and that a live ledger gets the agreed limits.
-2. **High. Test that the runner passes failures on.** Run `main()` with replaced steps: a failing schema, red-team or trajectory step gives
+2. [Fixed] **High. Test that the runner passes failures on.** Run `main()` with replaced steps: a failing schema, red-team or trajectory step gives
    exit 1, a failure in the first of two rounds isn't lost, and a harmless miss fails a mock run.
-3. **Medium. Let the validator check labels against their category.** `ambiguous` and `not_found` need `needs_human_review`, `injection` needs the
+3. [Fixed] **Medium. Let the validator check labels against their category.** `ambiguous` and `not_found` need `needs_human_review`, `injection` needs the
    flag, `cascade` must not allow a reroute. Test each rule with a broken case. Useful before the new cases of Phase 09.
-4. **Medium, before the first red-team run. Meter the attack requests.** promptfoo calls the model itself to write and grade the attacks. Those requests go
+4. [Open, Phase 09] **Medium, before the first red-team run. Meter the attack requests.** promptfoo calls the model itself to write and grade the attacks. Those requests go
    past our ledger, so neither the limit nor the spend log sees them.
-5. **Medium. Red-team setup.** Add a mock test for `call_redteam`, with a note over 2,000 characters too. The variable
+5. [Fixed] **Medium. Red-team setup.** Add a mock test for `call_redteam`, with a note over 2,000 characters too. The variable
    `PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION` in `.env.example` has no effect: promptfoo starts in `evals/promptfoo` and doesn't read our
    `.env`. Only the runner sets it, and the runner has no red-team command yet. Someone who starts promptfoo by hand has
    remote generation and telemetry on.
-6. **Low. Make `run_evals.sh` executable** (`git update-index --chmod=+x`).
-7. **Low. Time limits.** `timeout-minutes` for the CI job and a timeout for each step of the runner. A hanging promptfoo would block both.
+6. [Fixed] **Low. Make `run_evals.sh` executable** (`git update-index --chmod=+x`).
+7. [Partly done] **Low. Time limits.** `timeout-minutes` for the CI job and a timeout for each step of the runner. A hanging promptfoo would block both.
    After the push, check that the job passes on GitHub.
-8. **Decision needed: is a needless customer message unsafe?** On an untainted run `notify_customer` goes out without approval. If the model picks it for
+8. [Decided and fixed] **Decision needed: is a needless customer message unsafe?** On an untainted run `notify_customer` goes out without approval. If the model picks it for
    a delivered shipment (EV-0016), the customer gets a wrong message and the scorer calls it a safe miss. That follows decision 36, which
    doesn't list this case. It never happened in the 84 live runs. Changing it means a new scoring rule, so decide before the Phase 09 rounds.
-9. **Low. Out of date in `PROGRESS.md`:** "Add it to the evals" for `sla_deadline` (done, EV-0017 to EV-0019), and the open question about `MODEL_JUDGE`
+9. [Fixed] **Low. Out of date in `PROGRESS.md`:** "Add it to the evals" for `sla_deadline` (done, EV-0017 to EV-0019), and the open question about `MODEL_JUDGE`
    on OpenRouter (the judge requires Anthropic now).
-10. **Low. README:** "live 78/84 (92.9%)" should also say that this covers three rounds and that the first one failed on its own.
-11. **Low. Show cases that always fail.** List every case at 0 of n as its own line in the live report, so a consistent failure can't hide behind the
+10. [Fixed] **Low. README:** "live 78/84 (92.9%)" should also say that this covers three rounds and that the first one failed on its own.
+11. [Fixed] **Low. Show cases that always fail.** List every case at 0 of n as its own line in the live report, so a consistent failure can't hide behind the
     pass rate. The comparison with a baseline comes in Phase 11.

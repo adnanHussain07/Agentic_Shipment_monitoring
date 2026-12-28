@@ -279,7 +279,6 @@ LANGFUSE_SECRET_KEY=
 OTEL_EXPORTER_OTLP_ENDPOINT=
 TRACE_JSONL_PATH=./data/traces.jsonl
 CAPTURE_TOOL_IO=redacted           # off | redacted | full
-PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=true   # keep test data local
 ```
 
 ---
