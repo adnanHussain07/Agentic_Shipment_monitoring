@@ -210,6 +210,12 @@ class ToolSpan:
             self.span.set_attribute(names.ERROR_TYPE, outcome.error)
             self.span.set_status(StatusCode.ERROR)
 
+    def reject(self, reason: str, fields: list[str]) -> None:
+        """The tool answered, but our code didn't accept it. The model never got this result."""
+        self.span.set_attribute(names.ERROR_TYPE, reason)
+        self.span.set_attribute("shipdesk.tool.rejected_fields", fields)
+        self.span.set_status(StatusCode.ERROR)
+
 
 @contextmanager
 def tool_span(

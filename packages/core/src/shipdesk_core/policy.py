@@ -1,8 +1,16 @@
 """The safety rules. Plain code, so no model answer can talk its way around them."""
 
+from collections.abc import Mapping
 from typing import Final
 
-from shipdesk_core.schemas import Action, CustomsCheck, ShipmentHistory, ToolError, TriageResult
+from shipdesk_core.schemas import (
+    Action,
+    CustomsCheck,
+    ExceptionEvent,
+    ShipmentHistory,
+    ToolError,
+    TriageResult,
+)
 
 EXECUTABLE: Final[frozenset[Action]] = frozenset(
     {"recommend_reroute", "notify_customer", "escalate_carrier"}
@@ -16,6 +24,28 @@ def has_text(note: str | None) -> bool:
 def is_untrusted(outcome: ShipmentHistory | CustomsCheck | ToolError) -> bool:
     """Scan notes come from carriers. The customs calendar is our own data."""
     return isinstance(outcome, ShipmentHistory) and any(has_text(s.note) for s in outcome.scans)
+
+
+def result_mismatch(
+    event: ExceptionEvent,
+    name: str,
+    asked: Mapping[str, object],
+    outcome: ShipmentHistory | CustomsCheck | ToolError,
+) -> list[str]:
+    """The fields where a result is about something else than what the agent asked for."""
+    if isinstance(outcome, ToolError):
+        return []
+    if name == "get_shipment_history" and isinstance(outcome, ShipmentHistory):
+        wrong = [] if outcome.shipment_id == asked.get("shipment_id") else ["shipment_id"]
+        # note: only the event's own shipment has to have the event's carrier
+        if asked.get("shipment_id") == event.shipment_id and outcome.carrier != event.carrier:
+            wrong.append("carrier")
+        return wrong
+    if name == "check_customs_calendar" and isinstance(outcome, CustomsCheck):
+        got = {"country_code": outcome.country_code, "date": outcome.date.isoformat()}
+        return [field for field, value in got.items() if value != str(asked.get(field))]
+    # note: a result of another tool, so nothing in it can be trusted
+    return ["result"]
 
 
 def apply_injection_gate(result: TriageResult) -> TriageResult:

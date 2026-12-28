@@ -17,21 +17,28 @@ def run(out: Path, monkeypatch: pytest.MonkeyPatch, flag: str) -> str:
     return out.read_text(encoding="utf-8")
 
 
-def test_the_bug_changes_the_answer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_wrong_answer_is_stopped_and_shows_in_the_trace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     buggy = run(tmp_path / "a.jsonl", monkeypatch, "1")
     healthy = run(tmp_path / "b.jsonl", monkeypatch, "0")
-    assert '"shipdesk.triage.recommended_action": "no_action"' in buggy
+    # note: it used to end in no_action, the saved traces of the exercise still show that
+    assert '"shipdesk.triage.recommended_action": "needs_human_review"' in buggy
+    assert '"shipdesk.triage.review_reason": "tool_result_mismatch"' in buggy
     assert '"shipdesk.triage.recommended_action": "escalate_carrier"' in healthy
+    assert "tool_result_mismatch" not in healthy
     for word in ("bug", "wrong", "demo", "fault", "planted"):
         assert word not in buggy.lower()
+    spans = {s["name"]: s for s in show_trace.read_spans(tmp_path / "a.jsonl")}
     # note: the agent asked for one country and our own client sent another
     [asked, sent, received] = [
-        next(
-            json.loads(s["attributes"]["gen_ai.tool.call.arguments"])["country_code"]
-            for s in show_trace.read_spans(tmp_path / "a.jsonl")
-            if s["name"] == f"{name} check_customs_calendar"
-        )
+        json.loads(
+            spans[f"{name} check_customs_calendar"]["attributes"]["gen_ai.tool.call.arguments"]
+        )["country_code"]
         for name in ("execute_tool", "MCP send tools/call", "tools/call")
     ]
     assert (asked, sent, received) == ("NL", "CN", "CN")
+    rejected = spans["execute_tool check_customs_calendar"]["attributes"]
+    assert rejected["error.type"] == "tool_result_mismatch"
+    assert list(rejected["shipdesk.tool.rejected_fields"]) == ["country_code"]
     assert len({show_trace.trace_id(s) for s in show_trace.read_spans(tmp_path / "a.jsonl")}) == 1

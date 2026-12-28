@@ -141,7 +141,8 @@ def _with_turns(
             is_error=c.is_error,
             result=tools.take(c.name, c.input),
         )
-        for turn, c in zip(turns, lookups, strict=True)
+        # note: a run that code stopped may not get to every lookup the model asked for
+        for turn, c in zip(turns[: len(lookups)], lookups, strict=True)
     ]
 
 

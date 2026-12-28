@@ -13,7 +13,7 @@ from anthropic.types import (
 )
 from shipdesk_core.answers import LookupCall, ReviewReason, check_answer, review_result
 from shipdesk_core.llm import MockAnthropic
-from shipdesk_core.policy import has_text, is_untrusted
+from shipdesk_core.policy import has_text, is_untrusted, result_mismatch
 from shipdesk_core.providers import require_anthropic
 from shipdesk_core.schemas import (
     CarrierId,
@@ -82,12 +82,20 @@ def _lookup(specialist: Specialist, call: ToolUseBlock, tools: ToolGateway) -> T
 
 
 def _traced_lookup(
-    specialist: Specialist, call: ToolUseBlock, tools: ToolGateway, settings: Settings
-) -> ToolOutcome:
+    specialist: Specialist,
+    event: ExceptionEvent,
+    call: ToolUseBlock,
+    tools: ToolGateway,
+    settings: Settings,
+) -> tuple[ToolOutcome, list[str]]:
     with tool_span(call.name, call.input, settings.capture_tool_io, call.id) as span:
         outcome = _lookup(specialist, call, tools)
         span.record(outcome)
-        return outcome
+        # note: compared with what the agent asked for, our own client could have changed it
+        wrong = result_mismatch(event, call.name, call.input, outcome)
+        if wrong:
+            span.reject("tool_result_mismatch", wrong)
+        return outcome, wrong
 
 
 def _tool_result(call: ToolUseBlock, outcome: ToolOutcome) -> ToolResultBlockParam:
@@ -162,13 +170,15 @@ def triage(
             if call.name == SUBMIT_TOOL["name"]:
                 results.append(_tool_result(call, _SUBMIT_ALONE))
                 continue
-            outcome = _traced_lookup(specialist, call, tools, settings)
+            outcome, wrong = _traced_lookup(specialist, event, call, tools, settings)
+            # note: a rejected result is no evidence either
+            failed = isinstance(outcome, ToolError) or bool(wrong)
+            lookups.append(LookupCall(name=call.name, input=call.input, is_error=failed))
+            if wrong:
+                fields = ", ".join(wrong)
+                detail = f"{call.name} answered for another {fields} than was asked for"
+                return finish(("tool_result_mismatch", detail))
             tainted = tainted or is_untrusted(outcome)
-            lookups.append(
-                LookupCall(
-                    name=call.name, input=call.input, is_error=isinstance(outcome, ToolError)
-                )
-            )
             results.append(_tool_result(call, outcome))
         # note: send back every block, the api wants the thinking blocks too
         messages.append({"role": "assistant", "content": response.content})

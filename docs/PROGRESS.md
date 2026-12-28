@@ -386,8 +386,8 @@ installed package or the official docs.
 - Phase 07, SH-0015: until Phase 09 adds the injection check in code, setting `injection_suspected` depends on the
   model. If a live run fails this case, that is a real finding: report it, don't tune it away.
 - `weeks/week2/crewai` has used 105 of its 110 approved live requests. Another live run needs a new limit.
-- **Phase 09: reject tool results that don't match their request** (decision 51, task 9 of the phase file). Not built yet, so until then a calendar
-  result for another country is still accepted. Do it after the steps under "Start of Phase 09", like the other controls.
+- Phase 09, done 2026-12-29: tool results that don't match their request are rejected (decision 51, task 9 of the phase file). The check is
+  `result_mismatch` in `shipdesk_core/policy.py`, used by the triage graph. The week 1 and week 2 builds call the tools in their own process and don't use it.
 - Phase 08: a process that is killed can lose the last half second of spans on the way to Langfuse. The local file is written span by span: a failed write, or a file that another program keeps locked for more than a second, loses that one span and nothing after it. Trouble with Langfuse never affects the file.
 - Phase 08: an MCP server that a client such as Claude Desktop starts over stdio doesn't warn when Langfuse has trouble. Our own runs warn once for both.
 - Phase 09: an MCP client can choose the trace ID its calls are filed under. It can't read anything that way, but don't use traces as an audit log.

@@ -95,5 +95,5 @@ new blind test:
 ## What to take from it
 
 - Record a value on both sides of every boundary it crosses. One side alone shows that something is wrong, but not where.
-- The result said `CN` next to a request for `NL`, and no code compared the two. Both reports point this out. Phase 09 adds that check: a tool
+- The result said `CN` next to a request for `NL`, and no code compared the two. Both reports point this out. Phase 09 added that check on 2026-12-29: a tool
   result that doesn't match its request is rejected and the run goes to a person (decision 51 in [`PROGRESS.md`](PROGRESS.md)).
