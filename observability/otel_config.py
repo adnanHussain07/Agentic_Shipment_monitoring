@@ -32,34 +32,56 @@ logger = logging.getLogger(__name__)
 SEND_SECONDS: Final = 3.0
 # note: a short delay, so a killed process loses little
 BATCH_DELAY_MS: Final = 500
-# note: after a failed send, don't try again for this long. the file still has everything
+# note: after a failed send, don't try again for this long. only for sending, never for the file
 PAUSE_SECONDS: Final = 60.0
+# note: another process holds the file for a few milliseconds. longer means trouble, and a run
+# must not wait for that
+LOCK_SECONDS: Final = 1.0
 _LOCAL_HOSTS: Final = frozenset({"127.0.0.1", "localhost", "::1"})
 _FILE_LOCK = threading.Lock()
+
+
+def _try_lock(file: IO[bytes]) -> bool:
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            # note: one byte far past the end, so nobody who only reads is blocked
+            file.seek(2**40)
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (PermissionError, BlockingIOError):
+        return False
+    return True
+
+
+def _unlock(file: IO[bytes]) -> None:
+    if sys.platform == "win32":
+        import msvcrt
+
+        file.seek(2**40)
+        msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(file, fcntl.LOCK_UN)
 
 
 @contextmanager
 def _locked(file: IO[bytes]) -> Iterator[None]:
     """The app and its MCP servers are separate processes that write to the same file."""
-    if sys.platform == "win32":
-        import msvcrt
-
-        # note: one byte far past the end, so nobody who only reads is blocked
-        file.seek(2**40)
-        msvcrt.locking(file.fileno(), msvcrt.LK_LOCK, 1)
-        try:
-            yield
-        finally:
-            file.seek(2**40)
-            msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
-    else:
-        import fcntl
-
-        fcntl.flock(file, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(file, fcntl.LOCK_UN)
+    give_up = time.monotonic() + LOCK_SECONDS
+    while not _try_lock(file):
+        if time.monotonic() > give_up:
+            raise TimeoutError("the trace file is locked")
+        time.sleep(0.005)
+    try:
+        yield
+    finally:
+        _unlock(file)
 
 
 class JsonlExporter(SpanExporter):
@@ -122,11 +144,14 @@ def cleaned(span: ReadableSpan, scrub: bool) -> ReadableSpan:
 class SafeExporter(SpanExporter):
     """Cleans spans, and makes sure that tracing trouble never becomes triage trouble."""
 
-    def __init__(self, inner: SpanExporter, *, scrub: bool, problem: str, quiet: bool) -> None:
+    def __init__(
+        self, inner: SpanExporter, *, scrub: bool, problem: str, quiet: bool, pause: float
+    ) -> None:
         self._inner = inner
         self._scrub = scrub
         self._problem = problem
         self._warned = quiet
+        self._pause = pause
         self._paused_until = 0.0
 
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
@@ -137,7 +162,7 @@ class SafeExporter(SpanExporter):
         except Exception:
             result = SpanExportResult.FAILURE
         if result is not SpanExportResult.SUCCESS:
-            self._paused_until = time.monotonic() + PAUSE_SECONDS
+            self._paused_until = time.monotonic() + self._pause
             if not self._warned:
                 self._warned = True
                 logger.warning(self._problem)
@@ -245,6 +270,7 @@ def _remote(
             OTLPSpanExporter(endpoint=url, headers=headers, timeout=seconds),
             scrub=scrub,
             quiet=quiet,
+            pause=PAUSE_SECONDS,
             problem=f"Traces are not reaching {urlsplit(url).hostname}. The run is not affected.",
         ),
         schedule_delay_millis=BATCH_DELAY_MS,
@@ -280,6 +306,8 @@ def tracing(
         JsonlExporter(settings.trace_jsonl_path),
         scrub=scrub,
         quiet=quiet,
+        # note: a failed write loses its own span, the next one is tried again
+        pause=0.0,
         problem="The trace file can't be written. The run is not affected.",
     )
     targets: list[SpanProcessor] = [SimpleSpanProcessor(file)]

@@ -19,9 +19,10 @@ from opentelemetry.trace import (
 )
 from opentelemetry.util.types import AttributeValue
 from pydantic import BaseModel, JsonValue
-from shipdesk_core.redaction import codes_only, hide_notes, redact
+from shipdesk_core.redaction import REDACTED, hide_text, known_fields, redact
 from shipdesk_core.schemas import ExceptionEvent, ToolError, TriageResult
 from shipdesk_core.settings import Settings
+from shipdesk_core.tools import DISPATCH
 
 from observability import names
 from observability.otel_config import sent_arguments
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
 
 Capture = Literal["off", "redacted", "full"]
 WORKFLOW: Final = "shipment-triage"
+_TOOL_NAMES: Final = DISPATCH.keys() | {"notify_customer", "submit_triage_result"}
 _tracer = trace.get_tracer("shipdesk")
 
 
@@ -105,7 +107,7 @@ def run_span(
     """The top of a run. A later step hangs below the first one, whichever process it runs in."""
     attributes: dict[str, AttributeValue] = {
         names.OPERATION: "invoke_workflow",
-        names.WORKFLOW_NAME: WORKFLOW,
+        names.AGENT_NAME: WORKFLOW,
         names.CONVERSATION_ID: thread_id,
         "shipdesk.run.step": step,
         "shipdesk.llm_mode": settings.llm_mode,
@@ -159,11 +161,16 @@ def _json(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, default=str)
 
 
+def _shown_name(tool_name: str) -> str:
+    # note: a model can ask for a tool that doesn't exist, and the name is then its own text
+    return tool_name if tool_name in _TOOL_NAMES else "unknown_tool"
+
+
 def _shown_arguments(arguments: object, capture: Capture) -> str | None:
     if capture == "off":
         return None
     raw: JsonValue = json.loads(_json(arguments))
-    return _json(raw if capture == "full" else redact(codes_only(raw)))
+    return _json(raw if capture == "full" else redact(known_fields(raw)))
 
 
 def _record_arguments(span: Span, arguments: object, capture: Capture) -> None:
@@ -177,13 +184,17 @@ def sending(arguments: object, capture: Capture) -> AbstractContextManager[None]
     return sent_arguments(_shown_arguments(arguments, capture))
 
 
+def _is_error(result: JsonValue) -> bool:
+    return isinstance(result, Mapping) and "error" in result
+
+
 def _record_result(span: Span, tool_name: str, result: JsonValue, capture: Capture) -> None:
     if capture == "off":
         return
     if capture == "redacted":
         # note: the calendar's note is our own text, every other note comes from a carrier
-        own_text = tool_name == "check_customs_calendar"
-        result = redact(result if own_text else hide_notes(result))
+        own_text = tool_name == "check_customs_calendar" and not _is_error(result)
+        result = redact(result if own_text else hide_text(result))
     span.set_attribute(names.TOOL_RESULT, _json(result))
 
 
@@ -204,6 +215,8 @@ class ToolSpan:
 def tool_span(
     tool_name: str, arguments: object, capture: Capture, call_id: str | None = None
 ) -> Iterator[ToolSpan]:
+    if capture != "full":
+        tool_name = _shown_name(tool_name)
     attributes: dict[str, AttributeValue] = {
         names.OPERATION: "execute_tool",
         names.TOOL_NAME: tool_name,
@@ -248,10 +261,16 @@ def _part(block: Any) -> dict[str, JsonValue] | None:
 
 
 def _safe_part(part: dict[str, JsonValue]) -> JsonValue:
-    """For a tainted run: the model has read carrier text, so any prose may quote it."""
+    """For a tainted run: the model has read carrier text, so anything it writes may repeat it."""
     if part["type"] == "tool_call_response":
-        return part | {"response": hide_notes(part["response"])}
-    return codes_only(part)
+        response = part["response"]
+        return part | {"response": REDACTED if isinstance(response, str) else hide_text(response)}
+    if part["type"] == "tool_call":
+        return part | {
+            "name": _shown_name(str(part["name"])),
+            "arguments": known_fields(part["arguments"]),
+        }
+    return part | {"content": REDACTED}
 
 
 def _messages(messages: Iterable[Any], capture: Capture, tainted: bool) -> str:

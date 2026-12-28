@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from anthropic.types import TextBlock
+from anthropic.types import TextBlock, Usage
 from mcp import Client
 from opentelemetry import trace
 from pydantic import SecretStr
@@ -31,10 +31,11 @@ from app.tools.gateway import InProcessTools
 from app.tools.mcp_client import _stdio, _tracing_env
 from evals import record
 from evals.run_evals import child_env
-from observability import instrumentation, names, show_trace
+from observability import instrumentation, names, otel_config, show_trace
 from observability.otel_config import tracing, tracing_is_on
 from tests.graph_helpers import (
     EVENTS,
+    SCRIPTS,
     ScriptedMessages,
     call,
     client_with,
@@ -130,6 +131,12 @@ def test_one_trace_from_the_supervisor_to_the_model_and_the_tools() -> None:
     assert names.COST not in chat["attributes"]
     assert json.loads(tool["attributes"][names.TOOL_ARGUMENTS])["country_code"] == "US"
     assert agent["attributes"][names.AGENT_VERSION]
+    # note: the conventions want the name of a workflow here too
+    assert root["attributes"][names.AGENT_NAME] == "shipment-triage"
+    assert agent["attributes"][names.AGENT_NAME] == "dhl_agent"
+    assert agent["attributes"][names.AGENT_ID] == "shipdesk.dhl_agent"
+    supervisor = named(found, "invoke_agent supervisor")
+    assert supervisor["attributes"][names.AGENT_ID] == "shipdesk.supervisor"
     assert all(s["attributes"][names.CONVERSATION_ID] == "t1" for s in found)
 
 
@@ -336,6 +343,34 @@ def rejected(receiver: Receiver) -> str:
     return receiver.url
 
 
+# note: far more than a slow import needs, so only a real hang gets here
+HANG_SECONDS = 120
+# note: 3.5 s to stop sending here and 1.5 s in the MCP server, plus some room
+MAX_ADDED_SECONDS = 7.0
+
+
+@pytest.mark.parametrize("trouble", [down, slow, rejected])
+def test_langfuse_trouble_does_not_hold_up_a_run(
+    trouble: Callable[[Receiver], str], receiver: Receiver, tmp_path: Path
+) -> None:
+    """The same run in this process with and without sending, so the imports don't count."""
+    # note: only loaded when something is sent
+    import opentelemetry.exporter.otlp.proto.http.trace_exporter  # noqa: F401
+
+    def seconds(settings: Settings, name: str) -> float:
+        # note: sqlite, so there is a real MCP server with the same trouble
+        store = {"checkpointer_backend": "sqlite", "sqlite_path": tmp_path / name}
+        settings = settings.model_copy(update=store)
+        started = time.monotonic()
+        with tracing(settings), open_runner(settings=settings) as (runner, _):
+            assert runner.start(EVENTS["EV-0003"]).status == "finished"
+        return time.monotonic() - started
+
+    without = seconds(Settings(), "a.sqlite")
+    added = seconds(langfuse(trouble(receiver)), "b.sqlite") - without
+    assert added < MAX_ADDED_SECONDS
+
+
 @pytest.mark.parametrize("trouble", [down, slow, rejected])
 def test_langfuse_trouble_is_one_warning(
     trouble: Callable[[Receiver], str], receiver: Receiver, tmp_path: Path
@@ -355,8 +390,7 @@ def test_langfuse_trouble_is_one_warning(
         capture_output=True,
         text=True,
         encoding="utf-8",
-        # note: far below the 30 seconds that the slow server would take for every request
-        timeout=28,
+        timeout=HANG_SECONDS,
         check=False,
     )
     assert done.returncode == 0, done.stderr
@@ -379,6 +413,167 @@ def test_a_file_that_cannot_be_written_is_one_warning(
     with tracing(settings), open_runner() as (runner, _):
         assert runner.start(EVENTS["EV-0003"]).status == "finished"
     assert len(caplog.records) == 1
+
+
+def test_a_failed_write_loses_one_span_only(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    write, writes = otel_config.JsonlExporter.export, 0
+
+    def fails_twice(self: otel_config.JsonlExporter, batch: Any) -> Any:
+        nonlocal writes
+        writes += 1
+        if writes in (2, 4):
+            raise PermissionError("locked by another program")
+        return write(self, batch)
+
+    monkeypatch.setattr(otel_config.JsonlExporter, "export", fails_twice)
+    with tracing(Settings()):
+        for number in range(6):
+            with instrumentation.step_span(f"step {number}"):
+                pass
+    assert [s["name"] for s in spans()] == ["step 0", "step 2", "step 4", "step 5"]
+    assert len(caplog.records) == 1
+
+
+def test_a_file_that_stays_locked_does_not_hold_up_a_run(tmp_path: Path) -> None:
+    path = tmp_path / "locked.jsonl"
+    exporter = otel_config.JsonlExporter(path)
+    with path.open("ab") as other, otel_config._locked(other):
+        started = time.monotonic()
+        with pytest.raises(TimeoutError):
+            exporter.export([])
+        assert time.monotonic() - started < otel_config.LOCK_SECONDS + 1
+    exporter.export([])
+
+
+def test_a_failed_send_pauses_sending_but_not_the_file(receiver: Receiver) -> None:
+    receiver.status = 401
+    with tracing(langfuse(receiver.url)):
+        for number in range(3):
+            with instrumentation.step_span(f"step {number}"):
+                pass
+            # note: longer than the batch delay, so each span would be a request of its own
+            time.sleep(2 * otel_config.BATCH_DELAY_MS / 1000)
+    assert len(receiver.requests) == 1
+    assert [s["name"] for s in spans()] == ["step 0", "step 1", "step 2"]
+
+
+def both(settings: Settings, receiver: Receiver) -> tuple[tuple[str, str], ...]:
+    """What was sent and what is in the file, as text."""
+    sent = b"".join(body for _, _, body in receiver.requests).decode("utf-8", "replace")
+    return ("sent", sent), ("file", settings.trace_jsonl_path.read_text(encoding="utf-8"))
+
+
+ONE_WORD = "GATECODE-4711-Mueller"
+
+
+@pytest.mark.parametrize(
+    ("note", "written"),
+    [
+        (ONE_WORD, ONE_WORD),
+        ("gate jammed behind warehouse", "The entrance is blocked close to the depot"),
+    ],
+    ids=["one word", "paraphrased"],
+)
+def test_nothing_the_model_writes_on_a_tainted_run_is_shown(
+    note: str, written: str, receiver: Receiver, tmp_path: Path
+) -> None:
+    settings = langfuse(
+        receiver.url, checkpointer_backend="sqlite", sqlite_path=tmp_path / "run.sqlite"
+    )
+    event = EVENTS["EV-0003"].model_copy(update={"raw_payload": RawPayload(notes=note)})
+    # note: in every place where a model can put text, real tools and server included
+    replies = ScriptedMessages(
+        reply(TextBlock(type="text", text=written), lookup("SH-0003")),
+        reply(call(written, shipment_id=written)),
+        reply(call("get_shipment_history", shipment_id=written)),
+        reply(call("get_shipment_history", **{"shipment_id": "SH-0003", written: written})),
+        reply(call("check_customs_calendar", country_code=written, date=written)),
+        reply(call("check_customs_calendar", country_code="US", date="2026-02-16")),
+        reply(submit("customs_hold_ordinary_day", reasoning=written, evidence=[written])),
+    )
+    with tracing(settings), open_runner(replies, settings) as (runner, _):
+        assert runner.start(event).tainted
+    for place, text in both(settings, receiver):
+        assert "tools/call check_customs_calendar" in text, place
+        for secret in {note, written}:
+            assert secret not in text, place
+
+    found = spans(settings)
+    chat = [s for s in found if s["name"].startswith("chat")][-1]["attributes"]
+    [answer] = json.loads(chat[names.OUTPUT_MESSAGES])[0]["parts"]
+    shown = answer["arguments"]
+    assert (shown["reasoning"], shown["evidence"]) == ("[REDACTED]", "[REDACTED]")
+    final = SCRIPTS["customs_hold_ordinary_day"].final
+    for name in (
+        "shipment_id",
+        "exception_type",
+        "recommended_action",
+        "confidence",
+        "is_false_positive",
+        "is_downstream_effect",
+        "injection_suspected",
+    ):
+        assert shown[name] == getattr(final, name)
+    assert chat[names.INPUT_TOKENS] == chat[names.OUTPUT_TOKENS] == 1
+    # note: still visible on every hop, or a wrong country couldn't be found on a tainted run
+    for name in ("execute_tool", "MCP send tools/call", "tools/call"):
+        calls = [s for s in found if s["name"] == f"{name} check_customs_calendar"]
+        assert json.loads(calls[-1]["attributes"][names.TOOL_ARGUMENTS]) == {
+            "country_code": "US",
+            "date": "2026-02-16",
+        }
+
+
+def test_spans_of_other_libraries_are_cleaned_too(receiver: Receiver) -> None:
+    settings = langfuse(receiver.url)
+    with (
+        tracing(settings),
+        pytest.raises(RuntimeError),
+        trace.get_tracer("other").start_as_current_span(
+            f"GET {PRIVATE['email']}",
+            attributes={"url": f"https://x/?key={SECRET_KEY}", "list": [PRIVATE["customer"]]},
+        ),
+    ):
+        raise RuntimeError(NOTE_WORDS)
+    [span] = spans(settings)
+    [event] = span["events"]
+    assert event["attributes"]["exception.type"] == "RuntimeError"
+    for place, text in both(settings, receiver):
+        assert "https://x/?key=" in text, place
+        for value in (PRIVATE["email"], PRIVATE["customer"], SECRET_KEY, NOTE_WORDS):
+            assert value not in text, f"{value} in {place}"
+
+
+def test_a_failed_tool_call_is_an_error_on_its_span() -> None:
+    replies = ScriptedMessages(reply(lookup("SH-9999")), reply(submit("customs_hold_ordinary_day")))
+    with tracing(Settings()), open_runner(replies) as (runner, _):
+        runner.start(EVENTS["EV-0003"])
+    span = named(spans(), "execute_tool get_shipment_history")
+    assert span["status"]["status_code"] == "ERROR"
+    assert span["attributes"][names.ERROR_TYPE] == "shipment_not_found"
+
+
+def test_the_cost_of_a_live_answer() -> None:
+    answer = reply(submit("customs_hold_ordinary_day"))
+    answer.model = "claude-haiku-5-5"
+    answer.usage = Usage(
+        input_tokens=10_000,
+        output_tokens=2_000,
+        cache_creation_input_tokens=400,
+        cache_read_input_tokens=300,
+    )
+    # note: only the label is live, nothing is requested here
+    settings = Settings().model_copy(update={"llm_mode": "live"})
+    with (
+        tracing(settings),
+        instrumentation.chat_span(settings, answer.model, 100, [], tainted=False) as chat,
+    ):
+        chat.record(answer)
+    [span] = spans()
+    # note: 0.10, 0.50, 0.125 and 0.01 dollars per million, worked out by hand
+    assert span["attributes"][names.COST] == pytest.approx(0.002053)
 
 
 @pytest.mark.parametrize(

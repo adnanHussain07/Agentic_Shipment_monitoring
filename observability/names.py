@@ -1,14 +1,14 @@
-"""Attribute names, checked against the GenAI conventions on 2026-12-28.
+"""Attribute names, checked against the GenAI conventions (v0.1.0 and main) on 2026-12-28.
 
 They are still in development and moved to their own repository. The constants in the installed
-package are older, they still say cache_creation instead of cache_write.
+package are older, they still say cache_creation instead of cache_write, and have a workflow name
+that is now the agent name.
 """
 
 from typing import Final
 
 OPERATION: Final = "gen_ai.operation.name"
 CONVERSATION_ID: Final = "gen_ai.conversation.id"
-WORKFLOW_NAME: Final = "gen_ai.workflow.name"
 
 AGENT_ID: Final = "gen_ai.agent.id"
 AGENT_NAME: Final = "gen_ai.agent.name"
