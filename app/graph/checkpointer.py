@@ -14,13 +14,13 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from psycopg import Connection
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool, PoolTimeout
-from shipdesk_core.paths import repo_root
 from shipdesk_core.settings import Settings
 
 from app.graph.state import CHECKPOINT_TYPES
 from app.storage import SETUP_LOCK, CaseStore, PostgresDatabase, SqliteDatabase
 
-CONNECT_SECONDS: Final = 10.0
+CONNECT_SECONDS: Final = 3.0
+POOL_WAIT_SECONDS: Final = 30.0
 POOL_SIZE: Final = 5
 
 
@@ -42,15 +42,21 @@ def serializer() -> JsonPlusSerializer:
 
 
 @contextmanager
-def _postgres(settings: Settings) -> Iterator[Persistence]:
+def _postgres(settings: Settings, pool_wait: float) -> Iterator[Persistence]:
     # note: PostgresSaver needs autocommit and dict rows, or its tables are never committed
     url = settings.database_url.get_secret_value()
     pool: ConnectionPool[Connection[dict[str, Any]]] = ConnectionPool(
         url,
         min_size=1,
         max_size=POOL_SIZE,
+        timeout=pool_wait,
         open=False,
-        kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+        kwargs={
+            "autocommit": True,
+            "prepare_threshold": 0,
+            "row_factory": dict_row,
+            "connect_timeout": int(CONNECT_SECONDS),
+        },
     )
 
     def connect() -> Connection[dict[str, Any]]:
@@ -104,12 +110,13 @@ def _memory() -> Iterator[Persistence]:
 
 @contextmanager
 def open_persistence(
-    settings: Settings, *, sqlite_path: Path | None = None
+    settings: Settings, *, pool_wait: float = POOL_WAIT_SECONDS
 ) -> Iterator[Persistence]:
+    """A caller with a client waiting passes a shorter pool_wait. A run can wait longer."""
     if settings.checkpointer_backend == "postgres":
-        opened = _postgres(settings)
+        opened = _postgres(settings, pool_wait)
     elif settings.checkpointer_backend == "sqlite":
-        opened = _sqlite(sqlite_path or repo_root() / "data" / "shipdesk.sqlite")
+        opened = _sqlite(settings.sqlite_path)
     else:
         opened = _memory()
     with opened as persistence:

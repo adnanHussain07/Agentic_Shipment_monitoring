@@ -34,6 +34,7 @@ class Settings(BaseSettings):
 
     database_url: SecretStr = SecretStr("postgresql://agent:agent@127.0.0.1:5432/agentdb")
     checkpointer_backend: Literal["postgres", "sqlite", "memory"] = "postgres"
+    sqlite_path: Path = Path("data/shipdesk.sqlite")
     # note: per process. each run also holds one postgres connection for its lock
     max_parallel_runs: int = Field(default=8, ge=1)
 
@@ -57,7 +58,7 @@ class Settings(BaseSettings):
             return self.openrouter_model_fast if tier == "fast" else self.openrouter_model_strong
         return self.model_fast if tier == "fast" else self.model_strong
 
-    @field_validator("trace_jsonl_path", "mcp_auth_dir")
+    @field_validator("trace_jsonl_path", "mcp_auth_dir", "sqlite_path")
     @classmethod
     def _anchor_to_repo(cls, path: Path) -> Path:
         # note: an absolute path stays as it is

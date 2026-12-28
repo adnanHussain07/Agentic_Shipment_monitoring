@@ -1,23 +1,24 @@
 import json
-from pathlib import Path
 from typing import Any
 
 import httpx2
 import psycopg
 import pytest
 from anthropic import APIConnectionError
+from shipdesk_core.settings import Settings
 
 from app import cli
 from app.graph import checkpointer
+from app.graph.checkpointer import open_persistence
 from app.storage import CaseStore
+from app.tools.gateway import InProcessTools
 from scripts.testdb import test_database_url as database_url
 from tests.graph_helpers import ScriptedMessages, client_with
 
 
 @pytest.fixture
-def sqlite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def sqlite(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CHECKPOINTER_BACKEND", "sqlite")
-    monkeypatch.setattr(checkpointer, "repo_root", lambda: tmp_path)
 
 
 def output(capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
@@ -37,6 +38,24 @@ def test_run_then_resume_in_a_second_call(capsys: pytest.CaptureFixture[str]) ->
     assert view["decision"]["by"] == "Sam"
     assert cli.main(decide) == 1
     assert "not waiting" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("sqlite")
+def test_a_message_goes_over_mcp_into_the_same_sqlite_file(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def not_in_process(*_: object) -> None:
+        raise AssertionError("the message has to go over MCP")
+
+    monkeypatch.setattr(InProcessTools, "notify", not_in_process)
+    assert cli.main(["run", "--shipment", "SH-0014", "--thread", "t1"]) == 0
+    assert output(capsys)["status"] == "awaiting_approval"
+    assert cli.main(["resume", "--thread", "t1", "--decision", "approved", "--by", "Sam"]) == 0
+    assert output(capsys)["execution"]["status"] == "queued"
+    # note: the server is another process, so this also proves it got the path of our file
+    with open_persistence(Settings()) as persistence:
+        [item] = persistence.store.outbox("t1")
+    assert (item.kind, item.shipment_id) == ("customer_message", "SH-0014")
 
 
 @pytest.mark.usefixtures("sqlite")

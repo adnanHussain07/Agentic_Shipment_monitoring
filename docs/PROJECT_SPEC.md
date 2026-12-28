@@ -189,6 +189,8 @@ through `call_tool(name, input)`, which returns a `ToolError` for malformed inpu
 - `request_id` is the run's thread ID. Repeating a call queues the message once.
 - HTTP listens on 127.0.0.1, checks Host and Origin, and answers nothing without a token. Tokens are signed with ES256 and valid for
   10 minutes. The issuer is a small local one with the client-credentials login.
+- Only the owner's account can open the signing key and the client secrets. The server refuses to create them if it can't make sure of that.
+- With the database down, a tool that needs it answers `upstream_unavailable` after about 3 seconds. Calls don't wait for each other.
 - The graph uses MCP on Postgres and SQLite. The in-process fallback is for unit tests and the `memory` backend, whose
   store another process can't see.
 
@@ -264,6 +266,7 @@ SDK_AUTH=subscription              # subscription | api_key
 SDK_MODEL=claude-haiku-5-5
 DATABASE_URL=postgresql://agent:agent@127.0.0.1:5432/agentdb
 CHECKPOINTER_BACKEND=postgres      # postgres | sqlite | memory
+SQLITE_PATH=./data/shipdesk.sqlite # only for the sqlite backend
 MAX_PARALLEL_RUNS=8                # per process, more runs wait for a free slot
 MCP_TRANSPORT=stdio                # stdio | http
 MCP_HTTP_URL=http://127.0.0.1:8765/mcp

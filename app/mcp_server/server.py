@@ -42,22 +42,34 @@ class LazyStore:
         self._lock = threading.Lock()
         self._opened: AbstractContextManager[Any] | None = None
         self._store: CaseStore | None = None
+        self._closed = False
 
     def get(self) -> CaseStore:
         # note: imported here, langgraph is slow to load and reading doesn't need it
-        from app.graph.checkpointer import DatabaseUnavailable, open_persistence
+        from app.graph.checkpointer import CONNECT_SECONDS, DatabaseUnavailable, open_persistence
 
         with self._lock:
-            if self._store is None:
-                if self._settings.checkpointer_backend == "memory":
-                    raise DatabaseUnavailable("a memory store would be gone with this process")
-                opened = open_persistence(self._settings)
-                self._store = opened.__enter__().store
-                self._opened = opened
-            return self._store
+            if self._store is not None:
+                return self._store
+        if self._settings.checkpointer_backend == "memory":
+            raise DatabaseUnavailable("a memory store would be gone with this process")
+        # note: not under the lock, or calls would wait for each other's connection attempts
+        opened = open_persistence(self._settings, pool_wait=CONNECT_SECONDS)
+        store = opened.__enter__().store
+        with self._lock:
+            if self._store is None and not self._closed:
+                self._opened, self._store = opened, store
+                return store
+            first = self._store
+        # note: another call was faster, or the server stopped in the meantime
+        opened.__exit__(None, None, None)
+        if first is None:
+            raise DatabaseUnavailable("the server is stopping")
+        return first
 
     def close(self) -> None:
         with self._lock:
+            self._closed = True
             opened, self._opened, self._store = self._opened, None, None
         if opened:
             opened.__exit__(None, None, None)

@@ -2,12 +2,17 @@
 
 import base64
 import binascii
+import ctypes
 import hmac
 import os
 import secrets
+import stat
+import subprocess
+import sys
 import tempfile
 import time
 import uuid
+from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -37,19 +42,74 @@ TOKEN_SECONDS: Final = 600
 _KEY_FILE: Final = "signing_key.pem"
 _CLIENTS_FILE: Final = "clients.json"
 _CLIENTS: Final = TypeAdapter(dict[Role, str])
+_NOT_PRIVATE: Final = (
+    "Could not make the key files in {folder} private to your account, so none were created. "
+    "Set MCP_AUTH_DIR to a folder on a drive that supports file permissions."
+)
 
 
 class AuthNotSetUp(RuntimeError):
     pass
 
 
+def _is_private(path: Path) -> bool:
+    """Sets the permissions and reads them back, some drives accept a change and ignore it."""
+    if sys.platform != "win32":
+        path.chmod(0o600)
+        return not stat.S_IMODE(path.stat().st_mode) & 0o077
+
+    whoami = Path(os.environ["SYSTEMROOT"]) / "System32" / "whoami.exe"
+    # note: the sid, because a name can be ambiguous
+    user = subprocess.run(  # noqa: S603
+        [str(whoami), "/user", "/fo", "csv", "/nh"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    ).stdout
+    sid = user.strip().rsplit(",", 1)[1].strip('"')
+
+    security = ctypes.WinDLL("advapi32", use_last_error=True)
+    dacl, protected = 0x4, 0x80000000
+    # note: the whole list at once. icacls keeps entries that the folder passed on unmarked
+    wanted, found = ctypes.c_void_p(), ctypes.create_string_buffer(65536)
+    text, size = ctypes.c_wchar_p(), wintypes.DWORD()
+    done = (
+        security.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            f"D:P(A;;FA;;;{sid})", 1, ctypes.byref(wanted), None
+        )
+        and security.SetFileSecurityW(str(path), wintypes.DWORD(dacl | protected), wanted)
+        and security.GetFileSecurityW(str(path), dacl, found, len(found), ctypes.byref(size))
+        and security.ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            found, 1, dacl, ctypes.byref(text), None
+        )
+    )
+    if not done:
+        raise ctypes.WinError(ctypes.get_last_error())
+    # note: P means nothing is inherited, and one bracket is one entry
+    now = text.value or ""
+    return now.startswith("D:P") and now.count("(") == 1
+
+
+def restrict_to_owner(path: Path) -> None:
+    """Whoever reads these files can sign any token, so no other account may."""
+    try:
+        private = _is_private(path)
+    except (OSError, subprocess.SubprocessError, LookupError) as exc:
+        raise AuthNotSetUp(_NOT_PRIVATE.format(folder=path.parent)) from exc
+    if not private:
+        raise AuthNotSetUp(_NOT_PRIVATE.format(folder=path.parent))
+
+
 def _create_once(path: Path, content: bytes) -> None:
     """Two servers may start at once, so the first file wins and is never half written."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    # note: mkstemp makes the file readable for its owner only
+    # note: on windows mkstemp's file inherits the access of its folder, so restrict it ourselves.
+    # before the secret goes in, and the hardlink below keeps the permissions
     handle, name = tempfile.mkstemp(dir=path.parent)
     try:
         with os.fdopen(handle, "wb") as f:
+            restrict_to_owner(Path(name))
             f.write(content)
         Path(path).hardlink_to(name)
     except FileExistsError:

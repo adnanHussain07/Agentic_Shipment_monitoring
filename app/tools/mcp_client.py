@@ -65,6 +65,7 @@ def _stdio(settings: Settings, role: Role) -> AbstractAsyncContextManager[Any]:
     env: dict[str, str] = {"CHECKPOINTER_BACKEND": settings.checkpointer_backend}
     if role == "executor":
         env["DATABASE_URL"] = settings.database_url.get_secret_value()
+        env["SQLITE_PATH"] = str(settings.sqlite_path)
     server = StdioServerParameters(
         command=sys.executable,
         args=["-m", "app.mcp_server.main", "--transport", "stdio", "--role", role],

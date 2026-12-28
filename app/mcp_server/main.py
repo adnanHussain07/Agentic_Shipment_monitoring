@@ -12,7 +12,7 @@ import uvicorn
 from mcp.server.stdio import stdio_server
 from shipdesk_core.settings import Settings
 
-from app.mcp_server.auth import open_issuer
+from app.mcp_server.auth import AuthNotSetUp, open_issuer
 from app.mcp_server.http import http_app
 from app.mcp_server.roles import ROLE_SCOPES, Role
 from app.mcp_server.server import build_server
@@ -40,7 +40,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.print_token:
         # note: always the plain client, an executor token could skip the approval
-        print(open_issuer(settings).token("client"))
+        try:
+            print(open_issuer(settings).token("client"))
+        except AuthNotSetUp as exc:
+            print(exc, file=sys.stderr)
+            return 1
         return 0
     if args.transport == "http":
         if args.role:
@@ -48,7 +52,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         port = urlsplit(settings.mcp_http_url).port
         if port is None:
             parser.error("MCP_HTTP_URL needs a port")
-        uvicorn.run(http_app(settings), host=args.host, port=port, log_level="info")
+        try:
+            app = http_app(settings)
+        except AuthNotSetUp as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        uvicorn.run(app, host=args.host, port=port, log_level="info")
         return 0
     # note: stdout belongs to the protocol, one stray line there breaks the client
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING)

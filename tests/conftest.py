@@ -13,6 +13,7 @@ def _mock_mode(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     # note: no test may reach the dev database. integration tests set their own url
     monkeypatch.setenv("CHECKPOINTER_BACKEND", "memory")
     monkeypatch.setenv("DATABASE_URL", "postgresql://nobody@unit-tests.invalid/none_test")
+    monkeypatch.setenv("SQLITE_PATH", str(tmp_path / "shipdesk.sqlite"))
     # note: a test gets its own signing key, never the developer's
     monkeypatch.setenv("MCP_TRANSPORT", "stdio")
     monkeypatch.setenv("MCP_AUTH_DIR", str(tmp_path / "mcp_auth"))
