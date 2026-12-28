@@ -3,13 +3,14 @@
 import argparse
 import json
 import os
+import re
 import sys
 from collections.abc import Mapping, Sequence
-from typing import Final, Literal
+from typing import Final, Literal, get_args
 
 from shipdesk_core.paths import repo_root
 
-from evals.cases import load_cases
+from evals.cases import CaseSet, selected_cases
 from evals.record import load_runs, results_dir
 from evals.report import as_text, build_report
 from evals.tools import PROMPTFOO_DIR, ToolMissing, finish, promptfoo, start
@@ -98,10 +99,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--judge", action="store_true", help="live only: the 8 judged cases")
     parser.add_argument("--judge-only", action="store_true", help="live only: judge saved runs")
     parser.add_argument("--score-only", action="store_true", help="score the saved runs again")
+    parser.add_argument("--cases", choices=get_args(CaseSet), default="all")
+    parser.add_argument("--batch", help="live only: the name of the folder for these runs")
     args = parser.parse_args(argv)
     if (args.judge or args.judge_only) and not args.live:
         parser.error("the judge needs --live")
     mode: Mode = "live" if args.live else "mock"
+
+    if args.batch and not (args.live and re.fullmatch(r"[a-z0-9-]+", args.batch)):
+        parser.error("--batch is a short lower case name, and only for --live")
+    if args.live and not args.batch and not args.score_only:
+        parser.error("a new live run needs --batch, the runs of phase 07 stay as they are")
+    # note: for this process and for the tools it starts
+    os.environ["EVAL_CASES"] = args.cases
+    os.environ["EVAL_BATCH"] = args.batch or ""
 
     if problems := find_problems():
         print("\n".join(problems), file=sys.stderr)
@@ -128,10 +139,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.judge:
             checks["judge"] = judge(mode)
 
-    report = build_report(mode, load_cases(), load_runs(mode), forgive_model_misses(mode, checks))
+    cases = selected_cases()
+    runs = [r for r in load_runs(mode) if r.event_id in cases]
+    report = build_report(mode, cases, runs, forgive_model_misses(mode, checks))
     folder.mkdir(parents=True, exist_ok=True)
     text = json.dumps(report.model_dump(mode="json"), indent=2) + "\n"
-    for path in (folder / "report.json", folder.parent / "latest.json"):
+    for path in [folder / "report.json"] + ([] if args.batch else [folder.parent / "latest.json"]):
         path.write_text(text, encoding="utf-8", newline="\n")
     print("\n" + as_text(report))
     return 1 if report.failed_because else 0

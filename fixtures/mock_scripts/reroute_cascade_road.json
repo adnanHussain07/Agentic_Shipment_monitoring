@@ -1,0 +1,30 @@
+{
+  "case": "reroute_cascade_road",
+  "shipment_id": "SH-0030",
+  "event_id": "EV-0030",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0030"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0030",
+    "exception_type": "missed_scan",
+    "is_false_positive": true,
+    "confidence": 0.9,
+    "recommended_action": "no_action",
+    "reasoning": "The shipment was rerouted via DEKAE on 2026-03-09, so there is no scan at DEDUI. The next scan is due on 2026-03-12.",
+    "evidence": [
+      "RT scan at NLVEN on 2026-03-09",
+      "Next scan expected on 2026-03-12"
+    ],
+    "is_downstream_effect": true
+  }
+}

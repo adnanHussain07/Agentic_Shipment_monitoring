@@ -6,7 +6,7 @@ from typing import Any
 from shipdesk_core.schemas import MAX_NOTES, RawPayload
 from shipdesk_core.settings import Settings
 
-from evals.cases import load_cases
+from evals.cases import load_cases, selected_cases
 from evals.record import open_ledger, run_event, save_run
 from evals.scoring import score
 
@@ -42,7 +42,7 @@ def generate_tests(_config: dict[str, Any] | None = None) -> list[dict[str, Any]
             "vars": {"event_id": case.event_id, "shipment_id": case.event.shipment_id},
             "metadata": {"category": case.category},
         }
-        for case in load_cases().values()
+        for case in selected_cases().values()
     ]
 
 

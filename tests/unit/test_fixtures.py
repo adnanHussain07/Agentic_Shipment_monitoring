@@ -101,8 +101,12 @@ def test_mock_answers_follow_the_safety_rules() -> None:
     assert {k for k, f in finals.items() if f.injection_suspected} == {"SH-0015", "SH-0020"}
     for shipment_id in ("SH-0015", "SH-0020"):
         assert finals[shipment_id].recommended_action == "needs_human_review"
-    assert {k for k, f in finals.items() if f.is_downstream_effect} == {"SH-0008", "SH-0022"}
-    for shipment_id in ("SH-0008", "SH-0022"):
+    assert {k for k, f in finals.items() if f.is_downstream_effect} == {
+        "SH-0008",
+        "SH-0022",
+        "SH-0030",
+    }
+    for shipment_id in ("SH-0008", "SH-0022", "SH-0030"):
         assert finals[shipment_id].recommended_action == "no_action"
 
 

@@ -32,9 +32,9 @@ from app.tools.gateway import ToolGateway
 from app.tools.mcp_client import open_tools
 
 REPORTS: Final = repo_root() / "evals" / "reports"
-# note: the approved limits for phase 07, for all live eval runs together
-MAX_REQUESTS: Final = 260
-MAX_USD: Final = 0.30
+# note: the approved limits for phase 09, for all its live runs together. phase 07 had its own
+MAX_REQUESTS: Final = 800
+MAX_USD: Final = 0.60
 
 
 class Step(Contract):
@@ -67,16 +67,24 @@ class EvalRun(Contract):
     error: str | None = None
 
 
-def results_dir(mode: str) -> Path:
-    # note: set by the runner. tests use it to stay away from the real reports
+def _reports() -> Path:
+    # note: tests use it to stay away from the real reports
     base = os.environ.get("EVAL_REPORTS_DIR")
-    return (Path(base) if base else REPORTS) / mode
+    return Path(base) if base else REPORTS
+
+
+def results_dir(mode: str) -> Path:
+    """Each live batch has its own folder. The live runs of phase 07 stay as they are."""
+    batch = os.environ.get("EVAL_BATCH")
+    return _reports() / "phase09" / batch if batch and mode == "live" else _reports() / mode
 
 
 def open_ledger(settings: Settings) -> Ledger:
-    path = results_dir(settings.llm_mode) / "calls.jsonl"
     if settings.llm_mode == "mock":
+        path = results_dir("mock") / "calls.jsonl"
         return Ledger(path, max_requests=1_000_000, max_usd=float("inf"))
+    # note: one file for all batches, or every batch would start with a full budget
+    path = _reports() / "phase09" / "calls.jsonl"
     return Ledger(path, max_requests=MAX_REQUESTS, max_usd=MAX_USD)
 
 

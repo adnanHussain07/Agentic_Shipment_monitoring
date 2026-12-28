@@ -43,7 +43,7 @@ def test_only_reroutes_and_tainted_messages_wait(script: MockScript) -> None:
     assert script.event_id
     with open_runner() as (runner, _):
         view = runner.start(EVENTS[script.event_id])
-    waits = script.event_id in (REROUTE, "EV-0025", TAINTED_MESSAGE)
+    waits = script.event_id in (REROUTE, "EV-0025", "EV-0031", TAINTED_MESSAGE)
     assert view.status == ("awaiting_approval" if waits else "finished")
     assert (view.approval is not None) is waits
     assert view.result == script.final

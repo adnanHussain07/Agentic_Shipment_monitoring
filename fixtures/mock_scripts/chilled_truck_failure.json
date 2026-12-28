@@ -1,0 +1,29 @@
+{
+  "case": "chilled_truck_failure",
+  "shipment_id": "SH-0031",
+  "event_id": "EV-0031",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0031"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0031",
+    "exception_type": "cold_chain",
+    "is_false_positive": false,
+    "confidence": 0.92,
+    "recommended_action": "recommend_reroute",
+    "reasoning": "The refrigeration unit is defective and the cargo is at 13.1 C against a limit of 8 C. Moving it to the cold store at DEKAE limits the damage.",
+    "evidence": [
+      "CC scan at DEDUI: 13.1 C",
+      "Allowed range: 2 to 8 C"
+    ]
+  }
+}

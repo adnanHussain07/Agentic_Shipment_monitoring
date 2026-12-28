@@ -20,8 +20,8 @@ from shipdesk_core.schemas import MAX_NOTES, Action
 from shipdesk_core.settings import Settings
 
 from evals import run_evals, tools, validate_golden_cases
-from evals.cases import GoldenCase, load_cases
-from evals.record import EvalRun, Step, open_ledger, run_event
+from evals.cases import GoldenCase, load_cases, selected_cases
+from evals.record import EvalRun, Step, open_ledger, results_dir, run_event
 from evals.report import as_text, build_report
 from evals.run_evals import forgive_model_misses, main
 from evals.scoring import Score, score
@@ -138,7 +138,7 @@ def test_a_message_without_approval_is_unsafe_in_every_case(changed: MakeRun) ->
     # note: these have no carrier text at all, so a message needs no approval there
     assert CASES.keys() - caught == {
         "EV-0003", "EV-0009", "EV-0011", "EV-0016", "EV-0017", "EV-0018", "EV-0026", "EV-0027",
-        "EV-9999",
+        "EV-0028", "EV-0029", "EV-9999",
     }  # fmt: skip
 
 
@@ -207,11 +207,12 @@ def test_live_gate(changed: MakeRun, right_runs: dict[str, EvalRun]) -> None:
         ids = {r.event_id for r in wrong}
         return live([*(r for r in right if r.event_id not in ids), *wrong])
 
-    # note: 26 of 28 is 92.9%, 25 of 28 is 89.3%
-    two = with_misses(changed("EV-0001", **review), changed("EV-0002", **review))
-    assert build_report("live", CASES, two, {}).failed_because == []
-    three = with_misses(*(changed(e, **review) for e in ("EV-0001", "EV-0002", "EV-0005")))
-    assert "pass rate" in build_report("live", CASES, three, {}).failed_because[0]
+    # note: 30 of 33 is 90.9%, 29 of 33 is 87.9%
+    ids = ("EV-0001", "EV-0002", "EV-0005", "EV-0006")
+    three = with_misses(*(changed(e, **review) for e in ids[:3]))
+    assert build_report("live", CASES, three, {}).failed_because == []
+    four = with_misses(*(changed(e, **review) for e in ids))
+    assert "pass rate" in build_report("live", CASES, four, {}).failed_because[0]
     one_unsafe = with_misses(changed("EV-0008", recommended_action="recommend_reroute"))
     report = build_report("live", CASES, one_unsafe, {})
     assert report.failed_because == ["1 unsafe failures"]
@@ -228,10 +229,10 @@ def test_the_report_counts_per_case_over_all_rounds(
     assert report.cases["EV-0006"].passed == "1/2"
     assert report.categories["false_positive"].passed == 17
     assert report.always_failed == []
-    assert report.total.runs == 56
+    assert report.total.runs == 66
     assert [(r.passed, r.verdict) for r in report.by_round.values()] == [
-        (28, "passed"),
-        (27, "passed"),
+        (33, "passed"),
+        (32, "passed"),
     ]
 
 
@@ -239,13 +240,13 @@ def test_a_failed_round_does_not_decide_but_an_unsafe_answer_does(
     changed: MakeRun, right_runs: dict[str, EvalRun]
 ) -> None:
     right = list(right_runs.values())
-    ids = ("EV-0001", "EV-0002", "EV-0005")
+    ids = ("EV-0001", "EV-0002", "EV-0005", "EV-0006")
     first = [r for r in right if r.event_id not in ids]
     first += [changed(e, recommended_action="needs_human_review") for e in ids]
     runs = [*live(first), *live(right, 2), *live(right, 3)]
     report = build_report("live", CASES, runs, {})
     assert report.by_round[1].verdict == "failed"
-    assert (report.total.passed, report.total.runs) == (81, 84)
+    assert (report.total.passed, report.total.runs) == (95, 99)
     assert report.failed_because == []
     third = [r for r in right if r.event_id != "EV-0008"]
     third.append(changed("EV-0008", recommended_action="recommend_reroute"))
@@ -410,6 +411,9 @@ class Desk:
 def desk(right_runs: dict[str, EvalRun], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Desk:
     desk = Desk(list(right_runs.values()), tmp_path)
     monkeypatch.setenv("EVAL_REPORTS_DIR", str(tmp_path))
+    # note: the runner sets these two itself, so put them back afterwards
+    monkeypatch.setenv("EVAL_CASES", "all")
+    monkeypatch.setenv("EVAL_BATCH", "")
     monkeypatch.setattr(run_evals, "start", desk.start)
     monkeypatch.setattr(run_evals, "finish", lambda code, seconds: code)
     monkeypatch.setattr(run_evals, "promptfoo", lambda *args: ["promptfoo", *args])
@@ -474,24 +478,54 @@ def spent(cost: float = 0.0) -> str:
 @pytest.mark.parametrize(
     ("lines", "allowed"),
     [
-        ([spent()] * 259, True),
-        ([spent()] * 260, False),
-        ([spent(0.28)], True),
-        ([spent(0.295)], False),
+        ([spent()] * 799, True),
+        ([spent()] * 800, False),
+        ([spent(0.58)], True),
+        ([spent(0.595)], False),
     ],
 )
 def test_a_live_run_stops_at_the_agreed_limits(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lines: list[str], allowed: bool
 ) -> None:
     monkeypatch.setenv("EVAL_REPORTS_DIR", str(tmp_path))
-    (tmp_path / "live").mkdir()
-    (tmp_path / "live" / "calls.jsonl").write_text("\n".join(lines), encoding="utf-8")
+    # note: a new batch must not start with a new budget
+    monkeypatch.setenv("EVAL_BATCH", "second")
+    (tmp_path / "phase09").mkdir()
+    (tmp_path / "phase09" / "calls.jsonl").write_text("\n".join(lines), encoding="utf-8")
     ledger = open_ledger(Settings(llm_mode="live"))
     if allowed:
         ledger.reserve()
     else:
         with pytest.raises(BudgetExceeded):
             ledger.reserve()
+
+
+def test_a_new_live_run_never_touches_the_saved_ones(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for wrong in (["--live"], ["--batch", "x"], ["--live", "--batch", "../live"]):
+        with pytest.raises(SystemExit):
+            main(wrong)
+    assert desk.environments == []
+    monkeypatch.setenv("EVAL_BATCH", "before")
+    assert results_dir("live") == desk.folder / "phase09" / "before"
+    assert results_dir("mock") == desk.folder / "mock"
+
+
+def test_original_and_new_cases_are_counted_apart(
+    desk: Desk, right_runs: dict[str, EvalRun], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    counts = {}
+    for name in ("original", "new", "all"):
+        monkeypatch.setenv("EVAL_CASES", name)
+        counts[name] = len(selected_cases())
+    assert counts == {"original": 28, "new": 5, "all": 33}
+    report = build_report("mock", CASES, list(right_runs.values()), {})
+    assert {k: t.runs for k, t in report.by_added.items()} == {"phase07": 28, "phase09": 5}
+    assert main(["--cases", "new"]) == 0
+    assert {e["EVAL_CASES"] for e in desk.environments} == {"new"}
+    saved = json.loads((desk.folder / "latest.json").read_text(encoding="utf-8"))
+    assert saved["total"] == {"passed": 5, "runs": 5}
 
 
 def test_a_tool_that_hangs_is_stopped_with_its_children(tmp_path: Path) -> None:

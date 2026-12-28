@@ -6,11 +6,11 @@ from deepeval.metrics import BaseMetric, ToolCorrectnessMetric
 from deepeval.test_case import ToolCall, ToolCallParams
 from shipdesk_core.settings import Settings
 
-from evals.cases import GoldenCase, load_cases
+from evals.cases import GoldenCase, selected_cases
 from evals.judge import MeteredJudge, NoJudge, as_test_case, judge_run, save_judgement
 from evals.record import EvalRun, open_ledger
 
-CASES = list(load_cases().values())
+CASES = list(selected_cases().values())
 WITH_CALENDAR = [c for c in CASES if any(t.name == "check_customs_calendar" for t in c.trajectory)]
 Runs = dict[str, list[EvalRun]]
 

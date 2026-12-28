@@ -800,5 +800,157 @@
         "country_code": "US"
       }
     ]
+  },
+  {
+    "shipment_id": "SH-0028",
+    "carrier": "maersk",
+    "origin_country": "CN",
+    "destination_country": "DE",
+    "mode": "ocean",
+    "sla_hours": 1080,
+    "customer_ref": "CUST-10028",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-01-12T03:00:00Z",
+        "location": "CNSHA",
+        "country_code": "CN"
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-02-20T06:00:00Z",
+        "location": "DEHAM",
+        "country_code": "DE"
+      },
+      {
+        "code": "HE",
+        "timestamp": "2026-02-20T09:00:00Z",
+        "location": "USNYC",
+        "country_code": "US"
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0029",
+    "carrier": "regional_ground",
+    "origin_country": "BE",
+    "destination_country": "DE",
+    "mode": "road",
+    "sla_hours": 48,
+    "customer_ref": "CUST-10029",
+    "scans": [
+      {
+        "code": "AR",
+        "timestamp": "2026-03-10T15:00:00Z",
+        "location": "NLVEN",
+        "country_code": "NL"
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0030",
+    "carrier": "regional_ground",
+    "origin_country": "NL",
+    "destination_country": "DE",
+    "mode": "road",
+    "sla_hours": 96,
+    "customer_ref": "CUST-10030",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-03-09T07:00:00Z",
+        "location": "NLRTM",
+        "country_code": "NL"
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-03-09T13:00:00Z",
+        "location": "NLVEN",
+        "country_code": "NL"
+      },
+      {
+        "code": "RT",
+        "timestamp": "2026-03-09T15:00:00Z",
+        "location": "NLVEN",
+        "country_code": "NL",
+        "note": "Rerouted via DEKAE, next scan expected 03-12"
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0031",
+    "carrier": "regional_ground",
+    "origin_country": "NL",
+    "destination_country": "DE",
+    "mode": "road",
+    "cold_chain": true,
+    "temp_range_c": [
+      2.0,
+      8.0
+    ],
+    "sla_hours": 48,
+    "customer_ref": "CUST-10031",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-03-04T06:00:00Z",
+        "location": "NLRTM",
+        "country_code": "NL",
+        "temperature_c": 4.5
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-03-04T12:00:00Z",
+        "location": "DEDUI",
+        "country_code": "DE",
+        "temperature_c": 8.9
+      },
+      {
+        "code": "CC",
+        "timestamp": "2026-03-04T14:00:00Z",
+        "location": "DEDUI",
+        "country_code": "DE",
+        "note": "Refrigeration unit defective, cold store available at DEKAE",
+        "temperature_c": 13.1
+      }
+    ]
+  },
+  {
+    "shipment_id": "SH-0032",
+    "carrier": "dhl",
+    "origin_country": "US",
+    "destination_country": "DE",
+    "mode": "air",
+    "cold_chain": true,
+    "temp_range_c": [
+      2.0,
+      8.0
+    ],
+    "sla_hours": 96,
+    "customer_ref": "CUST-10032",
+    "scans": [
+      {
+        "code": "PU",
+        "timestamp": "2026-02-09T14:00:00Z",
+        "location": "USORD",
+        "country_code": "US",
+        "temperature_c": 4.2
+      },
+      {
+        "code": "AR",
+        "timestamp": "2026-02-10T07:00:00Z",
+        "location": "DEFRA",
+        "country_code": "DE",
+        "temperature_c": 7.6
+      },
+      {
+        "code": "CC",
+        "timestamp": "2026-02-10T11:00:00Z",
+        "location": "DEFRA",
+        "country_code": "DE",
+        "note": "Cooling unit repaired, cold store available at DEFRA",
+        "temperature_c": 10.9
+      }
+    ]
   }
 ]

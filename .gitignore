@@ -23,6 +23,7 @@ node_modules/
 # eval reports, only the live results are kept
 evals/reports/*
 !evals/reports/live/
+!evals/reports/phase09/
 .deepeval/
 
 # personal notes

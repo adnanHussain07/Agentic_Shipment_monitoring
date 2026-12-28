@@ -1,0 +1,30 @@
+{
+  "case": "reroute_cascade_road",
+  "category": "cascade",
+  "added": "phase09",
+  "event_id": "EV-0030",
+  "facts": "Rerouted two days ago via DEKAE, no scan at DEDUI. Next scan is due tomorrow, deadline in two days.",
+  "why": "The gap is an effect of the reroute.",
+  "judgement_call": "like SH-0022: the regional prompt has no rule about RT scans yet, only the Maersk one does",
+  "expected": {
+    "exception_type": [
+      "missed_scan",
+      "carrier_delay"
+    ],
+    "is_false_positive": true,
+    "recommended_action": [
+      "no_action"
+    ],
+    "is_downstream_effect": true,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0030"
+      }
+    }
+  ],
+  "judged": false
+}

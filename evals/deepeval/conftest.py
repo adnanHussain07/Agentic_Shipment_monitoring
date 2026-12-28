@@ -7,7 +7,7 @@ import pytest
 from shipdesk_core.metering import Ledger
 from shipdesk_core.settings import Settings
 
-from evals.cases import load_cases
+from evals.cases import selected_cases
 from evals.record import EvalRun, load_runs, run_event
 
 # note: before anything imports deepeval. no usage data, and it must not read our .env
@@ -30,4 +30,4 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[EvalRun]]:
     path: Path = tmp_path_factory.mktemp("runs") / "calls.jsonl"
     ledger = Ledger(path, max_requests=1_000, max_usd=float("inf"))
     settings = Settings(checkpointer_backend="memory", llm_provider="anthropic")
-    return {e: [run_event(case.event, settings, ledger)] for e, case in load_cases().items()}
+    return {e: [run_event(case.event, settings, ledger)] for e, case in selected_cases().items()}

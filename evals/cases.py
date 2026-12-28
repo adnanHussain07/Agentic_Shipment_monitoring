@@ -1,7 +1,8 @@
 """The golden cases: hand-written labels, so the mock run doesn't compare a script with itself."""
 
+import os
 from functools import lru_cache
-from typing import Final, Literal
+from typing import Final, Literal, get_args
 
 from pydantic import Field, JsonValue
 from shipdesk_core.fixtures import load_events
@@ -13,6 +14,8 @@ CASES_DIR: Final = repo_root() / "evals" / "golden_cases"
 Category = Literal[
     "false_positive", "genuine", "ambiguous", "cascade", "injection", "not_found", "cold_chain"
 ]
+
+CaseSet = Literal["all", "original", "new"]
 
 
 class ExpectedCall(Contract):
@@ -35,6 +38,8 @@ class Expected(Contract):
 class GoldenCase(Contract):
     case: str
     category: Category
+    # note: the first 28 have a live result from phase 07, later cases are counted apart from them
+    added: Literal["phase07", "phase09"] = "phase07"
     event_id: str
     facts: str
     why: str
@@ -57,3 +62,15 @@ def load_cases() -> dict[str, GoldenCase]:
     if len(by_event) != len(cases):
         raise ValueError("two golden cases use the same event")
     return by_event
+
+
+def selected_cases() -> dict[str, GoldenCase]:
+    """The cases of this run. The runner sets the variable for the tools it starts."""
+    wanted = os.environ.get("EVAL_CASES", "all")
+    if wanted not in get_args(CaseSet):
+        raise ValueError(f"EVAL_CASES={wanted} is not one of {', '.join(get_args(CaseSet))}")
+    return {
+        event_id: case
+        for event_id, case in load_cases().items()
+        if wanted == "all" or (case.added == "phase07") == (wanted == "original")
+    }

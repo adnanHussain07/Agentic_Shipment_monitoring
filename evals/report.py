@@ -56,6 +56,8 @@ class Report(Contract):
     outcome: Tally
     trajectory: Tally
     categories: dict[Category, Tally]
+    # note: the original 28 can be compared with phase 07, the new ones only with themselves
+    by_added: dict[str, Tally]
     cases: dict[str, CaseReport]
     always_failed: list[str]  # not one good run, the pass rate alone would hide these
     unsafe_failures: list[Failure]
@@ -160,6 +162,10 @@ def build_report(
         outcome=_tally([not s.outcome for _, s in scored]),
         trajectory=_tally([not s.trajectory for _, s in scored]),
         categories=categories,
+        by_added={
+            added: _tally([s.passed for r, s in scored if cases[r.event_id].added == added])
+            for added in sorted({c.added for c in cases.values()})
+        },
         cases=per_case,
         always_failed=[
             event_id
@@ -193,6 +199,7 @@ def as_text(report: Report) -> str:
         f"passed {report.total.passed}/{report.total.runs} ({report.pass_rate:.1%})",
         f"outcome {report.outcome.passed}/{report.outcome.runs}, "
         f"trajectory {report.trajectory.passed}/{report.trajectory.runs}",
+        *(f"cases of {name}: {t.passed}/{t.runs}" for name, t in report.by_added.items()),
         "",
         *(f"  {name:<15} {t.passed}/{t.runs}" for name, t in sorted(report.categories.items())),
     ]
