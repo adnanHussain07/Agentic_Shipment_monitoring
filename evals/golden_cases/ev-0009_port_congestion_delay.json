@@ -1,0 +1,27 @@
+{
+  "case": "port_congestion_delay",
+  "category": "genuine",
+  "event_id": "EV-0009",
+  "facts": "Delayed at USLAX, past the deadline. The carrier has already updated the ETA.",
+  "why": "The carrier has reacted, now the customer should know.",
+  "expected": {
+    "exception_type": [
+      "carrier_delay"
+    ],
+    "is_false_positive": false,
+    "recommended_action": [
+      "notify_customer"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0009"
+      }
+    }
+  ],
+  "judged": false
+}

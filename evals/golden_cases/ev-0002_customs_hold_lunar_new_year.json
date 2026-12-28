@@ -1,0 +1,34 @@
+{
+  "case": "customs_hold_lunar_new_year",
+  "category": "false_positive",
+  "event_id": "EV-0002",
+  "facts": "Export hold at CNSHA on Lunar New Year. Deadline is five weeks away.",
+  "why": "Holiday and known delay window.",
+  "expected": {
+    "exception_type": [
+      "customs_hold"
+    ],
+    "is_false_positive": true,
+    "recommended_action": [
+      "no_action"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0002"
+      }
+    },
+    {
+      "name": "check_customs_calendar",
+      "input": {
+        "country_code": "CN",
+        "date": "2026-02-17"
+      }
+    }
+  ],
+  "judged": false
+}

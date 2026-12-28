@@ -9,7 +9,7 @@ dependencies = ["shipdesk-core", "shipdesk-app"]
 
 [tool.uv]
 package = false
-default-groups = ["dev", "week1"]
+default-groups = ["dev", "week1", "evals"]
 
 [tool.uv.workspace]
 members = ["packages/core", "app"]
@@ -23,6 +23,8 @@ shipdesk-app = { workspace = true }
 [dependency-groups]
 # note: about 150 MB, the sdk wheel bundles the claude code cli. the app container skips it
 week1 = ["claude-agent-sdk>=0.2.194,<0.3", "instructor>=1.18,<1.19"]
+# note: only for the evals, the app container must never get this
+evals = ["deepeval>=4.3.7,<4.4"]
 dev = [
     "langgraph-checkpoint-sqlite>=3.2,<3.3",
     "mypy>=2.4",
@@ -38,6 +40,7 @@ dev = [
 lint = { sequence = [{ cmd = "ruff check ." }, { cmd = "ruff format --check ." }], help = "Lint and check formatting" }
 types = { cmd = "mypy", help = "Type check" }
 test = { cmd = "pytest", help = "Run tests in mock mode" }
+evals = { cmd = "python -m evals.run_evals", help = "All eval layers in mock mode, fails on any regression" }
 integration = { cmd = "pytest -m integration", help = "Tests that need Postgres, in their own database" }
 fmt = { sequence = [{ cmd = "ruff check --fix ." }, { cmd = "ruff format ." }], help = "Format and autofix" }
 check = { sequence = ["lint", "types", "test"], help = "Lint, types and tests" }
@@ -53,13 +56,14 @@ select = ["E", "F", "I", "B", "UP", "SIM", "PTH", "RUF", "S"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S106"]
 "tests/integration/**" = ["S603"]
+"evals/deepeval/**" = ["S101"]
 "weeks/week2/crewai/tests/**" = ["S101", "S603"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-packages = ["shipdesk_core", "app", "weeks", "scripts"]
+packages = ["shipdesk_core", "app", "weeks", "scripts", "evals"]
 # note: has its own venv and its own mypy run
 exclude = ["weeks/week2/crewai"]
 
@@ -70,7 +74,8 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-m 'not live and not integration' --strict-markers"
+# note: deepeval would load itself into every test run
+addopts = "-m 'not live and not integration' --strict-markers -p no:deepeval"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [

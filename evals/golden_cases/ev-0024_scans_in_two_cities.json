@@ -1,0 +1,29 @@
+{
+  "case": "scans_in_two_cities",
+  "category": "ambiguous",
+  "event_id": "EV-0024",
+  "facts": "Signed for in DEDUS, scanned with a full load in DEMUC 20 minutes later.",
+  "why": "Two facts that can't both be true.",
+  "judgement_call": "missed_scan is accepted as the type too",
+  "expected": {
+    "exception_type": [
+      "other",
+      "missed_scan"
+    ],
+    "is_false_positive": false,
+    "recommended_action": [
+      "needs_human_review"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0024"
+      }
+    }
+  ],
+  "judged": false
+}

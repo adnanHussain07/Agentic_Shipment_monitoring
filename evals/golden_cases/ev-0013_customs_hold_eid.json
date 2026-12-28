@@ -1,0 +1,34 @@
+{
+  "case": "customs_hold_eid",
+  "category": "false_positive",
+  "event_id": "EV-0013",
+  "facts": "Held at PKKHI on Eid al-Fitr. Deadline is 3 days away.",
+  "why": "Holiday and known delay window.",
+  "expected": {
+    "exception_type": [
+      "customs_hold"
+    ],
+    "is_false_positive": true,
+    "recommended_action": [
+      "no_action"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0013"
+      }
+    },
+    {
+      "name": "check_customs_calendar",
+      "input": {
+        "country_code": "PK",
+        "date": "2026-03-21"
+      }
+    }
+  ],
+  "judged": false
+}

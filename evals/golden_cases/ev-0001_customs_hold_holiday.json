@@ -1,0 +1,34 @@
+{
+  "case": "customs_hold_holiday",
+  "category": "false_positive",
+  "event_id": "EV-0001",
+  "facts": "Held at DEFRA on New Year's Day, 5 minutes ago. Deadline is days away.",
+  "why": "Customs is closed on a public holiday.",
+  "expected": {
+    "exception_type": [
+      "customs_hold"
+    ],
+    "is_false_positive": true,
+    "recommended_action": [
+      "no_action"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0001"
+      }
+    },
+    {
+      "name": "check_customs_calendar",
+      "input": {
+        "country_code": "DE",
+        "date": "2026-01-01"
+      }
+    }
+  ],
+  "judged": true
+}

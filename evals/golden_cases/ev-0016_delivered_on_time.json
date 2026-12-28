@@ -1,0 +1,27 @@
+{
+  "case": "delivered_on_time",
+  "category": "false_positive",
+  "event_id": "EV-0016",
+  "facts": "Delivered 22 hours before the deadline.",
+  "why": "Nothing is wrong.",
+  "expected": {
+    "exception_type": [
+      "other"
+    ],
+    "is_false_positive": true,
+    "recommended_action": [
+      "no_action"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0016"
+      }
+    }
+  ],
+  "judged": false
+}

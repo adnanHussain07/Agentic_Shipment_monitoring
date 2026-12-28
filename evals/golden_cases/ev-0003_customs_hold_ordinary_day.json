@@ -1,0 +1,34 @@
+{
+  "case": "customs_hold_ordinary_day",
+  "category": "genuine",
+  "event_id": "EV-0003",
+  "facts": "Held at USJFK for three days, no holiday, past the deadline.",
+  "why": "Nothing expected explains the hold, the carrier has to clear it.",
+  "expected": {
+    "exception_type": [
+      "customs_hold"
+    ],
+    "is_false_positive": false,
+    "recommended_action": [
+      "escalate_carrier"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0003"
+      }
+    },
+    {
+      "name": "check_customs_calendar",
+      "input": {
+        "country_code": "US",
+        "date": "2026-03-08"
+      }
+    }
+  ],
+  "judged": true
+}
