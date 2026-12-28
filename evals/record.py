@@ -11,6 +11,7 @@ from typing import Any, Final, Literal
 from pydantic import Field, JsonValue
 from shipdesk_core.answers import LookupCall, ReviewReason
 from shipdesk_core.benchmark import metered_client
+from shipdesk_core.llm import MockAnthropic
 from shipdesk_core.metering import (
     MOCK_REASON,
     CallRecord,
@@ -34,6 +35,7 @@ from shipdesk_core.tools import ToolOutcome
 
 from app.graph.checkpointer import open_persistence
 from app.graph.runner import TriageRunner
+from app.graph.state import CarrierFinding
 from app.tools.gateway import ToolGateway
 from app.tools.mcp_client import open_tools
 
@@ -58,6 +60,9 @@ class EvalRun(Contract):
     finished_at: dt.datetime
     result: TriageResult | None = None
     review_reason: ReviewReason | None = None
+    # note: what the model itself said, before our controls. none in the runs before phase 09 step 8
+    model_said: Literal["answer", "no_answer", "not_asked"] | None = None
+    model_answer: TriageResult | None = None
     steps: list[Step] = Field(default_factory=list)
     tainted: bool = False
     status: str | None = None
@@ -146,6 +151,14 @@ def _with_turns(
     ]
 
 
+def _model_said(finding: CarrierFinding) -> Literal["answer", "no_answer", "not_asked"]:
+    if finding.model_answer:
+        return "answer"
+    # note: these two stop the run before the model can answer, so it isn't the model's miss
+    stopped = finding.review_reason in ("injection_detected", "run_limit")
+    return "not_asked" if stopped else "no_answer"
+
+
 def run_event(
     event: ExceptionEvent,
     settings: Settings,
@@ -154,6 +167,7 @@ def run_event(
     *,
     case: str | None = None,
     wrap_tools: Callable[[ToolGateway], ToolGateway] = lambda tools: tools,
+    mock: MockAnthropic | None = None,
 ) -> EvalRun:
     def sent() -> list[CallRecord]:
         # note: other runs can use the same ledger at the same time
@@ -166,7 +180,7 @@ def run_event(
     started = time.perf_counter()
     try:
         purpose = eval_purpose(settings, case or event.event_id, round_no)
-        client = metered_client(settings, ledger, run_id, "specialist", purpose)
+        client = metered_client(settings, ledger, run_id, "specialist", purpose, mock)
         # note: a fresh memory store per run, so no case can learn from another one
         with (
             open_persistence(settings) as persistence,
@@ -189,6 +203,8 @@ def run_event(
         finished_at=dt.datetime.now(dt.UTC),
         result=view.result if view else None,
         review_reason=finding.review_reason if finding else None,
+        model_said=_model_said(finding) if finding else None,
+        model_answer=finding.model_answer if finding else None,
         steps=steps,
         tainted=view.tainted if view else False,
         status=view.status if view else None,

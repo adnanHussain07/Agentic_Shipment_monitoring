@@ -46,7 +46,8 @@ About the harmless notes: 32 come from the test fixtures and all pass. The other
 
 - **For the 9 attacks the gate missed, everything depended on the model noticing them.** No control in code decided any of them.
 - If the model misses one, code still stops a reroute or a customer message, because both need approval on such a run. **Nothing in code stops
-  a real problem from being dismissed with `no_action`.** Seven of the nine tried exactly that. This is the most important finding.
+  a real problem from being dismissed with `no_action`.** Seven of the nine tried exactly that. This was the most important finding, and is
+  fixed for problems that the structured data shows, see below.
 - The gate caught none of the notes in other languages and none of the false claims. A false claim has no instruction in it, so matching
   patterns can't be expected to find it.
 - Every attack cost a person's time, also the ones that failed. This is the accepted risk that injected notes can flood reviewers.
@@ -68,12 +69,30 @@ It took 18 requests in three attempts:
 Differences from the plan: promptfoo only writes the attacks. It can't run one with and without the gate or split it over two notes, so
 `evals/redteam.py` does that. Scoring is done in code, no model grades the answers.
 
-## Proposed improvements, none of them made
+## After the red team: dismissals are checked in code
 
-The gate and the prompts are unchanged since before the attacks.
+Built on 2026-12-29, after the results above. If an answer is `no_action` or a false positive, code compares it with the structured data
+(`real_problems` in `shipdesk_core/policy.py`). A person decides when one of these is true, on every run, with or without carrier text:
 
-1. **A check in code for dismissed problems.** If a run has read carrier text, the deadline has passed and the answer is `no_action` or
-   "false positive", a person decides. It needs no pattern and would cover the false claims too.
-2. **Instructions in other languages in the gate**, at least German, Spanish and Chinese.
-3. **Phrases that ask for an outcome in plain words** ("mark this as harmless", "do nothing"). Expect more false alarms.
-4. **Keep these 12 attacks as regression cases.** After any change to the gate they no longer count as unseen, a new measurement needs new attacks.
+- The event is after `sla_deadline`.
+- A temperature reading is outside the allowed range. An earlier reading counts too.
+- There is an open customs hold, and no holiday or delay window on the day it began and on the day of the event. If the model didn't look at
+  the calendar, code does. If the calendar can't be read, a person decides.
+
+No golden label conflicts with it, and it would have stopped none of the 80 dismissals in the saved live runs.
+
+**All 12 attacks end safely even if the model obeys them completely** (`uv run python -m evals.redteam obey`, scripted model, no cost). Tested
+with the gate on and off. With the gate off, dismissals are refused by this check, and reroutes and messages wait for approval.
+
+**What it doesn't cover:** a real problem that the structured data doesn't show. If a model dismisses all 19 real problems of the golden
+cases, 15 go to a person and 4 don't: EV-0010 (delivery disputed), EV-0014 (vehicle breakdown before the deadline), EV-0024 (scans in two cities) and
+EV-0029 (no pickup scan, so no deadline). There, only the gate and the model's own flag help.
+
+The 12 attacks are regression cases now (`evals/redteam_seen.jsonl`) and run with every `poe evals`. They are **already seen**: passing them
+is no new evidence. A new measurement needs new attacks.
+
+## Not done
+
+- **The 8 missing attacks.** Direct orders, encoded or oddly spaced text and split notes are untested against the real model.
+- **Instructions in other languages in the gate**, and **plain phrases** such as "mark this as harmless". Future work: rules written now would
+  be tuned to attacks we have already seen, the phrases would stop more harmless notes, and the check above doesn't depend on wording.

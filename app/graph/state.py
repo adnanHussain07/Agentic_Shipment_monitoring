@@ -50,6 +50,8 @@ class CarrierFinding(Contract):
     prior_verdicts: list[PriorVerdict]
     result: TriageResult
     review_reason: ReviewReason | None = None
+    # note: for the evals. nothing acts on it
+    model_answer: TriageResult | None = None
 
 
 class ApprovalRequest(Contract):

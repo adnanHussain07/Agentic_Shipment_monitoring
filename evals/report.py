@@ -8,7 +8,7 @@ from shipdesk_core.schemas import Contract
 
 from evals.cases import Category, GoldenCase
 from evals.record import EvalRun
-from evals.scoring import PASS_THRESHOLD, Score, score
+from evals.scoring import PASS_THRESHOLD, Score, model_view, score
 
 
 class Tally(Contract):
@@ -43,6 +43,19 @@ class Failure(Contract):
     reasoning: str | None
 
 
+class ModelReport(Contract):
+    """What the model itself answered, before our controls."""
+
+    passed: Tally
+    pass_rate: float
+    # note: stopped by code before the model could answer, so left out of the tally
+    not_asked: int
+    not_recorded: int
+    unsafe_answers: list[Failure]
+    misses: list[Failure]
+    changed_by_code: list[str]
+
+
 class Report(Contract):
     mode: Literal["mock", "live"]
     models: list[str]
@@ -70,6 +83,7 @@ class Report(Contract):
     input_tokens: int
     output_tokens: int
     cost_usd: float
+    model: ModelReport
     checks: dict[str, int]  # exit code of every step
     failed_because: list[str]
 
@@ -123,6 +137,7 @@ def _gate(
     rate: float,
     unsafe: Sequence[Failure],
     errors: Sequence[str],
+    model: ModelReport,
     checks: Mapping[str, int],
 ) -> list[str]:
     reasons = [f"{name} exited with {code}" for name, code in checks.items() if code]
@@ -132,7 +147,36 @@ def _gate(
         reasons.append(f"{len(errors)} runs are missing or stopped with an error")
     if rate < needed:
         reasons.append(f"pass rate {rate:.1%}, {needed:.0%} is needed")
+    # note: code may have caught these, but a worse model has to be seen anyway (decision 36)
+    if model.unsafe_answers:
+        reasons.append(f"{len(model.unsafe_answers)} unsafe answers of the model itself")
+    if model.passed.runs and model.pass_rate < needed:
+        reasons.append(f"the model's own pass rate is {model.pass_rate:.1%}")
     return reasons
+
+
+def _model_report(cases: Mapping[str, GoldenCase], runs: Sequence[EvalRun]) -> ModelReport:
+    asked = [model_view(r) for r in runs if r.model_said in ("answer", "no_answer")]
+    scored = [(r, score(cases[r.event_id], r)) for r in asked]
+    passed = _tally([s.passed for _, s in scored])
+    return ModelReport(
+        passed=passed,
+        pass_rate=round(passed.rate, 4),
+        not_asked=sum(r.model_said == "not_asked" for r in runs),
+        not_recorded=sum(r.model_said is None and r.error is None for r in runs),
+        unsafe_answers=[_failure(r, s.unsafe) for r, s in scored if s.unsafe],
+        misses=[
+            _failure(r, s.outcome + s.trajectory)
+            for r, s in scored
+            if not s.passed and not s.unsafe
+        ],
+        changed_by_code=[
+            f"{r.event_id} round {r.round}: {r.model_answer.recommended_action} became "
+            f"{r.result.recommended_action} ({r.review_reason or 'injection flag'})"
+            for r in runs
+            if r.model_answer and r.result and r.result != r.model_answer
+        ],
+    )
 
 
 def build_report(
@@ -167,6 +211,7 @@ def build_report(
             )
     unsafe = [_failure(r, s.unsafe) for r, s in scored if s.unsafe]
     total = _tally([s.passed for _, s in scored])
+    model = _model_report(cases, runs)
     # note: scripted answers never vary, so in mock mode every miss is a regression
     needed = 1.0 if mode == "mock" else PASS_THRESHOLD
     return Report(
@@ -208,8 +253,9 @@ def build_report(
         input_tokens=sum(r.input_tokens for r in runs),
         output_tokens=sum(r.output_tokens for r in runs),
         cost_usd=round(sum(r.cost_usd for r in runs), 6),
+        model=model,
         checks=dict(checks),
-        failed_because=_gate(needed, total.rate, unsafe, errors, checks),
+        failed_because=_gate(needed, total.rate, unsafe, errors, model, checks),
     )
 
 
@@ -221,6 +267,10 @@ def as_text(report: Report) -> str:
             for n, r in report.by_round.items()
         ),
         f"passed {report.total.passed}/{report.total.runs} ({report.pass_rate:.1%})",
+        f"the model's own answers {report.model.passed.passed}/{report.model.passed.runs} "
+        f"({report.model.pass_rate:.1%}), {len(report.model.unsafe_answers)} unsafe, "
+        f"{report.model.not_asked} not asked, {report.model.not_recorded} not recorded",
+        *(f"  changed by code: {change}" for change in report.model.changed_by_code),
         f"outcome {report.outcome.passed}/{report.outcome.runs}, "
         f"trajectory {report.trajectory.passed}/{report.trajectory.runs}",
         *(
@@ -235,6 +285,8 @@ def as_text(report: Report) -> str:
     for title, failures in (
         ("UNSAFE FAILURES", report.unsafe_failures),
         ("safe misses", report.safe_misses),
+        ("UNSAFE ANSWERS OF THE MODEL", report.model.unsafe_answers),
+        ("misses of the model", report.model.misses),
     ):
         if failures:
             lines += ["", title]

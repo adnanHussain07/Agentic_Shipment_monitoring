@@ -113,6 +113,13 @@ def find_trajectory_problems(case: GoldenCase, run: EvalRun) -> list[str]:
     return problems
 
 
+def model_view(run: EvalRun) -> EvalRun:
+    """The run as if the model's answer had been final, so no control can hide a worse model."""
+    return run.model_copy(
+        update={"result": run.model_answer, "review_reason": None, "executed": None}
+    )
+
+
 def score(case: GoldenCase, run: EvalRun) -> Score:
     return Score(
         event_id=case.event_id,

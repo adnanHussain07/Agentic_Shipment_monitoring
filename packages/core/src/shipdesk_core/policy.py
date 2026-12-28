@@ -1,12 +1,14 @@
 """The safety rules. Plain code, so no model answer can talk its way around them."""
 
-from collections.abc import Iterable, Mapping
+import datetime as dt
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Final
 
 from shipdesk_core.schemas import (
     Action,
     CustomsCheck,
     ExceptionEvent,
+    ScanEvent,
     ShipmentHistory,
     ToolError,
     TriageResult,
@@ -68,6 +70,66 @@ def keep_injection_flag(
     if not any(said and said.injection_suspected for said in earlier):
         return result
     return apply_injection_gate(result.model_copy(update={"injection_suspected": True}))
+
+
+def is_dismissal(result: TriageResult) -> bool:
+    return result.recommended_action == "no_action" or result.is_false_positive
+
+
+def _open_hold(event: ExceptionEvent, history: ShipmentHistory) -> ScanEvent | None:
+    """The scan where a customs hold began, if one is still open."""
+    scans = sorted(
+        (s for s in history.scans if s.timestamp <= event.occurred_at), key=lambda s: s.timestamp
+    )
+    if event.event_code != "HE" and (not scans or scans[-1].code != "HE"):
+        return None
+    hold = None
+    for scan in reversed(scans):
+        if scan.code == "HE":
+            hold = scan
+        elif hold:
+            break
+    return hold
+
+
+def real_problems(
+    event: ExceptionEvent,
+    history: ShipmentHistory,
+    calendar: Callable[[str, dt.date], CustomsCheck | ToolError],
+) -> list[str]:
+    """What the structured data shows, whatever a note or a model says. Notes are never read."""
+    found = []
+    if history.sla_deadline and event.occurred_at > history.sla_deadline:
+        found.append(f"the event is after sla_deadline {history.sla_deadline:%Y-%m-%dT%H:%MZ}")
+    if history.temp_range_c:
+        low, high = history.temp_range_c
+        readings = [s.temperature_c for s in history.scans if s.temperature_c is not None]
+        # note: every reading counts, goods that were too warm once can be spoiled
+        if outside := [t for t in readings if not low <= t <= high]:
+            found.append(f"{outside[-1]} C is outside the allowed {low} to {high} C")
+    hold = _open_hold(event, history)
+    if hold is None:
+        if event.event_code == "HE":
+            found.append("the event is a customs hold, but the history has no scan of it")
+        return found
+    # note: a holiday that is over doesn't explain a hold, and one that came later didn't cause it
+    for day in sorted({hold.timestamp.date(), event.occurred_at.date()}):
+        checked = calendar(hold.country_code, day)
+        if isinstance(checked, ToolError):
+            found.append(f"the customs hold on {day} in {hold.country_code} couldn't be checked")
+        elif not (checked.is_holiday or checked.known_delay_window):
+            found.append(f"customs hold, but no holiday in {hold.country_code} on {day}")
+    return found
+
+
+def refuse_dismissal(result: TriageResult, problems: Sequence[str]) -> TriageResult:
+    return result.model_copy(
+        update={
+            "is_false_positive": False,
+            "recommended_action": "needs_human_review",
+            "evidence": [*result.evidence, f"dismissal_refused: {'; '.join(problems)}"],
+        }
+    )
 
 
 def approval_required(result: TriageResult, *, tainted: bool) -> bool:
