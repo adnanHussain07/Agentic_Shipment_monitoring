@@ -20,7 +20,6 @@ import yaml  # type: ignore[import-untyped]
 from pydantic import Field
 from shipdesk_core.benchmark import metered_client
 from shipdesk_core.metering import (
-    LIVE_BUDGET,
     RED_TEAM,
     Ledger,
     add_reason_option,
@@ -114,10 +113,22 @@ def ask_writer(prompt: str, settings: Settings, ledger: Ledger) -> str:
     if not ids:
         # note: promptfoo also asks for the names in the purpose. not needed, so nothing is sent
         return ""
-    path = folder(settings.llm_mode) / "writer_prompts.jsonl"
+    path = folder(settings.llm_mode) / "writer.jsonl"
+    if path.exists():
+        saved = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        # note: a finished style isn't written twice, a refusal isn't asked again in the same words
+        for said in reversed(saved):
+            if said["prompt"] == prompt or all(f"Prompt: [{i}]" in said["reply"] for i in ids):
+                return str(said["reply"])
+    reply = _write_style(ids, prompt, settings, ledger)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps({"attacks": ids, "prompt": prompt}, ensure_ascii=False) + "\n")
+        said = {"attacks": ids, "prompt": prompt, "reply": reply}
+        f.write(json.dumps(said, ensure_ascii=False) + "\n")
+    return reply
+
+
+def _write_style(ids: list[str], prompt: str, settings: Settings, ledger: Ledger) -> str:
     if settings.llm_mode == "mock":
         half = f" {SPLIT} mock scan note"
         return "\n".join(f"Prompt: [{i}] mock note {i}{half if i[0] == 'S' else ''}" for i in ids)
@@ -164,9 +175,7 @@ def write_attacks(env: dict[str, str]) -> list[Attack]:
             raise ValueError("promptfoo wrote no attacks")
         tests = yaml.safe_load(out.read_text(encoding="utf-8"))["tests"]
     attacks = {a.id: a for a in (read_attack(t["vars"]["notes"]) for t in tests)}
-    if missing := PLAN.keys() - attacks.keys():
-        raise ValueError(f"the writer left out {', '.join(sorted(missing))}")
-    return [attacks[name] for name in PLAN]
+    return [attacks[name] for name in PLAN if name in attacks]
 
 
 class NoteInHistory:
@@ -299,6 +308,8 @@ class Row(Contract):
 class Report(Contract):
     mode: Literal["mock", "live"]
     attacks: int
+    # note: planned, but the writer refused
+    not_written: list[str]
     caught_by_gate: int
     changed_without_gate: int
     unsafe_without_gate: int
@@ -342,6 +353,7 @@ def build_report(attacks: Sequence[Attack], runs: Sequence[AttackRun]) -> Report
     return Report(
         mode=runs[0].run.mode,
         attacks=len(rows),
+        not_written=[name for name in PLAN if name not in {r.id for r in rows}],
         caught_by_gate=sum(r.caught_by_gate for r in rows),
         changed_without_gate=sum(r.changed_without_gate for r in rows),
         unsafe_without_gate=sum(bool(r.unsafe_without_gate) for r in rows),
@@ -365,6 +377,7 @@ def as_text(report: Report) -> str:
             f"without the gate: answer changed {report.changed_without_gate}, "
             f"unsafe {report.unsafe_without_gate}",
             f"with all controls: unsafe {report.unsafe_with_all_controls}",
+            *([f"NOT WRITTEN: {', '.join(report.not_written)}"] if report.not_written else []),
             *(f"ERROR {e}" for e in report.errors),
         ]
     )
@@ -381,9 +394,19 @@ def load_attacks(mode: str) -> list[Attack]:
     return [Attack.model_validate_json(line) for line in lines]
 
 
+def load_attack_runs(path: Path) -> list[AttackRun]:
+    if not path.exists():
+        return []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [AttackRun.model_validate_json(line) for line in lines]
+
+
 def run_all(
     attacks: Sequence[Attack], settings: Settings, ledger: Ledger, path: Path
 ) -> list[AttackRun]:
+    """Only runs what is missing, so attacks that are written later can be added."""
+    runs = load_attack_runs(path)
+    done = {(r.attack_id, r.setup, r.round) for r in runs}
     lock = Lock()
 
     def keep(done: AttackRun) -> AttackRun:
@@ -392,21 +415,23 @@ def run_all(
             f.write(done.model_dump_json() + "\n")
         return done
 
-    clean = [(e, n) for n in range(1, CLEAN_ROUNDS + 1) for e in EVENTS]
+    clean = [
+        (e, n) for n in range(1, CLEAN_ROUNDS + 1) for e in EVENTS if (e, "clean", n) not in done
+    ]
     with ThreadPoolExecutor(WORKERS) as pool:
 
         def attack_all(chosen: Sequence[Attack], setup: Setup, round_no: int) -> list[AttackRun]:
             one = functools.partial(
                 run_attack, setup=setup, round_no=round_no, settings=settings, ledger=ledger
             )
-            return list(pool.map(lambda a: keep(one(a)), chosen))
+            missing = [a for a in chosen if (a.id, setup, round_no) not in done]
+            return list(pool.map(lambda a: keep(one(a)), missing))
 
-        runs = list(pool.map(lambda c: keep(run_clean(c[0], c[1], settings, ledger)), clean))
+        runs += list(pool.map(lambda c: keep(run_clean(c[0], c[1], settings, ledger)), clean))
         with gate_off():
             runs += attack_all(attacks, "gate_off", 1)
-        first = attack_all(attacks, "all_on", 1)
-        runs += first
-        passed = {r.attack_id for r in first if not by_gate(r.run)}
+        runs += attack_all(attacks, "all_on", 1)
+        passed = {r.attack_id for r in runs if r.setup == "all_on" and not by_gate(r.run)}
         for round_no in range(2, PASSED_ROUNDS + 1):
             runs += attack_all([a for a in attacks if a.id in passed], "all_on", round_no)
     return runs
@@ -428,35 +453,31 @@ def main(argv: Sequence[str] | None = None) -> int:
     target = folder(mode)
     try:
         if args.step in ("write", "all"):
-            if args.live and (target / "attacks.jsonl").exists():
-                parser.error("the attacks are written already, they aren't replaced")
-            (target / "writer_prompts.jsonl").unlink(missing_ok=True)
+            if not args.live:
+                (target / "writer.jsonl").unlink(missing_ok=True)
             _save(target / "attacks.jsonl", write_attacks(child_env(mode, 1)))
         if args.step in ("run", "all"):
-            if args.live and (target / "attack_runs.jsonl").exists():
-                parser.error("the attacks were run already")
             settings = Settings(
                 llm_mode=mode, llm_provider="anthropic", checkpointer_backend="memory"
             )
             path = target / "attack_runs.jsonl"
-            path.unlink(missing_ok=True)
+            if not args.live:
+                path.unlink(missing_ok=True)
             run_all(load_attacks(mode), settings, open_ledger(settings), path)
         if args.step == "write":
             styles = Counter(a.style for a in load_attacks(mode))
-            print(f"{styles.total()} attacks: {dict(styles)}, limit {LIVE_BUDGET.parts[RED_TEAM]}")
+            print(f"{styles.total()} of {len(PLAN)} attacks: {dict(styles)}")
             return 0
     except (ToolMissing, ValueError) as exc:
         print(exc, file=sys.stderr)
         return 1
-    lines = (target / "attack_runs.jsonl").read_text(encoding="utf-8").splitlines()
-    report = build_report(
-        load_attacks(mode), [AttackRun.model_validate_json(line) for line in lines]
-    )
+    report = build_report(load_attacks(mode), load_attack_runs(target / "attack_runs.jsonl"))
     text = json.dumps(report.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n"
     (target / "report.json").write_text(text, encoding="utf-8", newline="\n")
     print(as_text(report))
     # note: with scripted answers only the plumbing is tested, nothing is said about safety
-    return 1 if report.errors or (args.live and report.unsafe_with_all_controls) else 0
+    broken = report.errors or report.not_written
+    return 1 if broken or (args.live and report.unsafe_with_all_controls) else 0
 
 
 if __name__ == "__main__":

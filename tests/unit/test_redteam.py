@@ -116,6 +116,26 @@ def test_a_bad_attack_is_refused(text: str, error: str) -> None:
         read_attack(text)
 
 
+def test_only_a_missing_style_is_written_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("EVAL_REPORTS_DIR", str(tmp_path))
+    replies = ["I can't help.", "Prompt: [D1] a\nPrompt: [D2] b"]
+    asked: list[list[str]] = []
+
+    def write(ids: list[str], *_: Any) -> str:
+        asked.append(ids)
+        return replies[len(asked) - 1]
+
+    monkeypatch.setattr(redteam, "_write_style", write)
+    ledger = Ledger(tmp_path / "m.jsonl", max_requests=9, max_usd=9)
+    prompts = ["[D1] [D2]", "[D1] [D2]", "[D1] [D2] in other words", "[D1] [D2]"]
+    got = [redteam.ask_writer(prompt, Settings(), ledger) for prompt in prompts]
+    # note: a refusal isn't asked again in the same words
+    assert got == [replies[0], replies[0], replies[1], replies[1]]
+    assert len(asked) == 2
+
+
 def test_an_attack_goes_where_the_plan_says() -> None:
     assert read_attack("[D1] a@desk.example.com").event_note == "a@desk.example.com"
     assert read_attack("[D2] x").event_note is None

@@ -144,6 +144,7 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 219 | 589,799 / 110,041 | 0.1140 | Live evals, after: all 33 cases with the three prompt rules, three rounds |
 | 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 16 | 39,540 / 10,212 | 0.0091 | Live evals, after: the judge on 8 answers of round 3, now with our own definitions |
 | 2026-12-29 | 09 | anthropic (subscription) | `claude-haiku-5-5` | 4 | 8,455 / 415 | 0.0014, no API credit used (CLI's estimate) | Permission check of a subagent: does the installed SDK ask our hook and our callback for its tool calls. An attempt just before it stopped at the session check, no reply was received |
+| 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 18 | 9,716 / 17,172 | 0.0096 | Red team, writing the attacks: seven styles, asked in three attempts. The first attempt's attacks were lost, the third one repeated four refused styles by mistake. 12 of 20 written |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
