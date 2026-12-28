@@ -17,7 +17,7 @@ The first two speak different versions of the protocol, and one server answers b
 |---|---|---|
 | `get_shipment_history`, `check_customs_calendar`, `scorecard://{carrier}` | Yes | Yes, scope `shipments:read` |
 | `ingest_exception_event` | Yes, needs Postgres | Yes, scope `events:ingest`, needs Postgres |
-| `notify_customer` | No | No. Only the executor's login has `notify:write` |
+| `notify_customer` | No | No. It needs a token for one approved message, see [`credentials.md`](credentials.md) |
 
 Use SH-0001 or SH-0002 for client tests. SH-0015 holds a prompt injection on purpose, so keep it away from clients
 that have other tools.

@@ -69,7 +69,16 @@ _TABLES: Final = (
         started_at {timestamp} NOT NULL
     )""",
     """CREATE INDEX IF NOT EXISTS runs_shipment ON runs (shipment_id, started_at)""",
+    """CREATE TABLE IF NOT EXISTS used_tokens (
+        token_id TEXT PRIMARY KEY,
+        expires_at {timestamp} NOT NULL
+    )""",
 )
+
+_FIRST_USE: Final = """INSERT INTO used_tokens (token_id, expires_at)
+    VALUES (:token_id, :expires_at) ON CONFLICT (token_id) DO NOTHING RETURNING token_id"""
+
+_FORGET_USES: Final = "DELETE FROM used_tokens WHERE expires_at < :now"
 
 _ADD_RUN: Final = """INSERT INTO runs (thread_id, shipment_id, started_at)
     VALUES (:thread_id, :shipment_id, :started_at) ON CONFLICT (thread_id) DO NOTHING"""
@@ -223,6 +232,14 @@ class CaseStore:
 
     def thread_lock(self, thread_id: str) -> AbstractContextManager[None]:
         return self._db.thread_lock(thread_id)
+
+    def use_token(self, token_id: str, expires_at: int) -> bool:
+        """True for the first use only. The database decides, so two servers can't both say yes."""
+        expires = dt.datetime.fromtimestamp(expires_at, dt.UTC)
+        used = self._db.run(_FIRST_USE, {"token_id": token_id, "expires_at": expires})
+        # note: an expired token is refused before it gets here. a day of room for a wrong clock
+        self._db.run(_FORGET_USES, {"now": dt.datetime.now(dt.UTC) - dt.timedelta(days=1)})
+        return bool(used)
 
     def add_run(self, thread_id: str, shipment_id: str, started_at: dt.datetime) -> None:
         self._db.run(

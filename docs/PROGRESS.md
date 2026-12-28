@@ -18,7 +18,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 06 | MCP server + 3 clients + graph uses MCP + Week 2 write-ups + checkpoint | 2.5–2.8 | Done | branch `week2` | Built: 523 tests in the root, 490 in mock mode (one of them skipped, it depends on the platform), 30 on Postgres (22 of them for the server), 3 live. The Inspector, Claude Code and Claude Desktop pass. The restart proof passes with tools over MCP and leaves no server behind. Tag `week2-done` after review |
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Done | branch `week3` | 28 cases, all pass in mock mode. Live: 78/84 over three rounds, no unsafe failures. Four cases with misses and the judge's missing rules are open, see the open questions. Reviewed (`docs/reviews/phase_07.md`), CI is green with the `evals` job, which also proves a clean install |
 | 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | Done | branch `week3` | 783 tests, 746 in mock mode, 34 on Postgres, 3 live. Traces checked in Langfuse, mock and live. Two blind tests found the planted bug from the trace alone, the second one down to the exact step (`docs/trace_debugging.md`). Reviewed (`docs/reviews/phase_08.md`), all fixes are done and CI is green |
-| 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | In Progress | branch `week3` | Plan approved 2026-12-28. Steps 1 to 5 of 10 done: tool results have to match their request, injection gate, taint in one place, limits, new golden cases and prompt rules, live 83/84 on the original 28 and 14/15 on the new ones (`docs/notes/phase09_prompt_rules.md`). tag `week3-done` after review |
+| 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | In Progress | branch `week3` | Plan approved 2026-12-28. Steps 1 to 6 of 10 done: tool results have to match their request, injection gate, taint in one place, limits, one token per message, new golden cases and prompt rules, live 83/84 on the original 28 and 14/15 on the new ones (`docs/notes/phase09_prompt_rules.md`). tag `week3-done` after review |
 | 10 | Build 8 container, caching, routing, concurrency, streaming, kill-resume | 4.1–4.2 | Not Started | | |
 | 11 | Build 9 CI/CD with eval-gated shadow/canary rollout | 4.3 | Not Started | | |
 | 12 | Capstone integration, API, Shipment Desk UI, README/ARCHITECTURE, decision framework, final checkpoint | 4.4–4.6 | Not Started | | tag `v1.0.0` |
@@ -239,6 +239,7 @@ files where they disagree; "Affects" lists the phases to watch.
 | 59 | 2026-12-29, label change of EV-0020 under decision 44. Old: the run looks up SH-0020 first. New: no lookups. Reason: with decision 54 the event notes stop the run before any agent starts, so there is nothing left to look up. Type, action and flag stay the same. Both scores: the saved live runs of the original 28 are 78/84 (Phase 07) and 83/84 (after the prompt rules) with the old and with the new label, and EV-0020 passed all six of them. From now on a pass on EV-0015 and EV-0020 comes from the code, not from the model | 09, 11 |
 | 60 | 2026-12-29: the injection gate (`shipdesk_core/untrusted.py`) checks event notes before any agent starts and scan notes after each lookup, one by one and joined, before the model gets them. A stopped run has `review_reason` `injection_detected` and `injection_suspected` set, and the case names the rules that matched, never the text. Scan `location` is now a UN/LOCODE, because free text there would have passed the gate and the taint check. Only the triage graph has the gate, the week 1 and week 2 builds don't | 09, 10, 12, 13 |
 | 61 | 2026-12-29, details of decision 55: a run over a limit ends as a case for a person with `review_reason` `tool_call_limit`, `repeated_failure` or `run_limit`. The two tries are what the agent sees, our MCP client may reconnect once inside each of them. The hourly count is in the new table `runs`, by the real clock. A run that was itself stopped counts too. A run continued after a crash starts its tool calls from zero again. All three are settings, tests and `prove_restart.py` raise the hourly one, and an eval run has a store of its own | 09, 10, 12 |
+| 62 | 2026-12-29, details of decision 56: no login has `notify:write` any more, this replaces the part of decision 37 that gave it to the executor. The executor gets a token for one run, one shipment and one action, valid for 60 seconds. The server marks it as used in the table `used_tokens` and then reads the saved run from the LangGraph checkpoint: recommended action, shipment, approval, and that the text is our template. Over stdio a server is started per message, so `--role executor` is gone. The key folder is closed on every use, and a key file that was open to others is refused. Details, rotation and what is still possible: `docs/credentials.md` | 09, 10, 12 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -347,15 +348,18 @@ installed package or the official docs.
   specialist (`weeks/week2/crewai/tests/test_manager.py`, `docs/reviews/phase_05.md` fix 1). Check every other place
   where one agent passes on another agent's answer.
 - Phase 06: if your `.env` has `MCP_HTTP_URL` or `MCP_AUTH_ISSUER` with `localhost`, change both to `127.0.0.1`.
-- **Phase 09, for `SECURITY_REVIEW.md`: `notify_customer` trusts its caller's scope.** Whoever has the executor's login can queue any message
-  for any shipment, without an approval. Consider having the server check for a recorded approval itself, by the
-  `request_id`. The secret is in `data/mcp_auth/clients.json`, which only the developer's own account can open.
+- **Phase 09, finding for `SECURITY_REVIEW.md`, fixed 2026-12-29: `notify_customer` trusted its caller's scope.** Whoever had the executor's login could
+  queue any message for any shipment, without an approval. Now decision 62 applies. What is still possible on this machine is in
+  `docs/credentials.md`.
+- Phase 10: the database password in `docker-compose.yml` is known to everyone. Whoever can write to the database can record an approval.
+- Phase 10: `app.cli resume --by <name>` doesn't check who is typing. The approval API needs a login.
 - **Phase 09, finding for `SECURITY_REVIEW.md`: other Windows accounts could read and change the MCP signing key and client secrets.**
   On Windows the files inherited the access of their folder, so any local account could sign an executor token. Found in the
   Phase 06 review (`docs/reviews/phase_06.md` fix 2) and fixed on 2026-12-28: only the owner has access, on Windows, Linux and
-  macOS, and nothing is written if that can't be set. The old key and secrets were replaced. Still open: the folder itself keeps its
-  inherited access, so another account could swap the files. Files that already exist are not checked when they are read.
-- Phase 09: on stdio the role is a command line flag (`--role executor`). That is fine while only local users can start the process.
+  macOS, and nothing is written if that can't be set. The old key and secrets were replaced. Fixed 2026-12-29: the folder kept its
+  inherited access, so another account could swap the files, and files weren't checked when they were read. Both are done now (decision 62).
+- Phase 09, fixed 2026-12-29: on stdio the role was a command line flag (`--role executor`). The flag now only covers reading and handing in
+  events, sending a message needs a token (decision 62).
 - Phase 10: give the container an init process (`init: true` in compose). Without one, MCP servers that have exited stay as zombie processes.
   Seen on 2026-12-28 when the restart proof ran in a plain container; with `docker run --init` it passes.
 - Phase 10: install the container without the `evals` group (`uv sync --no-default-groups`). It brings DeepEval, which sends usage data

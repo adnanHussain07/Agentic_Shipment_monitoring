@@ -84,6 +84,6 @@ def open_runner(
     client = client_with(messages) if messages else MockAnthropic()
     with (
         open_persistence(settings) as persistence,
-        open_tools(settings, persistence.store) as tools,
+        open_tools(settings, persistence) as tools,
     ):
         yield TriageRunner(client, persistence, settings, tools), persistence

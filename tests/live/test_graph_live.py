@@ -54,7 +54,7 @@ def test_one_triage_per_carrier(monkeypatch: pytest.MonkeyPatch) -> None:
     views: list[RunView] = []
     with (
         open_persistence(settings) as persistence,
-        open_tools(settings, persistence.store) as tools,
+        open_tools(settings, persistence) as tools,
     ):
         pretend_false_positives(persistence.store, 3)
         for event_id in ("EV-0003", "EV-0002", "EV-0014"):

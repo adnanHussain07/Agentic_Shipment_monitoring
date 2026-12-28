@@ -58,8 +58,8 @@ def test_error_text_that_is_not_ours_never_reaches_the_model(
     assert "internal" not in outcome.message
 
 
-def test_only_the_executor_can_notify() -> None:
-    assert [r for r, scopes in ROLE_SCOPES.items() if "notify:write" in scopes] == ["executor"]
-    # note: and it can't read, so a stolen executor login gives no shipment data
-    assert ROLE_SCOPES["executor"] == {"notify:write"}
+def test_no_login_can_notify() -> None:
+    assert [r for r, scopes in ROLE_SCOPES.items() if "notify:write" in scopes] == []
+    # note: a stolen executor login gives no shipment data and sends nothing by itself
+    assert ROLE_SCOPES["executor"] == frozenset()
     assert ROLE_SCOPES["specialist"] == {"shipments:read"}

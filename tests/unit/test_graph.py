@@ -13,11 +13,12 @@ from shipdesk_core.settings import Settings
 
 from app.graph import approval
 from app.graph.checkpointer import Persistence, serializer
-from app.graph.executor import ActionUnavailable, customer_message, make_executor
+from app.graph.executor import ActionUnavailable, make_executor
 from app.graph.runner import RunRefused
 from app.graph.state import TriageState
 from app.storage import CaseStore, ThreadBusy
 from app.tools.gateway import InProcessTools
+from app.tools.messages import customer_message
 from tests.graph_helpers import (
     ANSWERED,
     EVENTS,
@@ -284,7 +285,7 @@ def test_a_message_that_could_not_be_sent_is_sent_later(monkeypatch: pytest.Monk
 def test_the_executor_refuses_anything_else(action: str) -> None:
     result = SCRIPTS["cold_chain_severe"].final.model_copy(update={"recommended_action": action})
     with open_runner() as (_, persistence), pytest.raises(ValueError, match="not something"):
-        execute = make_executor(persistence.store, InProcessTools(persistence.store))
+        execute = make_executor(persistence.store, InProcessTools(persistence))
         execute({"triage_result": result, "thread_id": "t1"})
 
 

@@ -156,7 +156,7 @@ def run(settings: Settings, *, bug: bool, reason: str) -> RunView:
         with (
             tracing(settings),
             open_persistence(settings) as persistence,
-            open_tools(settings, persistence.store) as tools,
+            open_tools(settings, persistence) as tools,
         ):
             runner = TriageRunner(
                 _client(settings, thread_id, reason),

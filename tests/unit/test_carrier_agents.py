@@ -4,6 +4,7 @@ from typing import Any, get_args
 
 import pytest
 from anthropic.types import Message, TextBlock
+from langgraph.checkpoint.memory import InMemorySaver
 from shipdesk_core.fixtures import load_shipments
 from shipdesk_core.llm import MockMessages, MockScript
 from shipdesk_core.policy import approval_required
@@ -15,6 +16,7 @@ from shipdesk_core.specialists import SPECIALISTS
 from shipdesk_core.tools import ToolOutcome
 
 from app.graph.carrier_agents import Answer, triage
+from app.graph.checkpointer import Persistence
 from app.graph.supervisor import ROUTES, route_to_carrier
 from app.storage import CaseStore, SqliteDatabase
 from app.tools.gateway import InProcessTools
@@ -33,7 +35,8 @@ from tests.graph_helpers import (
 
 
 def in_process() -> InProcessTools:
-    return InProcessTools(CaseStore(SqliteDatabase(sqlite3.connect(":memory:"))))
+    store = CaseStore(SqliteDatabase(sqlite3.connect(":memory:")))
+    return InProcessTools(Persistence(InMemorySaver(), store))
 
 
 def run(event_id: str, messages: MockMessages, **kwargs: Any) -> Answer:
@@ -163,7 +166,7 @@ def test_a_crashing_tool_does_not_leak_details() -> None:
         def lookup(self, name: str, tool_input: object) -> ToolOutcome:
             raise RuntimeError("secret path C:/internal")
 
-    tools = Crashing(in_process()._store)
+    tools = Crashing(in_process()._persistence)
     messages = ScriptedMessages(LOOKUP, reply(submit("cold_chain_severe")))
     assert run("EV-0007", messages, tools=tools).review_reason == "no_successful_lookup"
     result = messages.requests[1]["messages"][-1]["content"][0]

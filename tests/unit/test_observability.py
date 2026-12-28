@@ -25,7 +25,7 @@ from shipdesk_core.tools import ToolOutcome, call_tool
 
 from app.graph.checkpointer import open_persistence
 from app.graph.runner import TriageRunner
-from app.mcp_server.roles import ROLE_SCOPES
+from app.mcp_server.roles import ROLE_SCOPES, ActionGrant, Caller
 from app.mcp_server.server import build_server
 from app.tools.gateway import InProcessTools
 from app.tools.mcp_client import _stdio, _tracing_env
@@ -211,12 +211,13 @@ async def leaky_run(settings: Settings) -> None:
         reply(call("check_customs_calendar", country_code="US", date=RAW_NOTE)),
         reply(submit("customs_hold_ordinary_day", reasoning=RAW_NOTE, evidence=[RAW_NOTE])),
     )
-    scopes = ROLE_SCOPES["client"] | ROLE_SCOPES["executor"]
+    grant = ActionGrant(run_id="t1", shipment_id="SH-0003")
+    caller = Caller(ROLE_SCOPES["client"] | {"notify:write"}, grant, "token")
     payload = event.model_dump(mode="json")
     with tracing(settings), open_persistence(settings) as persistence:
-        tools = LeakyTools(persistence.store)
+        tools = LeakyTools(persistence)
         TriageRunner(client_with(replies), persistence, settings, tools).start(event)
-        async with Client(build_server(settings, lambda: scopes)) as client:
+        async with Client(build_server(settings, lambda: caller)) as client:
             await client.call_tool("ingest_exception_event", {"event": payload})
             message = {"request_id": "t1", "shipment_id": "SH-0003", "message": RAW_NOTE}
             await client.call_tool("notify_customer", message)
@@ -325,7 +326,7 @@ def test_a_server_we_start_follows_this_process(receiver: Receiver) -> None:
     assert SECRET_KEY not in _tracing_env(settings).values()
     with tracing(settings):
         assert _tracing_env(settings)["TRACE_EXPORT"] == "langfuse"
-    assert _stdio(settings, "specialist")
+    assert _stdio(settings, None)
 
 
 def down(receiver: Receiver) -> str:

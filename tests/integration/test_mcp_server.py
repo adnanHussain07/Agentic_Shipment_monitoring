@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
+import anyio.to_thread
 import httpx2
 import jwt
 import psutil
@@ -37,6 +38,7 @@ from app.graph.checkpointer import open_persistence
 from app.mcp_server.auth import TOKEN_TYPE, Issuer, client_secret, open_issuer
 from app.mcp_server.http import http_app
 from app.mcp_server.main import main as server_main
+from app.mcp_server.roles import ActionGrant
 from app.tools.mcp_client import McpTools
 from observability import show_trace
 from observability.otel_config import tracing
@@ -85,22 +87,26 @@ def http_settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Settings
 def clean_tables(http_settings: Settings) -> None:
     with psycopg.connect(http_settings.database_url.get_secret_value(), autocommit=True) as conn:
         assert conn.info.dbname.endswith("_test")
-        conn.execute("TRUNCATE cases, outbox, pending_cases, runs")
+        conn.execute("TRUNCATE cases, outbox, pending_cases, runs, used_tokens")
 
 
 @asynccontextmanager
 async def stdio_session(
-    settings: Settings, role: str | None = None, mode: Mode = "auto"
+    settings: Settings, mode: Mode = "auto", token: str = ""
 ) -> AsyncIterator[Client]:
     args = ["-m", "app.mcp_server.main", "--transport", "stdio"]
     server = StdioServerParameters(
         command=sys.executable,
-        args=[*args, "--role", role] if role else args,
+        args=args,
         env={
             "CHECKPOINTER_BACKEND": "postgres",
             "TRACE_EXPORT": "none",
             "TRACE_JSONL_PATH": str(settings.trace_jsonl_path),
             "DATABASE_URL": settings.database_url.get_secret_value(),
+            "MCP_ACTION_TOKEN": token,
+            "MCP_AUTH_DIR": str(settings.mcp_auth_dir),
+            "MCP_AUTH_ISSUER": settings.mcp_auth_issuer,
+            "MCP_HTTP_URL": settings.mcp_http_url,
         },
     )
     async with Client(stdio_client(server, errlog=sys.__stderr__), mode=mode) as client:  # type: ignore[arg-type]
@@ -223,14 +229,23 @@ async def test_a_normal_client_cannot_notify(http_settings: Settings, transport:
 
 async def test_scopes_come_from_the_token(http_settings: Settings) -> None:
     issuer = open_issuer(http_settings)
+    # note: the executor's own login can't do anything
     async with http_session(http_settings, issuer.token("executor")) as client:
+        assert (await client.list_tools()).tools == []
+        assert error_of(await client.call_tool("notify_customer", NOTIFY)).error == "unauthorized"
+    grant = ActionGrant(run_id="t1", shipment_id="SH-0001")
+    async with http_session(http_settings, issuer.action_token(grant)) as client:
         assert [t.name for t in (await client.list_tools()).tools] == ["notify_customer"]
         assert (await client.list_resources()).resources == []
         read = await client.call_tool("get_shipment_history", {"shipment_id": "SH-0001"})
         assert error_of(read).error == "unauthorized"
         with pytest.raises(MCPError, match="shipments:read"):
             await client.read_resource("scorecard://dhl")
-        assert not (await client.call_tool("notify_customer", NOTIFY)).is_error
+        # note: a good token, but no run ever asked for this message
+        refused = error_of(await client.call_tool("notify_customer", NOTIFY))
+        assert "No recorded run" in refused.message
+    with open_persistence(http_settings) as persistence:
+        assert persistence.store.outbox("t1") == []
     async with http_session(http_settings, issuer.token("specialist")) as client:
         refused = error_of(await client.call_tool("ingest_exception_event", event()))
         assert "events:ingest" in refused.message
@@ -396,18 +411,51 @@ def test_the_graph_runs_over_mcp(
 
 @pytest.mark.parametrize("transport", ["stdio", "http"])
 def test_repeating_a_message_queues_it_once(http_settings: Settings, transport: str) -> None:
-    tools = _graph_tools(http_settings, transport)
-    try:
-        first = tools.notify(NotifyCustomerInput.model_validate(NOTIFY))
-        assert isinstance(first, NotificationReceipt)
-        assert tools.notify(NotifyCustomerInput.model_validate(NOTIFY)) == first
-        other = tools.notify(NotifyCustomerInput.model_validate(NOTIFY | {"message": "Other"}))
+    settings = http_settings.model_copy(update={"mcp_transport": transport})
+    with open_runner(settings=settings) as (runner, persistence):
+        view = runner.start(EVENTS["EV-0009"])
+        [sent] = persistence.store.outbox(view.thread_id)
+        request = NotifyCustomerInput(
+            request_id=view.thread_id, shipment_id=sent.shipment_id, message=sent.message
+        )
+        tools = _graph_tools(http_settings, transport)
+        try:
+            again = tools.notify(request)
+            other = tools.notify(request.model_copy(update={"message": "Other"}))
+        finally:
+            tools.close()
+        assert isinstance(again, NotificationReceipt)
+        assert again.queued_at == sent.queued_at
         assert isinstance(other, ToolError)
-        assert other.error == "invalid_argument"
-    finally:
-        tools.close()
-    with open_persistence(http_settings) as persistence:
-        assert [i.message for i in persistence.store.outbox("t1")] == ["Hello"]
+        assert other.error == "unauthorized"
+        assert persistence.store.outbox(view.thread_id) == [sent]
+
+
+@pytest.mark.parametrize("transport", ["stdio", "http"])
+async def test_a_token_works_once(http_settings: Settings, transport: str) -> None:
+    with open_runner(settings=http_settings) as (runner, persistence):
+        view = await anyio.to_thread.run_sync(runner.start, EVENTS["EV-0009"])
+        [sent] = persistence.store.outbox(view.thread_id)
+    message = {
+        "request_id": view.thread_id,
+        "shipment_id": sent.shipment_id,
+        "message": sent.message,
+    }
+    grant = ActionGrant(run_id=view.thread_id, shipment_id=sent.shipment_id)
+    token = open_issuer(http_settings).action_token(grant)
+    for expected in (None, "already used"):
+        # note: a new session each time, so the server can't just remember it
+        opened = (
+            stdio_session(http_settings, token=token)
+            if transport == "stdio"
+            else http_session(http_settings, token)
+        )
+        async with opened as client:
+            answer = await client.call_tool("notify_customer", message)
+        if expected is None:
+            assert not answer.is_error
+        else:
+            assert expected in error_of(answer).message
 
 
 def test_a_killed_server_is_started_again(http_settings: Settings) -> None:

@@ -1,34 +1,18 @@
 """The only place that acts. No model is involved, and no carrier or customer is contacted."""
 
 import datetime as dt
-from typing import Final
 
-from shipdesk_core.schemas import ExceptionType, NotifyCustomerInput, ToolError
+from shipdesk_core.schemas import NotifyCustomerInput, ToolError
 
 from app.graph.state import Execution, Node, TriageState
 from app.storage import CaseStore, ClosedCase, OutboxItem
 from app.tools.gateway import ToolGateway
+from app.tools.messages import customer_message
 from observability.instrumentation import Capture, step_span, tool_span
-
-# note: fixed text, so nothing a model or a carrier wrote can reach a customer
-_REASONS: Final[dict[ExceptionType, str]] = {
-    "customs_hold": "is being held at customs",
-    "missed_scan": "is missing an expected tracking update",
-    "cold_chain": "has a temperature alert that we are looking into",
-    "carrier_delay": "is delayed",
-    "other": "needs a closer look",
-}
 
 
 class ActionUnavailable(RuntimeError):
     """The action didn't run. The run stays open, so it can be continued."""
-
-
-def customer_message(shipment_id: str, exception_type: ExceptionType) -> str:
-    return (
-        f"Your shipment {shipment_id} {_REASONS[exception_type]}. "
-        "We are following it and will contact you when there is news."
-    )
 
 
 def make_executor(store: CaseStore, tools: ToolGateway, capture: Capture = "redacted") -> Node:

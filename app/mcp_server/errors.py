@@ -19,5 +19,9 @@ def missing_scope(scope: Scope) -> ToolError:
     )
 
 
+def bad_token(why: str) -> ToolError:
+    return ToolError(error="unauthorized", message=why, retryable=False)
+
+
 def unavailable(name: str) -> ToolError:
     return ToolError(error="upstream_unavailable", message=f"{name} failed.", retryable=True)

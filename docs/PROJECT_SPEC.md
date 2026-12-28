@@ -185,9 +185,11 @@ through `call_tool(name, input)`, which returns a `ToolError` for malformed inpu
 |---|---|
 | `client`, any outside client | `shipments:read`, `events:ingest` |
 | `specialist`, the graph's model loop | `shipments:read` |
-| `executor`, the graph's executor node | `notify:write` |
+| `executor`, the graph's executor node | none. It asks for a token with `notify:write` for one message of one run |
 
 - `request_id` is the run's thread ID. Repeating a call queues the message once.
+- An action token is valid for 60 seconds and works once. The server also reads the saved run and refuses a message that the run didn't ask
+  for or nobody approved (decision 62, [`credentials.md`](credentials.md)).
 - HTTP listens on 127.0.0.1, checks Host and Origin, and answers nothing without a token. Tokens are signed with ES256 and valid for
   10 minutes. The issuer is a small local one with the client-credentials login.
 - Only the owner's account can open the signing key and the client secrets. The server refuses to create them if it can't make sure of that.

@@ -114,7 +114,8 @@ def test_env_example_matches_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     path = repo_root() / ".env.example"
     lines = path.read_text(encoding="utf-8").splitlines()
     keys = {line.split("=")[0].lower() for line in lines if line and not line.startswith("#")}
-    assert keys == set(Settings.model_fields)
+    # note: our own client sets this one for a single process, it must never be in a file
+    assert keys == set(Settings.model_fields) - {"mcp_action_token"}
     monkeypatch.delenv("LLM_MODE")
     assert Settings(_env_file=path).llm_mode == "mock"
 

@@ -95,7 +95,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         with (
             tracing(settings),
             open_persistence(settings) as persistence,
-            open_tools(settings, persistence.store) as tools,
+            open_tools(settings, persistence) as tools,
         ):
             runner = TriageRunner(client, persistence, settings, tools)
             if args.command == "run":

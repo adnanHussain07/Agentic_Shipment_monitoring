@@ -160,7 +160,7 @@ def run_event(
         # note: a fresh memory store per run, so no case can learn from another one
         with (
             open_persistence(settings) as persistence,
-            open_tools(settings, persistence.store) as tools,
+            open_tools(settings, persistence) as tools,
         ):
             recorder = RecordingTools(tools)
             view = TriageRunner(client, persistence, settings, recorder).start(event, run_id)

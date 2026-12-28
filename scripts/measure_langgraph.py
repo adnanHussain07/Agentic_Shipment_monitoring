@@ -33,7 +33,7 @@ def run_case(
     # note: a fresh memory store per case. the crewai versions have no memory either
     with (
         open_persistence(settings) as persistence,
-        open_tools(settings, persistence.store) as tools,
+        open_tools(settings, persistence) as tools,
     ):
         runner = TriageRunner(client, persistence, settings, tools)
         started = time.perf_counter()

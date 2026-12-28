@@ -76,7 +76,7 @@ def _runner(settings: Settings) -> "Iterator[tuple[TriageRunner, Persistence]]":
 
     with (
         open_persistence(settings) as persistence,
-        open_tools(settings, persistence.store) as tools,
+        open_tools(settings, persistence) as tools,
     ):
         yield TriageRunner(get_client(settings), persistence, settings, tools), persistence
 

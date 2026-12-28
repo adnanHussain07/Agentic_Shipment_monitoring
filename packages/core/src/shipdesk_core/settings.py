@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     mcp_auth_issuer: str = "http://127.0.0.1:8765"
     # note: the signing key and the client secrets are created here, data/ is not in git
     mcp_auth_dir: Path = Path("data/mcp_auth")
+    # note: set by our own client for one stdio process and one message, never in .env
+    mcp_action_token: SecretStr | None = None
 
     langfuse_host: str = "https://cloud.langfuse.com"
     langfuse_project_id: str | None = None
