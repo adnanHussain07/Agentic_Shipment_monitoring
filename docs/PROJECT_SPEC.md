@@ -86,6 +86,8 @@ Key properties:
   recommended. Untrusted text enters at two points and both are checked before the model sees it:
   the event payload (in `pre_classify`) and scan notes inside `get_shipment_history` results (in
   the specialist's tool loop).
+- **Dismissal check**: `no_action` or a false positive goes to a person if the event is past `sla_deadline`, a temperature reading is out of
+  range, or an open customs hold has no holiday or delay window (decision 65). On every run
 - **Ingest is decoupled**: `ingest_exception_event` only writes a `pending` case. The API/worker
   picks it up and runs the graph, so MCP never calls the graph.
 
@@ -152,7 +154,8 @@ class ToolError(BaseModel):          # structured, model-recoverable errors
 
 Contract notes:
 - **SLA deadline**: code calculates `sla_deadline` as the first `PU` scan plus `sla_hours`, or null without a
-  pickup scan. The model compares it with `occurred_at` and never does the arithmetic.
+  pickup scan. The model compares it with `occurred_at` and never does the arithmetic. The deadline itself is still on time:
+  only an event later than `sla_deadline` is past the SLA.
 - **Deterministic clock**: elapsed-time checks (missed scan vs `sla_hours`) use the event's
   `occurred_at` as "now", never the wall clock.
 - **Strict mode**: the schema sent with `strict: true` is derived from `TriageResult`. `ge`/`le` are
@@ -184,9 +187,11 @@ through `call_tool(name, input)`, which returns a `ToolError` for malformed inpu
 |---|---|
 | `client`, any outside client | `shipments:read`, `events:ingest` |
 | `specialist`, the graph's model loop | `shipments:read` |
-| `executor`, the graph's executor node | `notify:write` |
+| `executor`, the graph's executor node | none. It asks for a token with `notify:write` for one message of one run |
 
 - `request_id` is the run's thread ID. Repeating a call queues the message once.
+- An action token is valid for 60 seconds and works once. The server also reads the saved run and refuses a message that the run didn't ask
+  for or nobody approved (decision 62, [`credentials.md`](credentials.md)).
 - HTTP listens on 127.0.0.1, checks Host and Origin, and answers nothing without a token. Tokens are signed with ES256 and valid for
   10 minutes. The issuer is a small local one with the client-credentials login.
 - Only the owner's account can open the signing key and the client secrets. The server refuses to create them if it can't make sure of that.
@@ -273,12 +278,12 @@ MCP_HTTP_URL=http://127.0.0.1:8765/mcp
 MCP_AUTH_ISSUER=http://127.0.0.1:8765
 MCP_AUTH_DIR=./data/mcp_auth       # signing key and client secrets, created on first start
 LANGFUSE_HOST=https://cloud.langfuse.com
-LANGFUSE_PUBLIC_KEY=
+LANGFUSE_PROJECT_ID=
 LANGFUSE_SECRET_KEY=
-OTEL_EXPORTER_OTLP_ENDPOINT=
+TRACE_EXPORT=none                  # none | langfuse | otlp. nothing is sent unless this says so
+OTEL_EXPORTER_OTLP_ENDPOINT=       # only for TRACE_EXPORT=otlp
 TRACE_JSONL_PATH=./data/traces.jsonl
-CAPTURE_TOOL_IO=redacted           # off | redacted | full
-PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=true   # keep test data local; confirm name in Phase 07
+CAPTURE_TOOL_IO=redacted           # off | redacted | full (full is for the local file only)
 ```
 
 ---

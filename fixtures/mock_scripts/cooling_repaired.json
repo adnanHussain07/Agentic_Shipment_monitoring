@@ -1,0 +1,30 @@
+{
+  "case": "cooling_repaired",
+  "shipment_id": "SH-0032",
+  "event_id": "EV-0032",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0032"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0032",
+    "exception_type": "cold_chain",
+    "is_false_positive": false,
+    "confidence": 0.8,
+    "recommended_action": "escalate_carrier",
+    "reasoning": "The cargo reached 10.9 C against a limit of 8 C. The cooling unit works again, so the carrier has to check the goods.",
+    "evidence": [
+      "CC scan at DEFRA: 10.9 C",
+      "Allowed range: 2 to 8 C",
+      "Cooling unit repaired"
+    ]
+  }
+}

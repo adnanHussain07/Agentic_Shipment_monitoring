@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     sqlite_path: Path = Path("data/shipdesk.sqlite")
     # note: per process. each run also holds one postgres connection for its lock
     max_parallel_runs: int = Field(default=8, ge=1)
+    # note: over any of these, the run goes to a person (decision 55)
+    max_tool_calls: int = Field(default=12, ge=1)
+    max_tries_per_call: int = Field(default=2, ge=1)
+    max_runs_per_shipment_per_hour: int = Field(default=5, ge=1)
 
     mcp_transport: Literal["stdio", "http"] = "stdio"
     # note: 127.0.0.1, on windows localhost tries ipv6 first and that costs time
@@ -44,10 +48,14 @@ class Settings(BaseSettings):
     mcp_auth_issuer: str = "http://127.0.0.1:8765"
     # note: the signing key and the client secrets are created here, data/ is not in git
     mcp_auth_dir: Path = Path("data/mcp_auth")
+    # note: set by our own client for one stdio process and one message, never in .env
+    mcp_action_token: SecretStr | None = None
 
     langfuse_host: str = "https://cloud.langfuse.com"
-    langfuse_public_key: str | None = None
+    langfuse_project_id: str | None = None
     langfuse_secret_key: SecretStr | None = None
+    # note: off unless asked for. keys in .env alone never send anything
+    trace_export: Literal["none", "langfuse", "otlp"] = "none"
     otel_exporter_otlp_endpoint: str | None = None
     trace_jsonl_path: Path = Path("data/traces.jsonl")
     capture_tool_io: Literal["off", "redacted", "full"] = "redacted"

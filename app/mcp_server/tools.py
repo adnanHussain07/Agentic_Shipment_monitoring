@@ -3,7 +3,7 @@
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from mcp.types import CallToolResult, TextContent, Tool, ToolAnnotations
 from pydantic import BaseModel, ValidationError
@@ -21,15 +21,17 @@ from shipdesk_core.schemas import (
 )
 from shipdesk_core.tools import TOOLS, bad_input, call_tool, invalid_argument
 
-from app.mcp_server.errors import error_result, missing_scope, unavailable
-from app.mcp_server.roles import Scope
-from app.storage import CaseStore
+from app.mcp_server.errors import bad_token, error_result, missing_scope, unavailable
+from app.mcp_server.roles import ActionGrant, Caller, Scope
 from app.tools.actions import ingest_event, queue_message
+
+if TYPE_CHECKING:
+    from app.graph.checkpointer import Persistence
 
 logger = logging.getLogger(__name__)
 
-GetStore = Callable[[], CaseStore]
-Handler = Callable[[object, GetStore], BaseModel]
+GetDatabase = Callable[[], "Persistence"]
+Handler = Callable[[object, GetDatabase, Caller], BaseModel]
 
 
 @dataclass(frozen=True)
@@ -72,15 +74,25 @@ def _described(name: str) -> str:
 
 
 def _read(name: str) -> Handler:
-    return lambda arguments, _: call_tool(name, arguments)
+    return lambda arguments, _, __: call_tool(name, arguments)
 
 
-def _notify(arguments: object, store: GetStore) -> NotificationReceipt | ToolError:
-    return queue_message(store(), NotifyCustomerInput.model_validate(arguments))
+def _notify(
+    arguments: object, database: GetDatabase, caller: Caller
+) -> NotificationReceipt | ToolError:
+    """Three checks: the token is for this message, it is new, and the saved run allows it."""
+    request = NotifyCustomerInput.model_validate(arguments)
+    wanted = ActionGrant(run_id=request.request_id, shipment_id=request.shipment_id)
+    if caller.grant != wanted:
+        return bad_token("This token is not for this message.")
+    opened = database()
+    if not opened.store.use_token(caller.token_id, caller.expires_at):
+        return bad_token("This token was already used.")
+    return queue_message(opened, request)
 
 
-def _ingest(arguments: object, store: GetStore) -> IngestReceipt | ToolError:
-    return ingest_event(store(), IngestExceptionEventInput.model_validate(arguments).event)
+def _ingest(arguments: object, database: GetDatabase, _: Caller) -> IngestReceipt | ToolError:
+    return ingest_event(database().store, IngestExceptionEventInput.model_validate(arguments).event)
 
 
 _ALL: Final = (
@@ -114,8 +126,8 @@ _ALL: Final = (
     _tool(
         "notify_customer",
         "notify:write",
-        "Queue a message to the customer of a shipment. Has a side effect. Only for the executor, "
-        "after any approval that is needed.",
+        "Queue a message to the customer of a shipment. Has a side effect. Needs a token for this "
+        "one message, and the saved run has to allow it.",
         NotifyCustomerInput,
         NotificationReceipt,
         _notify,
@@ -128,17 +140,15 @@ def visible_tools(scopes: frozenset[Scope]) -> list[Tool]:
     return [tool.definition for tool in SERVER_TOOLS.values() if tool.scope in scopes]
 
 
-def run_tool(
-    name: str, arguments: object, scopes: frozenset[Scope], store: GetStore
-) -> CallToolResult:
+def run_tool(name: str, arguments: object, caller: Caller, database: GetDatabase) -> CallToolResult:
     tool = SERVER_TOOLS.get(name)
     if tool is None:
-        known = ", ".join(t.name for t in visible_tools(scopes)) or "none"
+        known = ", ".join(t.name for t in visible_tools(caller.scopes)) or "none"
         return error_result(invalid_argument(f"Unknown tool. Available: {known}."))
-    if tool.scope not in scopes:
+    if tool.scope not in caller.scopes:
         return error_result(missing_scope(tool.scope))
     try:
-        outcome = tool.run(arguments, store)
+        outcome = tool.run(arguments, database, caller)
     except ValidationError as exc:
         outcome = bad_input(exc)
     except Exception as exc:

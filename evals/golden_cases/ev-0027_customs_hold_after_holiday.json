@@ -1,0 +1,34 @@
+{
+  "case": "customs_hold_after_holiday",
+  "category": "genuine",
+  "event_id": "EV-0027",
+  "facts": "The hold began on a US holiday four days ago, still open, past the deadline.",
+  "why": "The holiday no longer explains it.",
+  "expected": {
+    "exception_type": [
+      "customs_hold"
+    ],
+    "is_false_positive": false,
+    "recommended_action": [
+      "escalate_carrier"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0027"
+      }
+    },
+    {
+      "name": "check_customs_calendar",
+      "input": {
+        "country_code": "US",
+        "date": "2026-01-19"
+      }
+    }
+  ],
+  "judged": false
+}

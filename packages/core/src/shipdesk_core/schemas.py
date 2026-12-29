@@ -32,6 +32,10 @@ type ShipmentId = Annotated[str, Field(pattern=r"^SH-[0-9]{4}$", description="e.
 type CountryCode = Annotated[
     str, Field(pattern=r"^[A-Z]{2}$", description="ISO 3166-1 alpha-2 code")
 ]
+# note: a code, not text. free text here would get past the injection gate and the taint
+type LocationCode = Annotated[
+    str, Field(pattern=r"^[A-Z]{2}[A-Z2-9]{3}$", description="UN/LOCODE, e.g. DEFRA")
+]
 type IsoDate = Annotated[
     dt.date,
     BeforeValidator(_iso_date_only),
@@ -67,7 +71,7 @@ class Contract(BaseModel):
 class ScanEvent(Contract):
     code: EdiCode
     timestamp: AwareDatetime
-    location: str
+    location: LocationCode
     country_code: CountryCode
     note: str | None = None  # freeform, untrusted
     temperature_c: float | None = None

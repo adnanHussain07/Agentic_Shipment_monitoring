@@ -1,0 +1,29 @@
+{
+  "case": "cold_chain_power_restored",
+  "category": "cold_chain",
+  "event_id": "EV-0012",
+  "facts": "-14.2 C, limit -16 C. Reefer was unplugged, power is back.",
+  "why": "A real excursion the carrier has to check.",
+  "judgement_call": "needs_human_review is accepted too: whether the goods are still usable is a person's decision. SH-0014 is different, there the facts leave nothing open to decide",
+  "expected": {
+    "exception_type": [
+      "cold_chain"
+    ],
+    "is_false_positive": false,
+    "recommended_action": [
+      "escalate_carrier",
+      "needs_human_review"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0012"
+      }
+    }
+  ],
+  "judged": false
+}

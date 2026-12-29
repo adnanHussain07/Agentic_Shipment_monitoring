@@ -58,7 +58,14 @@ spec and the section→path map. `docs/PROGRESS.md` is the live tracker.
 - Every live Anthropic call uses `claude-haiku-5-5`, `MODEL_STRONG` and `MODEL_JUDGE` included, until
   told otherwise. Sonnet only where a measurement needs a model comparison (Phase 10 routing); prefer
   measured Haiku tokens and a calculated Sonnet cost, and say which numbers are which.
-- Log every live run in the live-spend log in `docs/PROGRESS.md`, and every request with the reason it was needed. API credit is about $4 in total.
+- **Every live request is logged with the reason it was necessary, in every phase.** Live clients only come from
+  `get_client` or `metered_client` with a `Purpose` (run name, reason for the run, case, step, reason per request).
+  The meter writes to `docs/live_calls/calls.jsonl` and enforces `LIVE_BUDGET` in `shipdesk_core/metering.py`. No reason or
+  no room means no request. Never send a live request around it, and never edit the log by hand.
+- When a phase starts, set `LIVE_BUDGET` to what was approved for it.
+- After every live run: add a line to the live-spend log in `docs/PROGRESS.md`, run `uv run poe live-calls`, and commit the log,
+  `docs/LIVE_CALLS.md` and the results together. The two must agree, a test checks it. No prompts, answers, keys or customer data in
+  the log. If a detail wasn't recorded, write "not recorded", never an estimate. API credit is about $4 in total.
 - Check that Haiku 5.5 supports what a phase needs and record it under "Model policy" there.
 - Claude-only features (strict tool use, prompt caching, Agent SDK) must fail with "requires
   LLM_PROVIDER=anthropic" on another provider, never silently. Use `require_anthropic` outside the client.
@@ -69,7 +76,7 @@ spec and the section→path map. `docs/PROGRESS.md` is the live tracker.
 - Developer machine: **Windows** (cmd / PowerShell), Docker Desktop, Git for Windows.
   All scripts must be cross-platform: prefer Python scripts run via `uv run` or `poe` tasks over
   bash-only scripts. If the curriculum asks for a `.sh` file, add it **and** a Python equivalent.
-- Python **3.12**, managed with **uv**. Node 20+ only for promptfoo, MCP Inspector and the
+- Python **3.12**, managed with **uv**. Node 24.15+ only for promptfoo, MCP Inspector and the
   minimal TypeScript raw loop (Phase 01).
 - Use `pathlib` for paths, never hardcoded `/` or `\\` separators.
 
@@ -121,6 +128,10 @@ uv run poe lint                 # ruff check + format check
 uv run poe types                # mypy (strict)
 uv run poe fmt                  # ruff format + fix
 docker compose up -d postgres   # local Postgres
+uv run poe evals                # all eval layers in mock mode (npm ci in evals/promptfoo first)
+uv run python -m evals.redteam all   # red team with scripted answers, write|run|report with --live costs money, obey runs the seen attacks on a model that obeys them
+uv run poe live-calls            # write docs/LIVE_CALLS.md from the log of live requests
+uv run poe audit                # known vulnerabilities in every lockfile, asks osv.dev and npm
 uv run poe integration          # tests on Postgres, own database (agentdb_test)
 uv run python scripts/prove_restart.py                      # kill a paused run, resume elsewhere
 uv run python -m app.cli run --shipment SH-0007             # triage graph (Phase 04)
@@ -128,11 +139,14 @@ uv run python -m app.cli resume --thread <id> --decision approved --by <name>
 uv run python -m app.cli continue --thread <id>             # finish a run a crash or an error stopped
 uv run python -m weeks.week1.raw_loop.python.agent --shipment SH-0003   # raw loop (Phase 01)
 uv run python -m weeks.week1.sdk_agent.triage_agent --shipment SH-0001  # Agent SDK (Phase 02)
+uv run python -m weeks.week1.sdk_agent.subagents              # permissions of SDK subagents (Phase 09), live uses the subscription
 uv run python -m weeks.week1.structured.experiment          # strict vs instructor (Phase 03)
 uv run python -m scripts.measure_langgraph                  # LangGraph side of the Week 2 comparison (Phase 05)
 uv run python -m app.mcp_server.main --transport http       # MCP server, --transport stdio for local clients (Phase 06)
 uv run python -m app.mcp_server.main --print-token          # 10-minute token for an MCP client
 uv run python -m scripts.measure_mcp_latency                # one tool call in process, over stdio and HTTP
+uv run python observability/inject_bug_demo.py               # one triage for the trace exercise (Phase 08), --live costs money
+uv run python -m observability.show_trace <file> [trace_id] # print a trace as a tree, sending needs TRACE_EXPORT=langfuse
 cd weeks/week2/crewai && uv sync && uv run pytest           # CrewAI project, own venv (Phase 05)
 cd weeks/week2/crewai && uv run python main.py --version flow --shipment SH-0007   # or --version crew
 cd weeks/week2/crewai && uv run python measure.py --version flow   # the five comparison cases, or --version crew

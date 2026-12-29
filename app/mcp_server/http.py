@@ -18,20 +18,20 @@ from starlette.types import Scope as AsgiScope
 from app.mcp_server.auth import (
     Issuer,
     JwtVerifier,
+    caller_of,
     issuer_routes,
     load_or_create_clients,
     open_issuer,
 )
-from app.mcp_server.roles import SCOPES, Scope
+from app.mcp_server.roles import Caller
 from app.mcp_server.server import build_server
 
 MAX_BODY_BYTES: Final = 64 * 1024
 
 
-def _token_scopes() -> frozenset[Scope]:
+def _token_caller() -> Caller:
     token = get_access_token()
-    # note: no token means no scopes, never all of them
-    return frozenset(s for s in SCOPES if token and s in token.scopes)
+    return caller_of(token.claims if token else None)
 
 
 def _security(settings: Settings) -> TransportSecuritySettings:
@@ -65,7 +65,7 @@ def http_app(settings: Settings, issuer: Issuer | None = None) -> ASGIApp:
     issuer = issuer or open_issuer(settings)
     url = urlsplit(settings.mcp_http_url)
     security = _security(settings)
-    app = build_server(settings, _token_scopes).streamable_http_app(
+    app = build_server(settings, _token_caller).streamable_http_app(
         streamable_http_path=url.path,
         json_response=True,
         # note: only matters for clients on the older protocol, the new one has no sessions

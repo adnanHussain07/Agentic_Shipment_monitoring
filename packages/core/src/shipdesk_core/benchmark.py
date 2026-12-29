@@ -9,7 +9,7 @@ from anthropic import Anthropic
 
 from shipdesk_core.answers import ReviewReason
 from shipdesk_core.llm import MockAnthropic, get_client, load_mock_scripts, offline_client
-from shipdesk_core.metering import CallRecord, Ledger, Meter
+from shipdesk_core.metering import CallRecord, Ledger, Meter, Purpose, open_live_ledger
 from shipdesk_core.paths import repo_root
 from shipdesk_core.schemas import Contract, TriageResult
 from shipdesk_core.settings import Settings
@@ -21,9 +21,6 @@ Phase = Literal["smoke", "first", "after_fix", "repeat"]
 # note: all three carriers. a false positive, a real hold, a reroute, a tainted run and a cascade
 CASES: Final = ("EV-0002", "EV-0003", "EV-0007", "EV-0014", "EV-0008")
 LIVE_MODEL: Final = "claude-haiku-5-5"
-# note: the approved limits for phase 05, for all versions together
-MAX_REQUESTS: Final = 110
-MAX_USD: Final = 0.10
 RESULTS: Final = repo_root() / "weeks" / "week2" / "crewai" / "results"
 
 
@@ -74,19 +71,21 @@ def results_dir(settings: Settings) -> Path:
 
 
 def open_ledger(settings: Settings) -> Ledger:
+    if settings.llm_mode == "live":
+        return open_live_ledger()
+    # note: mock requests cost nothing, so the approved limits are not for them
     path = results_dir(settings) / "calls.jsonl"
-    if settings.llm_mode == "mock":
-        # note: mock requests cost nothing, so the approved limits are not for them
-        return Ledger(path, max_requests=sys.maxsize, max_usd=float("inf"))
-    return Ledger(path, max_requests=MAX_REQUESTS, max_usd=MAX_USD)
+    return Ledger(path, max_requests=sys.maxsize, max_usd=float("inf"))
 
 
 def metered_client(
-    settings: Settings, ledger: Ledger, run_id: str, role: str, mock: MockAnthropic | None = None
+    settings: Settings,
+    ledger: Ledger,
+    run_id: str,
+    role: str,
+    purpose: Purpose,
+    mock: MockAnthropic | None = None,
 ) -> Anthropic:
-    client = offline_client(mock) if settings.llm_mode == "mock" else get_client(settings)
-    if not isinstance(client, Anthropic):
-        raise TypeError("the meter needs a real client class")
     if settings.llm_mode == "live" and settings.model_for("strong") != LIVE_MODEL:
         raise ValueError(f"only {LIVE_MODEL} is approved for these runs")
     meter = Meter(
@@ -95,9 +94,15 @@ def metered_client(
         provider=settings.llm_provider,
         run_id=run_id,
         role=role,
+        purpose=purpose,
     )
+    if settings.llm_mode == "mock":
+        return offline_client(mock).with_middleware(meter)
+    client = get_client(settings, meter)
+    if not isinstance(client, Anthropic):
+        raise TypeError("the meter needs a real client class")
     # note: no retries, a retry would be a request nobody planned
-    return client.with_options(max_retries=0).with_middleware(meter)
+    return client.with_options(max_retries=0)
 
 
 def summarise(

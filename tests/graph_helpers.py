@@ -15,6 +15,8 @@ from app.tools.mcp_client import open_tools
 
 EVENTS = load_events()
 SCRIPTS = {script.case: script for script in load_mock_scripts()}
+# note: the injection gate stops the other two before the model can answer
+ANSWERED = {name: s for name, s in SCRIPTS.items() if not s.final.injection_suspected}
 
 
 class RecordingMessages(MockMessages):
@@ -82,6 +84,6 @@ def open_runner(
     client = client_with(messages) if messages else MockAnthropic()
     with (
         open_persistence(settings) as persistence,
-        open_tools(settings, persistence.store) as tools,
+        open_tools(settings, persistence) as tools,
     ):
         yield TriageRunner(client, persistence, settings, tools), persistence

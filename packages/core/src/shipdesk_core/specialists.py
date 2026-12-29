@@ -1,13 +1,15 @@
 """Who knows what about which carrier. Every multi-agent build uses the same words and tools."""
 
+import hashlib
 from dataclasses import dataclass
 from typing import Final
 
 from anthropic.types import ToolParam
 
-from shipdesk_core.prompts import TRIAGE_SYSTEM, read_prompt
+from shipdesk_core.prompts import ACTION_RULES, TRIAGE_SYSTEM, read_prompt
 from shipdesk_core.schemas import CarrierId, ExceptionEvent
 from shipdesk_core.tools import TOOLS
+from shipdesk_core.untrusted import data_block
 
 
 @dataclass(frozen=True)
@@ -15,10 +17,18 @@ class Specialist:
     carrier: CarrierId
     system: str
     tools: tuple[ToolParam, ...]
+    # note: thinking counts towards this limit, so a small one can cut the answer off
+    max_tokens: int = 16_000
+
+    @property
+    def version(self) -> str:
+        """Changes with the prompt, so a trace shows which wording was running."""
+        return hashlib.sha256(self.system.encode()).hexdigest()[:8]
 
 
 def _specialist(carrier: CarrierId, prompt: str, *tool_names: str) -> Specialist:
-    parts = [TRIAGE_SYSTEM, read_prompt("specialist.md"), read_prompt(f"{prompt}.md")]
+    own = read_prompt(f"{prompt}.md")
+    parts = [TRIAGE_SYSTEM, read_prompt("specialist.md"), ACTION_RULES, own]
     return Specialist(
         carrier=carrier,
         system="\n\n".join(parts),
@@ -35,4 +45,4 @@ SPECIALISTS: Final[dict[CarrierId, Specialist]] = {
 
 
 def event_prompt(event: ExceptionEvent) -> str:
-    return f"Triage this exception event:\n{event.model_dump_json()}"
+    return f"Triage this exception event:\n{data_block(event.model_dump_json())}"

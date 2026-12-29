@@ -27,7 +27,7 @@ How this differs from your teammates' repos:
 ```powershell
 # Git for Windows and Docker Desktop: install from their websites if missing
 winget install --id=astral-sh.uv -e          # Python package/env manager
-winget install OpenJS.NodeJS.LTS              # Node 20+ for promptfoo / MCP Inspector
+winget install OpenJS.NodeJS.LTS              # Node 22.22+, 24.15+ or 26+ for promptfoo / MCP Inspector
 irm https://claude.ai/install.ps1 | iex       # Claude Code native installer (skip if installed)
 claude --version
 ```
@@ -96,7 +96,7 @@ Tips:
 ## 6. Things only you can do
 
 - Add `ANTHROPIC_API_KEY` to `.env` locally, and as a GitHub Actions secret for the live eval job.
-- Create a Langfuse Cloud free account and put its keys in `.env` (Phase 08).
+- Create a Langfuse Cloud free account and put its secret key and project ID in `.env` (Phase 08).
 - Connect the MCP server to Claude Desktop and Claude Code, and take screenshots (Phase 06).
 - Set up branch protection with the required checks (Phase 11).
 - Read the write-ups (comparisons, checkpoints, `SECURITY_REVIEW.md`) and make sure you agree.

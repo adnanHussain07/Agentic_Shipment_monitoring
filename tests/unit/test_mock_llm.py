@@ -16,6 +16,7 @@ from shipdesk_core.llm import (
     load_mock_scripts,
     offline_client,
 )
+from shipdesk_core.metering import Purpose, live_meter
 from shipdesk_core.schemas import ToolError, TriageResult
 from shipdesk_core.settings import Settings
 from shipdesk_core.tools import TOOLS, call_tool
@@ -230,9 +231,11 @@ def test_mock_parameters_exist_on_the_real_client() -> None:
 def test_factory_follows_llm_mode() -> None:
     assert isinstance(get_client(), MockAnthropic)
     live = Settings(llm_mode="live", anthropic_api_key=SecretStr("not-a-real-key"))
-    assert isinstance(get_client(live), Anthropic)
+    why = Purpose(run_name="test", run_reason="Nothing here reaches a real model", case="EV-0001")
+    meter = live_meter(live, why, run_id="r")
+    assert isinstance(get_client(live, meter), Anthropic)
     assert isinstance(get_async_client(), AsyncMockAnthropic)
-    assert isinstance(get_async_client(live), AsyncAnthropic)
+    assert isinstance(get_async_client(live, meter), AsyncAnthropic)
 
 
 def test_live_mode_without_a_key_fails_early() -> None:

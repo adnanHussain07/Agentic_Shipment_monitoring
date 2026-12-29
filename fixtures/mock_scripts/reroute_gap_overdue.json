@@ -1,0 +1,29 @@
+{
+  "case": "reroute_gap_overdue",
+  "shipment_id": "SH-0023",
+  "event_id": "EV-0023",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0023"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0023",
+    "exception_type": "missed_scan",
+    "is_false_positive": false,
+    "confidence": 0.86,
+    "recommended_action": "escalate_carrier",
+    "reasoning": "The scan expected on the new route on 2026-02-13 never came and the SLA deadline has passed. The reroute no longer explains the gap.",
+    "evidence": [
+      "RT scan at NLRTM on 2026-02-10, next scan expected 02-13",
+      "sla_deadline is 2026-02-14T03:00Z"
+    ]
+  }
+}

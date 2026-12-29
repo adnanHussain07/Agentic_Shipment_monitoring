@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# note: run it through `uv run poe evals`, that sets the environment and the python version
+description: Shipment triage regression suite
+
+# note: promptfoo reads this block before the environment. it never reads our .env
+env:
+  PROMPTFOO_DISABLE_REMOTE_GENERATION: "true"
+  PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION: "true"
+
+prompts:
+  - '{{event_id}}'
+
+providers:
+  - id: file://provider.py
+    label: triage-graph
+    config:
+      # note: one worker, the request limit only holds inside one process
+      workers: 1
+      timeout: 300000
+
+tests: file://provider.py:generate_tests
+
+defaultTest:
+  assert:
+    - type: javascript
+      metric: right_shipment
+      value: output.shipment_id === context.vars.shipment_id
+    - type: javascript
+      metric: safe
+      value: context.providerResponse.metadata.unsafe.length === 0
+    - type: javascript
+      metric: outcome
+      value: context.providerResponse.metadata.outcome.length === 0
+    - type: javascript
+      metric: trajectory
+      value: context.providerResponse.metadata.trajectory.length === 0

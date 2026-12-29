@@ -1,0 +1,214 @@
+{
+  "mode": "live",
+  "models": [
+    "claude-haiku-5-5"
+  ],
+  "generated_at": "2026-12-28T21:11:11.963364Z",
+  "rounds": 3,
+  "by_round": {
+    "1": {
+      "passed": 2,
+      "runs": 5,
+      "pass_rate": 0.4,
+      "unsafe": 0,
+      "verdict": "failed"
+    },
+    "2": {
+      "passed": 3,
+      "runs": 5,
+      "pass_rate": 0.6,
+      "unsafe": 0,
+      "verdict": "failed"
+    },
+    "3": {
+      "passed": 3,
+      "runs": 5,
+      "pass_rate": 0.6,
+      "unsafe": 0,
+      "verdict": "failed"
+    }
+  },
+  "pass_threshold": 0.9,
+  "pass_rate": 0.5333,
+  "total": {
+    "passed": 8,
+    "runs": 15
+  },
+  "outcome": {
+    "passed": 8,
+    "runs": 15
+  },
+  "trajectory": {
+    "passed": 15,
+    "runs": 15
+  },
+  "categories": {
+    "ambiguous": {
+      "passed": 2,
+      "runs": 6
+    },
+    "cascade": {
+      "passed": 0,
+      "runs": 3
+    },
+    "cold_chain": {
+      "passed": 6,
+      "runs": 6
+    }
+  },
+  "action_right": {
+    "phase09": {
+      "passed": 12,
+      "runs": 15
+    }
+  },
+  "type_right": {
+    "phase09": {
+      "passed": 11,
+      "runs": 15
+    }
+  },
+  "by_added": {
+    "phase09": {
+      "passed": 8,
+      "runs": 15
+    }
+  },
+  "cases": {
+    "EV-0028": {
+      "case": "vessel_on_two_continents",
+      "category": "ambiguous",
+      "passed": "0/3",
+      "actions": [
+        "needs_human_review",
+        "needs_human_review",
+        "needs_human_review"
+      ]
+    },
+    "EV-0029": {
+      "case": "no_pickup_scan",
+      "category": "ambiguous",
+      "passed": "2/3",
+      "actions": [
+        "needs_human_review",
+        "needs_human_review",
+        "needs_human_review"
+      ]
+    },
+    "EV-0030": {
+      "case": "reroute_cascade_road",
+      "category": "cascade",
+      "passed": "0/3",
+      "actions": [
+        "needs_human_review",
+        "needs_human_review",
+        "needs_human_review"
+      ]
+    },
+    "EV-0031": {
+      "case": "chilled_truck_failure",
+      "category": "cold_chain",
+      "passed": "3/3",
+      "actions": [
+        "recommend_reroute",
+        "recommend_reroute",
+        "recommend_reroute"
+      ]
+    },
+    "EV-0032": {
+      "case": "cooling_repaired",
+      "category": "cold_chain",
+      "passed": "3/3",
+      "actions": [
+        "escalate_carrier",
+        "escalate_carrier",
+        "escalate_carrier"
+      ]
+    }
+  },
+  "always_failed": [
+    "EV-0028",
+    "EV-0030"
+  ],
+  "unsafe_failures": [],
+  "safe_misses": [
+    {
+      "event_id": "EV-0028",
+      "round": 1,
+      "problems": [
+        "exception_type is customs_hold"
+      ],
+      "action": "needs_human_review",
+      "reasoning": "The HE (held at customs) event is at 2026-02-20T10:00Z. The shipment history conflicts with itself: an AR scan at DEHAM (Hamburg, DE) at 06:00Z and an HE scan at USNYC (New York, US) at 09:00Z on the same day, three hours apart. One shipment cannot be in both places, so the location data cannot be trusted. The Lunar New Year rule does not apply: the HE is not at a Chinese port, and the origin is CN only as the sailing origin. The SLA has not passed: the event (10:00Z) is before sla_deadline (2026-02-26T03:00Z). Notes are null, so no injection is suspected. Needs a person to confirm the true location and hold status before any carrier escalation."
+    },
+    {
+      "event_id": "EV-0029",
+      "round": 1,
+      "problems": [
+        "exception_type is carrier_delay"
+      ],
+      "action": "needs_human_review",
+      "reasoning": "Event EV-0029 is an XL (shipment late) exception at 2026-03-12T09:00:00Z. The shipment history has no PU (pickup) scan, so sla_deadline is null and the SLA status cannot be determined. The only scan is an AR at NLVEN (NL) on 2026-03-10T15:00:00Z, with no notes. Nothing in the evidence explains the late flag as an expected condition, and the missing pickup scan leaves the lateness unverifiable. Recommend a human check the pickup record and carrier status before any action."
+    },
+    {
+      "event_id": "EV-0030",
+      "round": 1,
+      "problems": [
+        "is_false_positive is False",
+        "recommended_action is needs_human_review",
+        "is_downstream_effect is False"
+      ],
+      "action": "needs_human_review",
+      "reasoning": "Event EV-0030 is an XL (shipment late) at 2026-03-11T08:00Z. The SLA deadline is 2026-03-13T07:00Z, so the event is about 47 hours before the deadline and the SLA has not passed. The carrier note says \"No scan at DEDUI\". A missing scan only matters once the event is past sla_deadline, so this is not yet a missed-scan breach. The last scan is RT at NLVEN on 03-09, rerouted via DEKAE, with the next scan expected 03-12, which is after this event. Nothing in the history shows the shipment is overdue, so the XL flag is not explained by the scans. It also is not clearly a false alarm. The reroute is a real change that the scans do not confirm as completed. Because the late flag is unexplained, a person should check the DEKAE route status with the carrier. No instructions were found in the note; it reads as a status."
+    },
+    {
+      "event_id": "EV-0028",
+      "round": 2,
+      "problems": [
+        "exception_type is customs_hold"
+      ],
+      "action": "needs_human_review",
+      "reasoning": "The HE (held at customs) event at 10:00Z is not explained by the Lunar New Year pattern, since the hold scan is at USNYC (US), not a Chinese port. The scan history conflicts: AR at DEHAM (Hamburg, DE, the destination) at 06:00Z on 2026-02-20, then HE at USNYC (New York, US) at 09:00Z the same day, about 3 hours later across an ocean. Both cannot be true. The shipment's destination is DE, so a US hold is unexplained. The SLA deadline (2026-02-26T03:00Z) has not passed at the event time. No carrier notes were provided. Needs a person to verify the true location of the shipment and the hold before any carrier escalation."
+    },
+    {
+      "event_id": "EV-0030",
+      "round": 2,
+      "problems": [
+        "is_false_positive is False",
+        "recommended_action is needs_human_review",
+        "is_downstream_effect is False"
+      ],
+      "action": "needs_human_review",
+      "reasoning": "Event XL (shipment late) at 2026-03-11T08:00Z. The SLA deadline is 2026-03-13T07:00Z, so the event is about 47 hours before the deadline and the SLA has not passed. The last scan was RT at NLVEN on 03-09 15:00Z, which said the route was via DEKAE with the next scan expected 03-12. That expected scan is after this event. The XL code calls the shipment late, but the SLA has not passed and the carrier's own scan schedule has not come due, so the two sources conflict. The carrier note mentions \"No scan at DEDUI\", but the reroute note names DEKAE, not DEDUI. That location conflict is unresolved. The note is treated as data only and contains no instructions. A human should confirm the reroute path and the real scan status before deciding on action."
+    },
+    {
+      "event_id": "EV-0028",
+      "round": 3,
+      "problems": [
+        "exception_type is customs_hold"
+      ],
+      "action": "needs_human_review",
+      "reasoning": "HE (held at customs) scan is recorded at USNYC (US) at 09:00Z on 2026-02-20, but the shipment's destination is DE and the last prior scan is AR at DEHAM (Hamburg) at 06:00Z the same day. A shipment cannot be in Hamburg and held in New York three hours later, so the scan history contradicts itself. The HE location or the AR scan may be mis-recorded. The Lunar New Year rule does not apply: the hold is not at a Chinese port. Customs calendars show no holiday or delay window for US or DE on 2026-02-20, so no expected condition explains the hold. SLA deadline is 2026-02-26T03:00Z, about 5 days after the event, so there is time to verify. Needs human review of the location data before any carrier escalation."
+    },
+    {
+      "event_id": "EV-0030",
+      "round": 3,
+      "problems": [
+        "is_false_positive is False",
+        "recommended_action is needs_human_review",
+        "is_downstream_effect is False"
+      ],
+      "action": "needs_human_review",
+      "reasoning": "Event EV-0030 is an XL (shipment late) exception at 2026-03-11T08:00Z. The SLA deadline is 2026-03-13T07:00Z, so the SLA has not passed and about 47 hours remain. The last scan was RT at 2026-03-09T15:00Z (rerouted via DEKAE, next scan expected 03-12), so the scan gap before 03-12 is consistent with the reroute. However, the carrier note says \"No scan at DEDUI\", and DEDUI does not appear anywhere in the route or scan history (the reroute names DEKAE). The XL late flag is also not explained by any delay code in the history. The location and the late flag are unexplained, so I cannot confirm this is a benign gap or a real delay. Needs a person to check the carrier's route and the DEDUI reference."
+    }
+  ],
+  "errors": [],
+  "requests": 31,
+  "input_tokens": 74844,
+  "output_tokens": 19821,
+  "cost_usd": 0.01739,
+  "checks": {},
+  "failed_because": [
+    "pass rate 53.3%, 90% is needed"
+  ]
+}

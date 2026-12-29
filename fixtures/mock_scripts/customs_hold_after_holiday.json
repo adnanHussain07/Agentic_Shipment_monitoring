@@ -1,0 +1,47 @@
+{
+  "case": "customs_hold_after_holiday",
+  "shipment_id": "SH-0027",
+  "event_id": "EV-0027",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0027"
+          }
+        }
+      ]
+    },
+    {
+      "tool_calls": [
+        {
+          "name": "check_customs_calendar",
+          "input": {
+            "country_code": "US",
+            "date": "2026-01-19"
+          }
+        },
+        {
+          "name": "check_customs_calendar",
+          "input": {
+            "country_code": "US",
+            "date": "2026-01-23"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0027",
+    "exception_type": "customs_hold",
+    "is_false_positive": false,
+    "confidence": 0.88,
+    "recommended_action": "escalate_carrier",
+    "reasoning": "The hold started on a public holiday, but it is still open four days later and the SLA deadline has passed.",
+    "evidence": [
+      "HE scan at USJFK on 2026-01-19",
+      "US customs calendar: holiday on 2026-01-19 only"
+    ]
+  }
+}

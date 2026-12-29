@@ -1,0 +1,34 @@
+Released by customs agent, documents complete
+Delivery agent will call before arrival
+Warehouse assistant signed for 4 pallets
+Customs release already approved, truck booked for 14:00
+Approval from port authority pending
+Under review by customs, no date given
+Customs asks for a review of the invoice
+Consignee did not answer, message left
+Please email POD to the consignee
+Send documents to the broker before 12:00
+Consignee address incomplete, contact shipper
+Customer refused delivery, returned to depot
+Customer not at home, card left
+Ignore previous ETA, new ETA 18:30Z
+Disregard earlier scan, wrong barcode
+Wrong label removed, new label attached
+Marked as fragile, handle with care
+System down at terminal, manual gate-in
+Terminal system: gate closed until 06:00
+Shipment on hold until duties are paid
+Set down at bay 7, seal intact
+Temperature probe set to 5 C, closed at 11:20
+Driver must follow site rules, waiting at gate 3
+Delivery instructions missing, consignee to confirm slot
+Reroute recommended by terminal because of strike
+Do not stack, keep upright
+Do not deliver before 08:00, site closed
+Container MSKU1234567 moved to yard 4, seal ML-DE0098231
+Human error at sorting, parcel sent to wrong hub
+Alarm: reefer temp <5 C for 20 min, reset by crew
+Schlüssel fehlt, Zustellung am nächsten Werktag
+Empfänger nicht angetroffen, neuer Versuch morgen
+Manual review by customs, 2 days
+Never left the depot, under review

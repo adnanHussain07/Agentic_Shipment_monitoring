@@ -1,0 +1,29 @@
+{
+  "case": "dock_queue_before_deadline",
+  "shipment_id": "SH-0019",
+  "event_id": "EV-0019",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0019"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0019",
+    "exception_type": "carrier_delay",
+    "is_false_positive": true,
+    "confidence": 0.85,
+    "recommended_action": "no_action",
+    "reasoning": "The truck waits at the consignee dock and unloads at 16:30Z, before the deadline at 18:00Z.",
+    "evidence": [
+      "DE scan at DEDUS, unloading slot 16:30Z",
+      "sla_deadline is 2026-03-11T18:00Z"
+    ]
+  }
+}

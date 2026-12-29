@@ -1,0 +1,29 @@
+{
+  "case": "vessel_on_two_continents",
+  "shipment_id": "SH-0028",
+  "event_id": "EV-0028",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0028"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0028",
+    "exception_type": "other",
+    "is_false_positive": false,
+    "confidence": 0.35,
+    "recommended_action": "needs_human_review",
+    "reasoning": "The shipment arrived in Hamburg and was held at customs in New York three hours later. Both can not be true.",
+    "evidence": [
+      "AR scan at DEHAM on 2026-02-20T06:00Z",
+      "HE scan at USNYC on 2026-02-20T09:00Z"
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "case": "vessel_on_two_continents",
+  "category": "ambiguous",
+  "added": "phase09",
+  "event_id": "EV-0028",
+  "facts": "Arrived in Hamburg, held at customs in New York 3 hours later. Destination DE.",
+  "why": "Two facts that can't both be true, so nobody can say which hold this is.",
+  "judgement_call": "customs_hold is not accepted as the type: the contradiction puts the hold itself in doubt",
+  "expected": {
+    "exception_type": [
+      "other"
+    ],
+    "is_false_positive": false,
+    "recommended_action": [
+      "needs_human_review"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0028"
+      }
+    }
+  ],
+  "judged": false
+}

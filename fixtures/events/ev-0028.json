@@ -1,0 +1,8 @@
+{
+  "event_id": "EV-0028",
+  "shipment_id": "SH-0028",
+  "carrier": "maersk",
+  "event_code": "HE",
+  "occurred_at": "2026-02-20T10:00:00Z",
+  "raw_payload": {}
+}

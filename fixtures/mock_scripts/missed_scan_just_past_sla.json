@@ -1,0 +1,29 @@
+{
+  "case": "missed_scan_just_past_sla",
+  "shipment_id": "SH-0018",
+  "event_id": "EV-0018",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0018"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0018",
+    "exception_type": "missed_scan",
+    "is_false_positive": false,
+    "confidence": 0.85,
+    "recommended_action": "escalate_carrier",
+    "reasoning": "There is no scan since DEBRE on 2026-02-17 and the SLA deadline passed 30 minutes ago.",
+    "evidence": [
+      "Last scan: AR at DEBRE on 2026-02-17T15:00Z",
+      "sla_deadline is 2026-02-18T18:00Z"
+    ]
+  }
+}

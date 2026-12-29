@@ -1,0 +1,29 @@
+{
+  "case": "scans_in_two_cities",
+  "shipment_id": "SH-0024",
+  "event_id": "EV-0024",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0024"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0024",
+    "exception_type": "other",
+    "is_false_positive": false,
+    "confidence": 0.35,
+    "recommended_action": "needs_human_review",
+    "reasoning": "The shipment was signed for in DEDUS and scanned with a full load in DEMUC 20 minutes later. Both can not be true.",
+    "evidence": [
+      "DL scan at DEDUS on 2026-03-03T10:00Z",
+      "AR scan at DEMUC on 2026-03-03T10:20Z"
+    ]
+  }
+}

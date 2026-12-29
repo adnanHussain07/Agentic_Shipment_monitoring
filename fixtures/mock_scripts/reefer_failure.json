@@ -1,0 +1,29 @@
+{
+  "case": "reefer_failure",
+  "shipment_id": "SH-0025",
+  "event_id": "EV-0025",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0025"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0025",
+    "exception_type": "cold_chain",
+    "is_false_positive": false,
+    "confidence": 0.93,
+    "recommended_action": "recommend_reroute",
+    "reasoning": "The reefer compressor failed and the cargo is at -6.3 C against a limit of -16 C. Moving it to the cold store at USEWR limits the damage.",
+    "evidence": [
+      "CC scan at USNYC: -6.3 C",
+      "Allowed range: -22 to -16 C"
+    ]
+  }
+}

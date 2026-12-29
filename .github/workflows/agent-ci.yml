@@ -39,6 +39,36 @@ jobs:
       - run: uv run poe check
       - run: uv run poe integration
 
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LLM_MODE: mock
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: evals/promptfoo/package-lock.json
+      - run: uv sync --locked
+      - run: npm ci --no-audit --no-fund
+        working-directory: evals/promptfoo
+      - run: uv run poe evals
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: uv sync --locked
+      - run: uv run poe audit
+
   crewai:
     runs-on: ubuntu-latest
     defaults:

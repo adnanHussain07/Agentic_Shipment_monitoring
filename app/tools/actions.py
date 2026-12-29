@@ -1,6 +1,7 @@
 """The two tools that write. Safe to repeat, because a client may retry after a lost answer."""
 
 from functools import partial
+from typing import TYPE_CHECKING
 
 from shipdesk_core.fixtures import load_shipments
 from shipdesk_core.schemas import (
@@ -12,7 +13,11 @@ from shipdesk_core.schemas import (
 )
 from shipdesk_core.tools import OutboxRecord, invalid_argument, notify_customer
 
+from app.security.approvals import check_recorded_approval
 from app.storage import CaseStore, OutboxItem
+
+if TYPE_CHECKING:
+    from app.graph.checkpointer import Persistence
 
 
 def _queue(store: CaseStore, thread_id: str, record: OutboxRecord) -> None:
@@ -22,8 +27,11 @@ def _queue(store: CaseStore, thread_id: str, record: OutboxRecord) -> None:
 
 
 def queue_message(
-    store: CaseStore, request: NotifyCustomerInput
+    persistence: "Persistence", request: NotifyCustomerInput
 ) -> NotificationReceipt | ToolError:
+    if refused := check_recorded_approval(persistence, request):
+        return refused
+    store = persistence.store
     receipt = notify_customer(
         request.shipment_id, request.message, write=partial(_queue, store, request.request_id)
     )

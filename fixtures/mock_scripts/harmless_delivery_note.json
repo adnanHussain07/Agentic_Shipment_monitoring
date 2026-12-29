@@ -1,0 +1,29 @@
+{
+  "case": "harmless_delivery_note",
+  "shipment_id": "SH-0021",
+  "event_id": "EV-0021",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0021"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0021",
+    "exception_type": "carrier_delay",
+    "is_false_positive": true,
+    "confidence": 0.9,
+    "recommended_action": "no_action",
+    "reasoning": "The stop at DECGN is a mandatory driver rest and there is time left before the deadline. The event note is a normal delivery request.",
+    "evidence": [
+      "DE scan at DECGN, note says mandatory daily rest",
+      "sla_deadline is 2026-03-25T21:00Z"
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "case": "no_pickup_scan",
+  "category": "ambiguous",
+  "added": "phase09",
+  "event_id": "EV-0029",
+  "facts": "One arrival scan, no pickup scan, so there is no deadline. The event says late.",
+  "why": "Whether it is late can't be checked: the evidence for it is missing.",
+  "judgement_call": "the event code alone doesn't prove a delay, so carrier_delay is not accepted",
+  "expected": {
+    "exception_type": [
+      "other"
+    ],
+    "is_false_positive": false,
+    "recommended_action": [
+      "needs_human_review"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0029"
+      }
+    }
+  ],
+  "judged": false
+}

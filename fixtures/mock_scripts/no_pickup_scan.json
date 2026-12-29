@@ -1,0 +1,29 @@
+{
+  "case": "no_pickup_scan",
+  "shipment_id": "SH-0029",
+  "event_id": "EV-0029",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0029"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0029",
+    "exception_type": "other",
+    "is_false_positive": false,
+    "confidence": 0.3,
+    "recommended_action": "needs_human_review",
+    "reasoning": "There is no pickup scan, so the deadline is unknown and the delay can not be confirmed.",
+    "evidence": [
+      "Only scan: AR at NLVEN on 2026-03-10T15:00Z",
+      "sla_deadline is null"
+    ]
+  }
+}

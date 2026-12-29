@@ -20,6 +20,13 @@ from anthropic.types import (
 )
 from shipdesk_core.fixtures import load_events
 from shipdesk_core.llm import MockAnthropic, get_client
+from shipdesk_core.metering import (
+    BudgetExceeded,
+    Purpose,
+    add_reason_option,
+    checked_reason,
+    live_meter,
+)
 from shipdesk_core.paths import repo_root
 from shipdesk_core.prompts import TRIAGE_SYSTEM
 from shipdesk_core.schemas import Contract, ExceptionEvent, ToolError
@@ -168,14 +175,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Triage one sample event with the raw loop.")
     parser.add_argument("--shipment", required=True, help="shipment ID, e.g. SH-0003")
     parser.add_argument("--max-turns", type=int, default=8)
+    add_reason_option(parser)
     args = parser.parse_args(argv)
     event = next((e for e in load_events().values() if e.shipment_id == args.shipment), None)
     if event is None:
         parser.error(f"no sample event for shipment {args.shipment}")
     if args.max_turns < 1:
         parser.error("--max-turns must be at least 1")
+    settings = Settings()
+    purpose = Purpose(
+        run_name="raw loop",
+        run_reason=checked_reason(parser, args.reason, live=settings.llm_mode == "live"),
+        case=event.event_id,
+    )
     try:
-        client = get_client()
+        client = get_client(settings, live_meter(settings, purpose, run_id=uuid.uuid4().hex))
     except ValueError as exc:
         parser.error(str(exc))
 
@@ -186,6 +200,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = run_agent(event, args.max_turns, client=client)
     except APIError as exc:
         print(f"Model request failed: {exc.message}", file=sys.stderr)
+        return 1
+    except BudgetExceeded as exc:
+        print(f"Live limit reached: {exc}", file=sys.stderr)
         return 1
     print(result if isinstance(result, str) else result.model_dump_json())
     return 0

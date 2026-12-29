@@ -6,8 +6,9 @@ import httpx2
 import pytest
 from anthropic import Anthropic, AsyncAnthropic, RateLimitError
 from pydantic import SecretStr
-from shipdesk_core import llm
+from shipdesk_core import llm, metering
 from shipdesk_core.llm import MAX_RETRIES, MockAnthropic, get_async_client, get_client
+from shipdesk_core.metering import Meter, Purpose, live_meter
 from shipdesk_core.providers import (
     DEFAULT_WAIT_SECONDS,
     ClaudeOnlyError,
@@ -45,11 +46,18 @@ def live(provider: str, **extra: Any) -> Settings:
 def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     waited: list[float] = []
     monkeypatch.setattr("time.sleep", waited.append)
+    # note: the meter refuses a model without a price
+    monkeypatch.setitem(metering.PRICES, "m", (0.0, 0.0, 0.0, 0.0))
     return waited
 
 
+def meter(settings: Settings) -> Meter | None:
+    why = Purpose(run_name="test", run_reason="Nothing here reaches a real model", case="EV-0001")
+    return live_meter(settings, why, run_id="r")
+
+
 def wired(settings: Settings, handler: Handler) -> Anthropic:
-    client = get_client(settings)
+    client = get_client(settings, meter(settings))
     assert isinstance(client, Anthropic)
     return client.with_options(http_client=httpx2.Client(transport=httpx2.MockTransport(handler)))
 
@@ -161,7 +169,7 @@ def test_claude_only_features_fail_before_anything_is_sent(
 
 
 async def test_the_async_client_has_the_same_guard() -> None:
-    client = get_async_client(live("openrouter"))
+    client = get_async_client(live("openrouter"), meter(live("openrouter")))
     assert isinstance(client, AsyncAnthropic)
     with pytest.raises(ClaudeOnlyError):
         await client.messages.create(

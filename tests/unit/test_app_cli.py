@@ -120,7 +120,7 @@ def test_a_model_error_shows_how_to_continue(
     request = httpx2.Request("POST", "https://unit-tests.invalid")
     down = ScriptedMessages(APIConnectionError(message="connection lost", request=request))
     with monkeypatch.context() as patch:
-        patch.setattr(cli, "get_client", lambda _: client_with(down))
+        patch.setattr(cli, "get_client", lambda *_: client_with(down))
         assert cli.main(["run", "--shipment", "SH-0007"]) == 1
     err = capsys.readouterr().err
     assert "Model request failed: connection lost" in err

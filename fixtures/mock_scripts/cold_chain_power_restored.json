@@ -1,0 +1,29 @@
+{
+  "case": "cold_chain_power_restored",
+  "shipment_id": "SH-0012",
+  "event_id": "EV-0012",
+  "turns": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_shipment_history",
+          "input": {
+            "shipment_id": "SH-0012"
+          }
+        }
+      ]
+    }
+  ],
+  "final": {
+    "shipment_id": "SH-0012",
+    "exception_type": "cold_chain",
+    "is_false_positive": false,
+    "confidence": 0.85,
+    "recommended_action": "escalate_carrier",
+    "reasoning": "The cargo reached -14.2 C against a limit of -16 C. Power is back, but the carrier has to check the reefer and the cargo.",
+    "evidence": [
+      "CC scan at USNYC: -14.2 C",
+      "Allowed range: -22 to -16 C"
+    ]
+  }
+}

@@ -10,7 +10,7 @@ import pytest
 import quiet  # noqa: F401
 from llm import CoreLLM, crew_mock, make_llm
 from shipdesk_core.benchmark import metered_client
-from shipdesk_core.metering import Ledger
+from shipdesk_core.metering import MOCK_REASON, Ledger, Purpose
 from shipdesk_core.settings import Settings
 
 
@@ -36,7 +36,9 @@ class Desk:
 
         mock.messages.create = create  # type: ignore[method-assign]
         settings = Settings()
-        return make_llm(metered_client(settings, self.ledger, "test", role, mock), settings)
+        why = Purpose(run_name="test", run_reason=MOCK_REASON, case="test")
+        client = metered_client(settings, self.ledger, "test", role, why, mock)
+        return make_llm(client, settings)
 
 
 @pytest.fixture

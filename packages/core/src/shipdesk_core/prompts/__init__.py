@@ -11,4 +11,6 @@ def read_prompt(name: str) -> str:
 TRIAGE_TASK: Final = read_prompt("triage_task.md")
 # note: the clock, the untrusted text rule and the code legend. the task text differs per build
 TRIAGE_RULES: Final = read_prompt("triage_rules.md")
+# note: the judge reads these too, so it scores by the same definitions
+ACTION_RULES: Final = read_prompt("actions.md")
 TRIAGE_SYSTEM: Final = f"{TRIAGE_TASK}\n\n{TRIAGE_RULES}"

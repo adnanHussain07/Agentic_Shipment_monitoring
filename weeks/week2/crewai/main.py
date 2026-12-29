@@ -10,7 +10,7 @@ from flow_version.triage_flow import Decision, resume_flow
 from runs import run_case
 from shipdesk_core.benchmark import open_ledger
 from shipdesk_core.fixtures import load_events
-from shipdesk_core.metering import BudgetExceeded
+from shipdesk_core.metering import BudgetExceeded, add_reason_option, checked_reason
 from shipdesk_core.settings import Settings
 
 
@@ -21,6 +21,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--resume", metavar="THREAD", help="answer a paused flow")
     parser.add_argument("--decision", choices=["approved", "rejected"])
     parser.add_argument("--by", default=getpass.getuser())
+    add_reason_option(parser)
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     try:
@@ -36,9 +37,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if event is None:
             parser.error(f"no sample event for shipment {args.shipment}")
         settings = Settings()
+        reason = checked_reason(parser, args.reason, live=settings.llm_mode == "live")
+        ledger = open_ledger(settings)
         # note: crewai draws boxes on stdout, keep that for the result
         with contextlib.redirect_stdout(sys.stderr):
-            run = run_case(args.version, event, "smoke", settings, open_ledger(settings))
+            run = run_case(args.version, event, "smoke", settings, ledger, run_reason=reason)
     except (BudgetExceeded, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 1

@@ -9,7 +9,7 @@ from crewai.tools import BaseTool
 from llm import ROLES, CoreLLM
 from pydantic import BaseModel, ConfigDict, Field
 from shipdesk_core.answers import LookupCall, ReviewReason, check_answer, review_result
-from shipdesk_core.policy import has_text, is_untrusted
+from shipdesk_core.policy import has_text, is_untrusted, keep_injection_flag
 from shipdesk_core.schemas import (
     CarrierId,
     CheckCustomsCalendarInput,
@@ -56,9 +56,10 @@ class Case(BaseModel):
             else ("no_tool_call", "the agent did not submit an answer")
         )
         if isinstance(outcome, TriageResult):
-            return outcome, None
+            return keep_injection_flag(outcome, self.submissions), None
         reason, detail = outcome
-        return review_result(self.event, reason, detail), reason
+        result = review_result(self.event, reason, detail)
+        return keep_injection_flag(result, self.submissions), reason
 
 
 class LookupTool(BaseTool):

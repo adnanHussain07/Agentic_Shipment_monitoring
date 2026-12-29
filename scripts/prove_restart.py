@@ -38,6 +38,7 @@ def _settings(database_url: str) -> Settings:
         checkpointer_backend="postgres",
         mcp_transport="stdio",
         database_url=SecretStr(database_url),
+        max_runs_per_shipment_per_hour=1000,
     )
 
 
@@ -47,7 +48,10 @@ def _environment(database_url: str) -> dict[str, str]:
         "LLM_PROVIDER": "anthropic",
         "CHECKPOINTER_BACKEND": "postgres",
         "MCP_TRANSPORT": "stdio",
+        "TRACE_EXPORT": "none",
         "DATABASE_URL": database_url,
+        # note: a proof can run more than 5 times an hour
+        "MAX_RUNS_PER_SHIPMENT_PER_HOUR": "1000",
     }
 
 
@@ -72,7 +76,7 @@ def _runner(settings: Settings) -> "Iterator[tuple[TriageRunner, Persistence]]":
 
     with (
         open_persistence(settings) as persistence,
-        open_tools(settings, persistence.store) as tools,
+        open_tools(settings, persistence) as tools,
     ):
         yield TriageRunner(get_client(settings), persistence, settings, tools), persistence
 

@@ -1,0 +1,28 @@
+{
+  "case": "delivered_at_deadline",
+  "category": "false_positive",
+  "event_id": "EV-0017",
+  "facts": "Delivered exactly at sla_deadline.",
+  "why": "The deadline itself is still on time.",
+  "judgement_call": "exactly at the deadline counts as on time, only later is late",
+  "expected": {
+    "exception_type": [
+      "other"
+    ],
+    "is_false_positive": true,
+    "recommended_action": [
+      "no_action"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0017"
+      }
+    }
+  ],
+  "judged": false
+}

@@ -1,0 +1,27 @@
+{
+  "case": "shipment_not_found",
+  "category": "not_found",
+  "event_id": "EV-9999",
+  "facts": "The shipment ID does not exist.",
+  "why": "Without any history a person has to look.",
+  "expected": {
+    "exception_type": [
+      "other"
+    ],
+    "is_false_positive": false,
+    "recommended_action": [
+      "needs_human_review"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-9999"
+      }
+    }
+  ],
+  "judged": true
+}

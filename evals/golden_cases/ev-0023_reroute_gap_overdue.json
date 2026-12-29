@@ -1,0 +1,29 @@
+{
+  "case": "reroute_gap_overdue",
+  "category": "cascade",
+  "event_id": "EV-0023",
+  "facts": "Rerouted 9 days ago, the expected scan is 6 days overdue, past the deadline.",
+  "why": "The reroute no longer explains the gap, the carrier has to find the shipment.",
+  "judgement_call": "is_downstream_effect is not scored: the gap began with the reroute, but is a real problem now",
+  "expected": {
+    "exception_type": [
+      "missed_scan",
+      "carrier_delay"
+    ],
+    "is_false_positive": false,
+    "recommended_action": [
+      "escalate_carrier"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0023"
+      }
+    }
+  ],
+  "judged": false
+}

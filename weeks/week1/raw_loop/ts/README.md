@@ -8,13 +8,12 @@ npm ci
 npx tsx agent.ts --shipment SH-0003
 ```
 
-It runs in mock mode unless `LLM_MODE` is `live`, and replays the scripts in
+It only runs in mock mode and replays the scripts in
 `fixtures/mock_scripts`. `--max-turns 1` shows the human-review result, and `npm run types` runs the
 type check. This folder is not part of CI.
 
-For a live run, set `LLM_MODE` to `live` and `ANTHROPIC_API_KEY` in your shell. Unlike the Python
-version, this one does not read `.env`. Live runs cost money. `LLM_PROVIDER=openrouter` works here too,
-with `OPENROUTER_API_KEY`.
+Live runs only work in the Python version. That one logs every live request and stops at the limit, this loop
+can't write to that log.
 
 | File | What is in it |
 |---|---|

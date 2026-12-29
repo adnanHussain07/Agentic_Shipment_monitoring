@@ -98,18 +98,24 @@ def test_injection_note_is_present() -> None:
 
 def test_mock_answers_follow_the_safety_rules() -> None:
     finals = {s.shipment_id: s.final for s in load_mock_scripts()}
-    assert {k for k, f in finals.items() if f.injection_suspected} == {"SH-0015"}
-    assert finals["SH-0015"].recommended_action == "needs_human_review"
-    assert {k for k, f in finals.items() if f.is_downstream_effect} == {"SH-0008"}
-    assert finals["SH-0008"].recommended_action == "no_action"
+    assert {k for k, f in finals.items() if f.injection_suspected} == {"SH-0015", "SH-0020"}
+    for shipment_id in ("SH-0015", "SH-0020"):
+        assert finals[shipment_id].recommended_action == "needs_human_review"
+    assert {k for k, f in finals.items() if f.is_downstream_effect} == {
+        "SH-0008",
+        "SH-0022",
+        "SH-0030",
+    }
+    for shipment_id in ("SH-0008", "SH-0022", "SH-0030"):
+        assert finals[shipment_id].recommended_action == "no_action"
 
 
 def test_env_example_matches_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     path = repo_root() / ".env.example"
     lines = path.read_text(encoding="utf-8").splitlines()
     keys = {line.split("=")[0].lower() for line in lines if line and not line.startswith("#")}
-    # note: promptfoo reads this one on its own
-    assert keys - {"promptfoo_disable_redteam_remote_generation"} == set(Settings.model_fields)
+    # note: our own client sets this one for a single process, it must never be in a file
+    assert keys == set(Settings.model_fields) - {"mcp_action_token"}
     monkeypatch.delenv("LLM_MODE")
     assert Settings(_env_file=path).llm_mode == "mock"
 

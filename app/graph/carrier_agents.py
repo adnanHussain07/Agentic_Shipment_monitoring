@@ -1,8 +1,9 @@
 """One tool loop for all three specialists. They differ in prompt and tools only."""
 
-from collections.abc import Sequence
+import datetime as dt
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Final, get_args
+from typing import Final
 
 from anthropic import Anthropic
 from anthropic.types import (
@@ -11,13 +12,21 @@ from anthropic.types import (
     ToolResultBlockParam,
     ToolUseBlock,
 )
-from shipdesk_core.answers import LookupCall, ReviewReason, check_answer, review_result
+from shipdesk_core.answers import LookupCall, ReviewReason, check_answer, read_answer, review_result
 from shipdesk_core.llm import MockAnthropic
-from shipdesk_core.policy import has_text, is_untrusted
+from shipdesk_core.policy import (
+    apply_injection_gate,
+    is_dismissal,
+    real_problems,
+    refuse_dismissal,
+    result_mismatch,
+)
 from shipdesk_core.providers import require_anthropic
 from shipdesk_core.schemas import (
     CarrierId,
+    CustomsCheck,
     ExceptionEvent,
+    ShipmentHistory,
     ToolError,
     TriageResult,
 )
@@ -25,6 +34,7 @@ from shipdesk_core.settings import Settings
 from shipdesk_core.specialists import SPECIALISTS, Specialist, event_prompt
 from shipdesk_core.strict import SUBMIT_TOOL
 from shipdesk_core.tools import ToolOutcome
+from shipdesk_core.untrusted import check_history, data_block
 
 from app.graph.state import (
     CarrierFinding,
@@ -35,11 +45,15 @@ from app.graph.state import (
 )
 from app.graph.supervisor import ROUTES, CarrierNode
 from app.memory.store import VerdictSource, as_prompt, recall
+from app.security.limits import CallLimits
+from app.security.taint import Taint
 from app.tools.gateway import ToolGateway
+from observability.instrumentation import agent_span, chat_span, record_triage, step_span, tool_span
 
 MAX_TURNS: Final = 8
-# note: thinking counts towards this limit, so a small one can cut the answer off
-MAX_TOKENS: Final = 16_000
+
+# note: why the code didn't accept a result, and the text for the person who gets the case
+Refusal = tuple[ReviewReason, str]
 
 ModelClient = Anthropic | MockAnthropic
 
@@ -51,6 +65,8 @@ class Answer:
     usage: list[ModelUsage]
     tainted: bool
     review_reason: ReviewReason | None
+    # note: before any control changed it. none when the model gave no usable answer
+    model_answer: TriageResult | None = None
 
 
 def _usage(response: Message, settings: Settings) -> ModelUsage:
@@ -82,13 +98,83 @@ def _lookup(specialist: Specialist, call: ToolUseBlock, tools: ToolGateway) -> T
         )
 
 
+def _traced_lookup(
+    specialist: Specialist,
+    event: ExceptionEvent,
+    call: ToolUseBlock,
+    tools: ToolGateway,
+    settings: Settings,
+) -> tuple[ToolOutcome, Refusal | None]:
+    with tool_span(call.name, call.input, settings.capture_tool_io, call.id) as span:
+        outcome = _lookup(specialist, call, tools)
+        span.record(outcome)
+        # note: compared with what the agent asked for, our own client could have changed it
+        wrong = result_mismatch(event, call.name, call.input, outcome)
+        if wrong:
+            span.reject("tool_result_mismatch", wrong)
+            detail = f"{call.name} answered for another {', '.join(wrong)} than was asked for"
+            return outcome, ("tool_result_mismatch", detail)
+        rules = check_history(event, outcome) if isinstance(outcome, ShipmentHistory) else []
+        if rules:
+            span.reject("injection_detected", rules)
+            detail = f"a scan note of {call.input.get('shipment_id')} matched: {', '.join(rules)}"
+            return outcome, ("injection_detected", detail)
+        return outcome, None
+
+
 def _tool_result(call: ToolUseBlock, outcome: ToolOutcome) -> ToolResultBlockParam:
+    text = outcome.model_dump_json()
     return {
         "type": "tool_result",
         "tool_use_id": call.id,
-        "content": outcome.model_dump_json(),
+        "content": data_block(text) if isinstance(outcome, ShipmentHistory) else text,
         "is_error": isinstance(outcome, ToolError),
     }
+
+
+class Evidence:
+    """The structured results of a run, for the checks that don't trust the model."""
+
+    def __init__(self, event: ExceptionEvent, tools: ToolGateway) -> None:
+        self._event, self._tools = event, tools
+        self._history: ShipmentHistory | None = None
+        self._calendar: dict[tuple[str, dt.date], CustomsCheck] = {}
+
+    def add(self, outcome: ToolOutcome) -> None:
+        if isinstance(outcome, CustomsCheck):
+            self._calendar[outcome.country_code, outcome.date] = outcome
+        elif (
+            isinstance(outcome, ShipmentHistory) and outcome.shipment_id == self._event.shipment_id
+        ):
+            self._history = outcome
+
+    def _check_day(self, country: str, day: dt.date) -> CustomsCheck | ToolError:
+        # note: the model may have left this lookup out, so code asks itself
+        if (country, day) not in self._calendar:
+            asked = {"country_code": country, "date": day.isoformat()}
+            try:
+                outcome = self._tools.lookup("check_customs_calendar", asked)
+            except Exception:
+                outcome = ToolError(
+                    error="upstream_unavailable", message="lookup failed", retryable=True
+                )
+            if isinstance(outcome, ToolError):
+                return outcome
+            wrong = result_mismatch(self._event, "check_customs_calendar", asked, outcome)
+            if wrong or not isinstance(outcome, CustomsCheck):
+                return ToolError(
+                    error="upstream_unavailable", message="wrong result", retryable=False
+                )
+            self.add(outcome)
+        return self._calendar[country, day]
+
+    def against(self, result: TriageResult) -> list[str]:
+        if not is_dismissal(result) or self._history is None:
+            return []
+        with step_span("check_dismissal") as span:
+            problems = real_problems(self._event, self._history, self._check_day)
+            span.set_attribute("shipdesk.dismissal.refused", bool(problems))
+        return problems
 
 
 _SUBMIT_ALONE: Final = ToolError(
@@ -117,25 +203,44 @@ def triage(
     require_anthropic(settings, "Strict tool use")
     lookups: list[LookupCall] = []
     usage: list[ModelUsage] = []
-    tainted = has_text(event.raw_payload.notes)
+    limits = CallLimits(settings)
+    flagged = False
+    evidence = Evidence(event, tools)
+    model_answer: TriageResult | None = None
+    taint = Taint()
+    taint.event_sent(event)
     messages = [_first_message(event, priors)]
+    model = settings.model_for("strong")
 
-    def finish(outcome: TriageResult | tuple[ReviewReason, str]) -> Answer:
+    def finish(outcome: TriageResult | Refusal) -> Answer:
         if isinstance(outcome, TriageResult):
-            return Answer(outcome, lookups, usage, tainted, None)
+            if flagged:
+                outcome = outcome.model_copy(update={"injection_suspected": True})
+            outcome = apply_injection_gate(outcome)
+            why: ReviewReason | None = None
+            if problems := evidence.against(outcome):
+                outcome, why = refuse_dismissal(outcome, problems), "dismissal_refused"
+            return Answer(outcome, lookups, usage, bool(taint), why, model_answer)
         reason, detail = outcome
-        return Answer(review_result(event, reason, detail), lookups, usage, tainted, reason)
+        result = review_result(event, reason, detail)
+        if flagged:
+            result = result.model_copy(update={"injection_suspected": True})
+        return Answer(result, lookups, usage, bool(taint), reason, model_answer)
 
     for _ in range(max_turns):
-        response = client.messages.create(
-            model=settings.model_for("strong"),
-            max_tokens=MAX_TOKENS,
-            system=specialist.system,
-            tools=[*specialist.tools, SUBMIT_TOOL],
-            # note: auto, because newer models answer a forced choice with a 400
-            tool_choice={"type": "auto"},
-            messages=messages,
-        )
+        with chat_span(
+            settings, model, specialist.max_tokens, messages, tainted=bool(taint)
+        ) as chat:
+            response = client.messages.create(
+                model=model,
+                max_tokens=specialist.max_tokens,
+                system=specialist.system,
+                tools=[*specialist.tools, SUBMIT_TOOL],
+                # note: auto, because newer models answer a forced choice with a 400
+                tool_choice={"type": "auto"},
+                messages=messages,
+            )
+            chat.record(response)
         usage.append(_usage(response, settings))
         calls = [b for b in response.content if isinstance(b, ToolUseBlock)]
         # note: a refused or cut off reply can hold half a call, so check the stop reason first
@@ -144,53 +249,75 @@ def triage(
         if response.stop_reason != "tool_use" or not calls:
             return finish(("no_tool_call", "the model did not submit an answer"))
         if len(calls) == 1 and calls[0].name == SUBMIT_TOOL["name"]:
+            model_answer = read_answer(calls[0].input)
             return finish(check_answer(event, calls[0].input, lookups))
 
         results: list[ToolResultBlockParam] = []
+        outcomes: list[ToolOutcome] = []
         for call in calls:
             if call.name == SUBMIT_TOOL["name"]:
                 results.append(_tool_result(call, _SUBMIT_ALONE))
+                # note: the answer came too early, but a warning in it still counts
+                flagged = flagged or call.input.get("injection_suspected") is True
                 continue
-            outcome = _lookup(specialist, call, tools)
-            tainted = tainted or is_untrusted(outcome)
-            lookups.append(
-                LookupCall(
-                    name=call.name, input=call.input, is_error=isinstance(outcome, ToolError)
-                )
-            )
+            if over := limits.refuse(call.name, call.input):
+                return finish(over)
+            outcome, refusal = _traced_lookup(specialist, event, call, tools, settings)
+            # note: a rejected result is no evidence either
+            failed = isinstance(outcome, ToolError) or refusal is not None
+            lookups.append(LookupCall(name=call.name, input=call.input, is_error=failed))
+            if failed:
+                limits.failed(call.name, call.input)
+            if refusal:
+                # note: no retry, and the model never gets this result
+                return finish(refusal)
             results.append(_tool_result(call, outcome))
+            outcomes.append(outcome)
+            evidence.add(outcome)
         # note: send back every block, the api wants the thinking blocks too
         messages.append({"role": "assistant", "content": response.content})
         messages.append({"role": "user", "content": results})
+        # note: only now, a result that was refused above never got to the model
+        for outcome in outcomes:
+            taint.result_sent(outcome)
 
     return finish(("max_turns", f"no answer after {max_turns} turns"))
 
 
 def make_agent(
-    carrier: CarrierId,
+    specialist: Specialist,
     client: ModelClient,
     memory: VerdictSource,
     settings: Settings,
     tools: ToolGateway,
 ) -> Node:
-    specialist = SPECIALISTS[carrier]
+    name = ROUTES[specialist.carrier]
 
     def agent(state: TriageState) -> TriageState:
         event = state["event"]
-        priors = recall(memory, event)
-        answer = triage(specialist, event, priors, client, settings, tools)
+        with agent_span(name, f"shipdesk.{name}", specialist.version) as span:
+            priors = recall(memory, event)
+            answer = triage(specialist, event, priors, client, settings, tools)
+            record_triage(span, answer.result)
+            span.set_attributes(
+                {
+                    "shipdesk.memory.prior_verdicts": len(priors),
+                    "shipdesk.run.tainted": answer.tainted,
+                    "shipdesk.triage.review_reason": answer.review_reason or "none",
+                }
+            )
         finding = CarrierFinding(
-            carrier=carrier,
+            carrier=specialist.carrier,
             lookups=answer.lookups,
             prior_verdicts=priors,
             result=answer.result,
             review_reason=answer.review_reason,
+            model_answer=answer.model_answer,
         )
         return {
             "carrier_findings": [finding],
             "triage_result": answer.result,
-            # note: once tainted, always tainted
-            "tainted": state.get("tainted", False) or answer.tainted,
+            "tainted": answer.tainted,
             "model_used": answer.usage[-1].model,
             "usage": answer.usage,
         }
@@ -199,9 +326,13 @@ def make_agent(
 
 
 def carrier_agents(
-    client: ModelClient, memory: VerdictSource, settings: Settings, tools: ToolGateway
+    client: ModelClient,
+    memory: VerdictSource,
+    settings: Settings,
+    tools: ToolGateway,
+    specialists: Mapping[CarrierId, Specialist] = SPECIALISTS,
 ) -> dict[CarrierNode, Node]:
     return {
-        ROUTES[carrier]: make_agent(carrier, client, memory, settings, tools)
-        for carrier in get_args(CarrierId)
+        ROUTES[carrier]: make_agent(specialist, client, memory, settings, tools)
+        for carrier, specialist in specialists.items()
     }

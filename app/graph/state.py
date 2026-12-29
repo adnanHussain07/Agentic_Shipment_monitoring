@@ -5,6 +5,7 @@ from typing import Annotated, Literal, Protocol, TypedDict
 
 from pydantic import AwareDatetime, Field
 from shipdesk_core.answers import LookupCall, ReviewReason
+from shipdesk_core.policy import keep_injection_flag
 from shipdesk_core.schemas import (
     Action,
     CarrierId,
@@ -15,6 +16,8 @@ from shipdesk_core.schemas import (
     ShipmentId,
     TriageResult,
 )
+
+from app.security.taint import keep_taint
 
 DecisionValue = Literal["approved", "rejected"]
 
@@ -47,6 +50,8 @@ class CarrierFinding(Contract):
     prior_verdicts: list[PriorVerdict]
     result: TriageResult
     review_reason: ReviewReason | None = None
+    # note: for the evals. nothing acts on it
+    model_answer: TriageResult | None = None
 
 
 class ApprovalRequest(Contract):
@@ -72,16 +77,27 @@ class Execution(Contract):
     detail: str
 
 
+def keep_flag(before: TriageResult | None, now: TriageResult | None) -> TriageResult | None:
+    if now is None:
+        return before
+    return keep_injection_flag(now, [before])
+
+
 class TriageState(TypedDict, total=False):
     event: ExceptionEvent
     thread_id: str
     trace_id: str
-    tainted: bool
+    # note: a resumed run hangs its spans below this one, also in another process
+    root_span_id: str | None
+    # note: once tainted, always tainted. the reducer ignores a False
+    tainted: Annotated[bool, keep_taint]
+    over_run_limit: bool
     model_used: str
     usage: Annotated[list[ModelUsage], operator.add]
     # note: the reducer appends, a plain field would be overwritten
     carrier_findings: Annotated[list[CarrierFinding], operator.add]
-    triage_result: TriageResult | None
+    # note: a later node can change the answer, but not take the injection flag back
+    triage_result: Annotated[TriageResult | None, keep_flag]
     needs_human_approval: bool
     human_decision: HumanDecision | None
     execution: Execution | None

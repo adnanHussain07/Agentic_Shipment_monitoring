@@ -1,7 +1,7 @@
 import pytest
 from pydantic import JsonValue
 from shipdesk_core.fixtures import load_shipments
-from shipdesk_core.redaction import REDACTED, redact
+from shipdesk_core.redaction import REDACTED, hide_text, known_fields, redact
 
 
 @pytest.mark.parametrize(
@@ -54,6 +54,37 @@ def test_nested_values_and_input_untouched() -> None:
 
 def test_tuples_and_keys_are_scrubbed() -> None:
     assert redact({"x@y.example": ("x@y.example", 1)}) == {REDACTED: [REDACTED, 1]}
+
+
+def test_only_known_fields_in_their_own_format_are_shown() -> None:
+    shown: dict[str, JsonValue] = {
+        "event_id": "EV-0001",
+        "shipment_id": "SH-0001",
+        "carrier": "dhl",
+        "event_code": "HE",
+        "occurred_at": "2026-02-19T10:00:00Z",
+        "country_code": "NL",
+        "date": "2026-02-19",
+        "exception_type": "customs_hold",
+        "recommended_action": "no_action",
+        "confidence": 0.9,
+        "injection_suspected": False,
+    }
+    assert known_fields(shown) == shown
+    assert known_fields({"event": shown}) == {"event": shown}
+    for key in shown:
+        assert known_fields({key: "Mueller"}) == {key: REDACTED}
+        assert known_fields({key: ["Mueller"]}) == {key: REDACTED}
+    assert known_fields({"confidence": 4711, "Mueller": 1}) == {
+        "confidence": REDACTED,
+        REDACTED: REDACTED,
+    }
+    assert known_fields("Mueller") == REDACTED
+
+
+def test_an_error_text_is_hidden_and_its_code_is_not() -> None:
+    error: JsonValue = {"error": "invalid_argument", "message": "Mueller: not allowed"}
+    assert hide_text(error) == {"error": "invalid_argument", "message": REDACTED}
 
 
 def test_no_fixture_customer_ref_gets_through() -> None:

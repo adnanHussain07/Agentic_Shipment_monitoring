@@ -2,11 +2,12 @@
 
 import datetime as dt
 import json
-from typing import Any
+import os
+import uuid
 
 import pytest
-from anthropic import Anthropic
-from shipdesk_core.llm import get_client
+from shipdesk_core.benchmark import metered_client
+from shipdesk_core.metering import Purpose, open_live_ledger
 from shipdesk_core.schemas import TriageResult
 from shipdesk_core.settings import Settings
 
@@ -18,19 +19,6 @@ from tests.graph_helpers import EVENTS, SCRIPTS
 
 MODEL = "claude-haiku-5-5"
 MAX_REQUESTS = 12
-
-
-class Budget:
-    """Stops before request 13, whatever the agents do."""
-
-    def __init__(self, messages: Any) -> None:
-        self._messages = messages
-        self.sent = 0
-
-    def create(self, **kwargs: Any) -> Any:
-        assert self.sent < MAX_REQUESTS, "request budget used up"
-        self.sent += 1
-        return self._messages.create(**kwargs)
 
 
 def pretend_false_positives(store: CaseStore, count: int) -> None:
@@ -58,25 +46,26 @@ def test_one_triage_per_carrier(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LLM_MODE", "live")
     settings = Settings()
     assert settings.model_for("strong") == MODEL
-    client = get_client(settings)
-    assert isinstance(client, Anthropic)
-    # note: no retries, a retry would be a request nobody counted
-    client = client.with_options(max_retries=0)
-    budget = Budget(client.messages)
-    monkeypatch.setattr(client, "messages", budget)
+    # note: set LIVE_REASON to why this run is needed, it goes into the log
+    reason = os.environ["LIVE_REASON"]
+    ledger = open_live_ledger()
+    before = len(ledger.records)
 
     views: list[RunView] = []
     with (
         open_persistence(settings) as persistence,
-        open_tools(settings, persistence.store) as tools,
+        open_tools(settings, persistence) as tools,
     ):
         pretend_false_positives(persistence.store, 3)
-        runner = TriageRunner(client, persistence, settings, tools)
         for event_id in ("EV-0003", "EV-0002", "EV-0014"):
+            assert len(ledger.sent_since(before)) < MAX_REQUESTS, "request budget used up"
+            purpose = Purpose(run_name="graph live test", run_reason=reason, case=event_id)
+            client = metered_client(settings, ledger, uuid.uuid4().hex, "specialist", purpose)
+            runner = TriageRunner(client, persistence, settings, tools)
             view = runner.start(EVENTS[event_id])
             views.append(view)
             print(json.dumps(view.model_dump(mode="json", exclude={"approval"})))
-    print(f"requests: {budget.sent}")
+    print(f"requests: {len(ledger.sent_since(before))}")
 
     dhl, maersk, regional = views
     assert all(v.findings[0].review_reason is None for v in views)

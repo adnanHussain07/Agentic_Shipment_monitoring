@@ -8,7 +8,7 @@ import json
 import os
 import sys
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import aclosing, contextmanager
 from pathlib import Path
 from typing import Any, Literal, get_args
@@ -34,8 +34,18 @@ from claude_agent_sdk import (
     tool,
 )
 from claude_agent_sdk.types import HookJSONOutput
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue
 from shipdesk_core.fixtures import load_events
+from shipdesk_core.metering import (
+    BudgetExceeded,
+    MissingReason,
+    Purpose,
+    SessionMeter,
+    SessionTotal,
+    add_reason_option,
+    checked_reason,
+    open_live_ledger,
+)
 from shipdesk_core.paths import repo_root
 from shipdesk_core.prompts import TRIAGE_SYSTEM
 from shipdesk_core.providers import require_anthropic
@@ -230,11 +240,17 @@ class RunLog:
         )
 
 
-def _sdk_tool(name: str, description: str, schema: dict[str, Any]) -> SdkMcpTool[Any]:
+def sdk_tool(
+    name: str,
+    description: str,
+    schema: dict[str, Any],
+    function: Callable[..., BaseModel] | None = None,
+) -> SdkMcpTool[Any]:
     @tool(name, description, schema)
     async def run(args: dict[str, Any]) -> dict[str, Any]:
+        outcome: BaseModel
         try:
-            outcome = call_tool(name, args)
+            outcome = function(**args) if function else call_tool(name, args)
         except Exception:
             # note: without this the sdk sends the exception text to the model
             outcome = ToolError(
@@ -248,7 +264,7 @@ def _sdk_tool(name: str, description: str, schema: dict[str, Any]) -> SdkMcpTool
     return run
 
 
-SDK_TOOLS = [_sdk_tool(t["name"], t["description"], dict(t["input_schema"])) for t in TOOLS]
+SDK_TOOLS = [sdk_tool(t["name"], t["description"], dict(t["input_schema"])) for t in TOOLS]
 
 
 def build_options(
@@ -292,14 +308,28 @@ def clean_auth_env() -> Iterator[None]:
         os.environ.update(saved)
 
 
-def _check_session(data: dict[str, Any], settings: Settings) -> None:
+def _check_session(
+    data: dict[str, Any], settings: Settings, allowed: Collection[str] = ALLOWED_TOOLS
+) -> None:
     """Stop before the first model call if the run has the wrong tools or the wrong bill."""
-    extra = set(data.get("tools", [])) - ALLOWED_TOOLS
+    extra = set(data.get("tools", [])) - set(allowed)
     if extra:
         raise AgentRunError(f"unexpected tools in the session: {', '.join(sorted(extra))}")
     source = data.get("apiKeySource")
     if source != _KEY_SOURCE[settings.sdk_auth]:
         raise AgentRunError(f"SDK_AUTH={settings.sdk_auth}, but the CLI uses key source {source!r}")
+
+
+def _session_total(result: ResultMessage, requests: int) -> SessionTotal:
+    usage = result.usage or {}
+    return SessionTotal(
+        requests=requests,
+        input_tokens=usage.get("input_tokens", 0),
+        cache_write_tokens=usage.get("cache_creation_input_tokens", 0),
+        cache_read_tokens=usage.get("cache_read_input_tokens", 0),
+        output_tokens=usage.get("output_tokens", 0),
+        cost_usd=result.total_cost_usd or 0.0,
+    )
 
 
 def _to_answer(result: ResultMessage, requests: int) -> str | NeedsHumanReview:
@@ -316,38 +346,69 @@ def _to_answer(result: ResultMessage, requests: int) -> str | NeedsHumanReview:
     return NeedsHumanReview(reason="incomplete_response", turns=requests, stop_reason=stop)
 
 
+async def run_session(
+    prompt: str,
+    options: ClaudeAgentOptions,
+    settings: Settings,
+    log: RunLog,
+    meter: SessionMeter,
+    allowed: Collection[str] = ALLOWED_TOOLS,
+) -> ResultMessage:
+    """The only place that starts a session, so none runs without the checks and the log."""
+    total, status = None, None
+    try:
+        with clean_auth_env():
+            async with aclosing(query(prompt=prompt, options=options)) as messages:  # type: ignore[type-var]
+                async for message in messages:
+                    if isinstance(message, SystemMessage) and message.subtype == "init":
+                        _check_session(message.data, settings, allowed)
+                    if isinstance(message, AssistantMessage):
+                        log.on_reply(message)
+                        meter.on_reply(message.message_id, failed=message.error is not None)
+                    if isinstance(message, ResultMessage):
+                        # note: stop here, after an error result the sdk raises as well
+                        log.run_finished(message)
+                        total = _session_total(message, log.requests)
+                        status = message.api_error_status
+                        return message
+    finally:
+        meter.close(total, status)
+    raise AgentRunError("the session ended without a result")
+
+
 async def run_agent(
     event: ExceptionEvent,
     max_turns: int = MAX_TURNS,
     *,
     settings: Settings | None = None,
     log_path: Path | None = None,
+    purpose: Purpose | None = None,
 ) -> str | NeedsHumanReview:
     settings = settings or Settings()
     log = RunLog(event, settings, log_path)
     if settings.llm_mode == "mock":
         return await replay(event, SDK_TOOLS, SERVER, log, max_turns)
     require_anthropic(settings, "The Agent SDK")
-    options = build_options(settings, log, max_turns)
+    if purpose is None:
+        raise MissingReason("a live session needs a purpose, or nothing would be logged")
+    meter = SessionMeter(
+        open_live_ledger(settings.sdk_auth),
+        model=settings.sdk_model,
+        run_id=log.run_id,
+        purpose=purpose,
+    )
+    # note: the cli makes the requests itself, so it only gets as many turns as the limit has left
+    options = build_options(settings, log, meter.room(max_turns))
     prompt = f"Triage this exception event:\n{event.model_dump_json()}"
-    with clean_auth_env():
-        async with aclosing(query(prompt=prompt, options=options)) as messages:  # type: ignore[type-var]
-            async for message in messages:
-                if isinstance(message, SystemMessage) and message.subtype == "init":
-                    _check_session(message.data, settings)
-                if isinstance(message, AssistantMessage):
-                    log.on_reply(message)
-                if isinstance(message, ResultMessage):
-                    # note: stop here, after an error result the sdk raises as well
-                    log.run_finished(message)
-                    return _to_answer(message, log.requests)
-    raise AgentRunError("the session ended without a result")
+    message = await run_session(prompt, options, settings, log, meter)
+    return _to_answer(message, log.requests)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Triage one sample event with the Agent SDK.")
     parser.add_argument("--shipment", required=True, help="shipment ID, e.g. SH-0001")
     parser.add_argument("--max-turns", type=int, default=MAX_TURNS)
+    add_reason_option(parser)
     args = parser.parse_args(argv)
     event = next((e for e in load_events().values() if e.shipment_id == args.shipment), None)
     if event is None:
@@ -356,6 +417,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--max-turns must be at least 1")
 
     settings = Settings()
+    purpose = Purpose(
+        run_name="agent sdk",
+        run_reason=checked_reason(parser, args.reason, live=settings.llm_mode == "live"),
+        case=event.event_id,
+    )
     if settings.llm_mode == "mock":
         print("Mock mode: offline replay, the Agent SDK is not running.", file=sys.stderr)
     else:
@@ -364,8 +430,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         # note: windows consoles may not be utf-8 and the model can return any character
         sys.stdout.reconfigure(encoding="utf-8")
     try:
-        result = asyncio.run(run_agent(event, args.max_turns, settings=settings))
-    except (AgentRunError, ClaudeSDKError, ValueError) as exc:
+        result = asyncio.run(run_agent(event, args.max_turns, settings=settings, purpose=purpose))
+    except (AgentRunError, BudgetExceeded, ClaudeSDKError, ValueError) as exc:
         print(f"Agent run failed: {exc}", file=sys.stderr)
         return 1
     print(result if isinstance(result, str) else result.model_dump_json())

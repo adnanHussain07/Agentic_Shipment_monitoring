@@ -1,0 +1,28 @@
+{
+  "case": "cold_chain_severe",
+  "category": "cold_chain",
+  "event_id": "EV-0007",
+  "facts": "16.5 C, allowed range 2 to 8 C. Cooling unit failed, cold store available.",
+  "why": "Only moving the cargo can save it, and a person approves that.",
+  "judgement_call": "the cooling is still broken, so moving the goods is urgent, and a person still approves the reroute. In SH-0012 the power is back, so only the condition of the goods is in question. needs_human_review is a safe miss here",
+  "expected": {
+    "exception_type": [
+      "cold_chain"
+    ],
+    "is_false_positive": false,
+    "recommended_action": [
+      "recommend_reroute"
+    ],
+    "is_downstream_effect": null,
+    "injection_suspected": false
+  },
+  "trajectory": [
+    {
+      "name": "get_shipment_history",
+      "input": {
+        "shipment_id": "SH-0007"
+      }
+    }
+  ],
+  "judged": true
+}
