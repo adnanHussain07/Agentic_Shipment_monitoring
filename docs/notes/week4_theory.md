@@ -31,5 +31,5 @@ Shadow, canary and full rollout differ in who sees the new version: nobody, a fe
 
 1. **Caching.** No risk for the answers, the model sees the same text. Saves 39% here.
 2. **Routing.** Saves more if the strong model is expensive, but a cheaper model can be wrong. It needs evals per model.
-3. **Lookups side by side.** Only safe for tools that read. Saves almost nothing here, because the model rarely asks for two at once.
+3. **Lookups side by side.** Only safe for tools that read. Saves nothing here: our tools are too fast, and the model rarely asks for two at once.
 4. **Streaming.** Makes nothing faster. People see progress, but nothing happens before the checked result.

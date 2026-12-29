@@ -83,7 +83,7 @@ go in those cells.
 | Parallel vs sequential tool calls: wall-clock | TODO (live) | Phase 10 |
 | Prompt caching, per triage | $0.001115 without, $0.000726 with, warm-up included. On the same tokens 39% less (live, 32 triages each, 2026-12-29) | Phase 10, `docs/benchmarks.md` |
 | Routing, 100 triages | $1.35 all Sonnet, $0.87 routed, 35% less. **Calculated** from tokens measured on Haiku | Phase 10, same file |
-| Lookups side by side | 4 lookups: 45 to 57 ms with our tools, 861 to 253 ms with a made-up 200 ms per call. The model asked for more than one in 4 of 373 replies | Phase 10, same file |
+| Lookups side by side | 4 lookups: 45 to 57 ms with our tools, 861 to 253 ms with a made-up 200 ms per call. No reliable gain without that wait. The model asked for more than one in 4 of 373 replies | Phase 10, same file |
 | Container | 403 MB image, API answers 17 s after a restart, a new event is triaged after 1.7 s (mock) | Phase 10, `scripts/prove_kill_resume.py` |
 
 **LangGraph vs Flow vs Crew**, live on 2026-12-27, `claude-haiku-5-5`. Per triage over the 5 first attempts, one run

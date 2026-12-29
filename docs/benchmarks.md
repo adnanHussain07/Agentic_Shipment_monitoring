@@ -62,4 +62,7 @@ Median of 15 rounds. The 200 ms are made up, to show a slow carrier API.
 
 In our live runs the model asked for more than one lookup in 4 of 373 replies with lookups.
 
+For our own tools there is no reliable gain: three measurements of four lookups gave between 30% faster and 27% slower. They are so fast that
+starting threads costs as much as it saves. It pays off once a tool has to wait for a carrier.
+
 So this lever is built and works, but it isn't worth much here. Our rules make the model read the history before it checks the calendar.
