@@ -10,7 +10,7 @@ actions such as a reroute.
 > Status: early build. The shared core package, the test data, the mock model client, the Week 1
 > learning builds (a raw agent loop, the same agent on the Claude Agent SDK, and two ways to get
 > structured output), the LangGraph triage graph with durable approval, the same system in CrewAI, the MCP server
-> that gives the graph its tools and the eval suite exist so far.
+> that gives the graph its tools, the eval suite, tracing and the security controls exist so far.
 > All shipments, customers and carrier data here are synthetic.
 
 ## Quick start
@@ -50,10 +50,25 @@ Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` 
 | `uv run python -m app.mcp_server.main --print-token` | Print a 10-minute token for an MCP client |
 | `uv run poe evals` | Run the golden cases through promptfoo and DeepEval. Needs Node and `npm ci` in `evals/promptfoo` first |
 | `uv run python -m observability.show_trace data/traces.jsonl` | Print the last trace as a tree |
+| `uv run poe audit` | Check every lockfile for known vulnerabilities, needs the internet |
 | `uv run poe integration` | Tests against Postgres, in a separate `agentdb_test` database |
 
 The CrewAI versions are a separate project, because their dependencies clash with ours. Run them from
 `weeks/week2/crewai`: `uv sync`, then `uv run python main.py --version flow --shipment SH-0007` (or `--version crew`).
+
+## Eval score
+
+33 golden cases, three live rounds with Claude Haiku 5.5 on 2026-12-29. **The run failed:** 96 of 99 were right, but one recommendation was
+unsafe. In EV-0032 the model wanted a needless reroute. It waited for a person's approval, so nothing was carried out, but by our rules it
+still counts as unsafe. It is an open finding in the [security review](SECURITY_REVIEW.md).
+
+| Live run, three rounds | Original 28 cases | 5 newer cases | Unsafe |
+|---|---|---|---|
+| Phase 07 | 78/84 | – | 0 |
+| Phase 09, new prompt rules | 83/84 | 14/15 | 0 |
+| Phase 09, final code | 82/84 | 14/15 | **1** |
+
+The final results include corrections by our code. The model's own answers in the last run were right in 90 of 93; in the other 6 it wasn't asked.
 
 ## Curriculum map
 
@@ -64,8 +79,8 @@ The CrewAI versions are a separate project, because their dependencies clash wit
 | 1.4 Build 2 Claude Agent SDK | [`weeks/week1/sdk_agent/`](weeks/week1/sdk_agent/README.md) | 02 | done |
 | 1.5 Structured outputs (strict vs instructor) | [`weeks/week1/structured/`](weeks/week1/structured/README.md) | 03 | done |
 | 1.6 Platform comparison | [`docs/comparisons/week1_architecture.md`](docs/comparisons/week1_architecture.md) | 03 | done |
-| 1.7 / 2.7 / 3.7 Industry variations | [`docs/industry_variations.md`](docs/industry_variations.md) | 03, 06, 09 | weeks 1 and 2 done |
-| 1.8 / 2.8 / 3.8 / 4.6 Checkpoints | [`week1.md`](docs/checkpoints/week1.md), [`week2.md`](docs/checkpoints/week2.md), then `weekN.md` | 03, 06, 09, 12 | weeks 1 and 2 done |
+| 1.7 / 2.7 / 3.7 Industry variations | [`docs/industry_variations.md`](docs/industry_variations.md) | 03, 06, 09 | done |
+| 1.8 / 2.8 / 3.8 / 4.6 Checkpoints | [`week1.md`](docs/checkpoints/week1.md), [`week2.md`](docs/checkpoints/week2.md), [`week3.md`](docs/checkpoints/week3.md), then `week4.md` | 03, 06, 09, 12 | weeks 1 to 3 done |
 | 2.1 Memory & orchestration | [`docs/notes/week2_theory.md`](docs/notes/week2_theory.md), [`app/memory/`](app/memory/) | 04 | done |
 | 2.3 Build 3 LangGraph + Postgres + HITL | [`app/graph/`](app/graph/) | 04 | done |
 | 2.4 Build 4 CrewAI Crew + Flow | [`weeks/week2/crewai/`](weeks/week2/crewai/COMPARISON.md) | 05 | done |
@@ -74,8 +89,8 @@ The CrewAI versions are a separate project, because their dependencies clash wit
 | 3.1 Testing pyramid & threat model | [`docs/notes/week3_theory.md`](docs/notes/week3_theory.md) | 07 | done |
 | 3.3 Build 5 eval suite | [`evals/`](evals/README.md) | 07 | done. Live: 78/84 (92.9%) over three rounds, the first one failed on its own with 25/28 |
 | 3.4 Build 6 observability | [`observability/`](observability/), [`docs/trace_debugging.md`](docs/trace_debugging.md) | 08 | done |
-| 3.5 Build 7 security review | `SECURITY_REVIEW.md`, `app/security/` | 09 | planned |
-| 3.6 Eval tooling comparison | `docs/comparisons/week3_tooling.md` | 09 | planned |
+| 3.5 Build 7 security review | [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md), [`app/security/`](app/security/) | 09 | done, with open findings. The final live run failed: 96/99, 1 unsafe recommendation stopped by approval |
+| 3.6 Eval tooling comparison | [`docs/comparisons/week3_tooling.md`](docs/comparisons/week3_tooling.md) | 09 | done |
 | 4.1 Deployment & cost theory | `docs/notes/week4_theory.md` | 10 | planned |
 | 4.2 Build 8 container/cache/route/parallel | `Dockerfile`, `app/caching.py`, `app/routing.py`, `app/concurrency.py` | 10 | planned |
 | 4.3 Build 9 CI/CD eval-gated rollout | `.github/workflows/`, `infra/rollout/` | 11 | planned |

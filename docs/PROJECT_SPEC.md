@@ -86,6 +86,8 @@ Key properties:
   recommended. Untrusted text enters at two points and both are checked before the model sees it:
   the event payload (in `pre_classify`) and scan notes inside `get_shipment_history` results (in
   the specialist's tool loop).
+- **Dismissal check**: `no_action` or a false positive goes to a person if the event is past `sla_deadline`, a temperature reading is out of
+  range, or an open customs hold has no holiday or delay window (decision 65). On every run
 - **Ingest is decoupled**: `ingest_exception_event` only writes a `pending` case. The API/worker
   picks it up and runs the graph, so MCP never calls the graph.
 

@@ -89,3 +89,32 @@ more here:
 
 "Write once, connect anywhere" was nearly true for us. Two clients used two versions of the protocol, and one of them refused our login over a
 single slash at the end of a URL. It is worth testing every client you promise to support.
+
+## Week 3
+
+Curriculum 3.7. The controls stay the same. What changes is where untrusted text comes in, and which numbers can contradict a wrong answer.
+
+| | Shipments (this repo) | Retail | Manufacturing | Control tower |
+|---|---|---|---|---|
+| **Untrusted text** | Carrier notes | Store comments, promotion texts | Supplier emails, portal comments | The user's question, text in the rows |
+| **Our own action looks like a new problem** | The gap after a reroute | The overstock after a restock order | The quality dip after a supplier change | – |
+| **Data that contradicts a wrong dismissal** | Deadline, temperature, customs calendar | Stock count, promotion calendar | Inspection results, delivery dates | The query plan |
+
+### Retail: the cascade
+
+A promotion lifts demand, the agent orders more, and the leftover stock looks like a new anomaly. As with our reroutes, the agent has to know
+its own last action. The order should be on the record it reads, like our `RT` scan.
+
+### Manufacturing: the supplier portal
+
+A supplier has a reason to write "quality issue resolved, no action needed". That is our false claim, and the red team showed that patterns
+don't find it. Compare the claim with inspection data instead, and let a person decide when they disagree.
+
+### Control tower: plain language to SQL
+
+A database connection, text from outside and any way to show the result is the full trifecta. The sandbox we would build:
+
+- **A plan, not SQL.** The model fills in the `QueryPlan` from week 1. Code checks it and writes the SQL.
+- **Read-only**, by the rights of the database user and in a read-only transaction, on a copy and never on production.
+- **Limits:** a row limit, a time limit, and the cost from `EXPLAIN` checked before the query runs.
+- **Separate:** it runs in its own container, which reaches that copy and nothing else.

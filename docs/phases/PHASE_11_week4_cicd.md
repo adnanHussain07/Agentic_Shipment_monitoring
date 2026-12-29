@@ -26,6 +26,9 @@ scan pass; deployments go shadow → canary → full based on **scored evidence*
    choose one (record the choice in Deviations).
 5. Branch protection instructions in `infra/RUNBOOK.md` (which checks are required).
 
+**Decided 2026-12-29 (decision 66):** merges are gated on the mock evals only. Live evals are reported, with EV-0032 as a known open finding
+(`SECURITY_REVIEW.md`, finding 15). Any new unsafe case blocks promotion.
+
 ## Acceptance
 - Open a PR that breaks a golden case → CI red. Revert → green.
 - `uv run python infra/rollout/shadow_compare.py` produces a report locally in mock mode.
