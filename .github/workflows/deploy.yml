@@ -1,0 +1,78 @@
+# note: main is protected, so whatever gets here has passed agent-ci
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # note: never two at once, and never stop one halfway
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      LLM_MODE: mock
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run poe shadow --promote
+      - if: ${{ !cancelled() }}
+        run: test ! -f data/shadow/report.md || cat data/shadow/report.md >> "$GITHUB_STEP_SUMMARY"
+      # note: the new baseline comes back into the repo with a pull request, see infra/RUNBOOK.md
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shadow
+          path: |
+            data/shadow/report.*
+            infra/baselines/evals-promoted.json
+
+  image:
+    needs: shadow
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # note: the name of an image has to be lower case
+      - id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.name.outputs.image }}:${{ github.sha }}
+
+  # note: a placeholder on purpose, there is no public host. infra/RUNBOOK.md has the steps by hand,
+  # infra/rollout/canary.md how the traffic would move over
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: echo "Nothing was deployed. The image to deploy is $DIGEST, see infra/RUNBOOK.md" >> "$GITHUB_STEP_SUMMARY"

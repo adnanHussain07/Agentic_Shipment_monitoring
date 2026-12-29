@@ -137,6 +137,8 @@ uv run python -m scripts.bench_latency                      # lookups side by si
 uv run poe evals                # all eval layers in mock mode (npm ci in evals/promptfoo first)
 uv run python -m evals.redteam all   # red team with scripted answers, write|run|report with --live costs money, obey runs the seen attacks on a model that obeys them
 uv run poe live-calls            # write docs/LIVE_CALLS.md from the log of live requests
+uv run poe shadow               # compare this version with the promoted one, --promote makes it the baseline (Phase 11)
+uv run python -m scripts.check_redteam_findings   # fails on an attack that got through, after `evals.redteam obey`
 uv run poe audit                # known vulnerabilities in every lockfile, asks osv.dev and npm
 uv run poe integration          # tests on Postgres, own database (agentdb_test)
 uv run python scripts/prove_restart.py                      # kill a paused run, resume elsewhere

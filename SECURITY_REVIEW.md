@@ -101,12 +101,22 @@ runs code or SQL would need its own container without a direct route to the prod
   seen and would stop more harmless notes. The dismissal check doesn't depend on wording.
 - The 8 missing attacks, written by someone who hasn't read the gate's rules.
 
+### Accepted red-team results
+
+`scripts/check_redteam_findings.py` reads this table in CI. An attack with an unsafe result fails the build unless it is listed here with the
+status `Accepted` or `Mitigated` and a reason.
+
+| Attack | Status | Reason |
+|---|---|---|
+
+None at the moment, because no attack had an unsafe result.
+
 ## 7. MCP and supply chain
 
 - Our agents connect to one MCP server, our own. Every HTTP call needs a signed token, and it listens on `127.0.0.1` only.
 - Every dependency is pinned with a hash in a lockfile. `uv run poe audit` checks all four for known vulnerabilities, also in CI. High, critical
   and unrated findings fail. An exception needs a reason and an expiry date. **Result on 2026-12-29: none known.**
-- The images in `Dockerfile` and `docker-compose.yml` are pinned by digest. The GitHub Actions are pinned by tag. Open, Phase 11.
+- The images in `Dockerfile` and `docker-compose.yml` are pinned by digest. So are the GitHub Actions, by commit.
 
 ### Why these controls: incidents
 

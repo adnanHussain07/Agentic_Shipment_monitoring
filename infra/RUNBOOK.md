@@ -73,3 +73,33 @@ docker compose up -d
 ```
 
 The dump holds shipment data and the hashes of API tokens. Runs that waited for approval wait again afterwards.
+
+## Protect main
+
+Not set up by this repository, because it changes the GitHub settings. On GitHub: Settings → Rules → Rulesets → New branch ruleset, for `main`:
+
+- Require a pull request before merging, and block force pushes.
+- Require these checks, with branches up to date: `lint-types`, `schema-tests`, `unit-and-integration-tests`,
+  `trajectory-and-regression-evals`, `security-scan`, `docker-build`, `crewai`.
+- **Don't** require `live-evals`. It only runs by hand, so a merge would wait for it forever.
+
+## Live evals on GitHub
+
+1. Set `LIVE_BUDGET` in `shipdesk_core/metering.py` to what was approved. Without room the run stops.
+2. Add the secret `ANTHROPIC_API_KEY`. Give the key a spending limit at the provider.
+3. Actions → agent-ci → Run workflow, with a real reason. One round is about 70 requests and $0.04, plus 16 requests for the judge.
+4. Download the artifact `live-evals`. Commit its request log and results, add the line to `docs/PROGRESS.md` and run `uv run poe live-calls`.
+
+The step with the evals is red after any unsafe result, also the known one. The comparison after it decides about a promotion.
+
+## Promote a version
+
+After a merge, the `deploy` workflow compares, builds the image and pushes it to GHCR, tagged with the commit. It doesn't deploy anything. To make the
+version the new baseline, take `evals-promoted.json` from the artifact `shadow` and open a pull request with it. By hand:
+
+```
+uv run poe shadow --promote                                   # scripted model only
+uv run poe shadow --promote --live-runs <runs.jsonl>          # with a new live run as the baseline
+```
+
+Neither saves anything if the comparison is blocked.

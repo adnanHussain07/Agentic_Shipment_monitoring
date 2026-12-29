@@ -10,7 +10,8 @@ actions such as a reroute.
 > Status: early build. The shared core package, the test data, the mock model client, the Week 1
 > learning builds (a raw agent loop, the same agent on the Claude Agent SDK, and two ways to get
 > structured output), the LangGraph triage graph with durable approval, the same system in CrewAI, the MCP server
-> that gives the graph its tools, the eval suite, tracing and the security controls exist so far.
+> that gives the graph its tools, the eval suite, tracing, the security controls, an API in containers and the CI gates exist so far.
+> There is no public deployment and no user interface yet.
 > All shipments, customers and carrier data here are synthetic.
 
 ## Quick start
@@ -54,6 +55,7 @@ Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` 
 | `docker compose up -d --build` | API, MCP server and Postgres in containers, see the [runbook](infra/RUNBOOK.md) |
 | `uv run python -m scripts.prove_kill_resume` | Kill the API container while a run waits, then approve it |
 | `uv run python -m scripts.bench_cost` | Cost with and without caching and routing, `--live` costs money |
+| `uv run poe shadow` | Compare this version with the promoted one, case by case |
 | `uv run poe audit` | Check every lockfile for known vulnerabilities, needs the internet |
 | `uv run poe integration` | Tests against Postgres, in a separate `agentdb_test` database |
 
@@ -73,6 +75,9 @@ still counts as unsafe. It is an open finding in the [security review](SECURITY_
 | Phase 09, final code | 82/84 | 14/15 | **1** |
 
 The final results include corrections by our code. The model's own answers in the last run were right in 90 of 93; in the other 6 it wasn't asked.
+
+A pull request is checked with scripted answers only: one case that was right before and is wrong now blocks the merge. Live runs are started by
+hand and reported. A new unsafe case blocks a promotion, EV-0032 is the one known exception.
 
 ## Curriculum map
 
@@ -97,7 +102,7 @@ The final results include corrections by our code. The model's own answers in th
 | 3.6 Eval tooling comparison | [`docs/comparisons/week3_tooling.md`](docs/comparisons/week3_tooling.md) | 09 | done |
 | 4.1 Deployment & cost theory | [`docs/notes/week4_theory.md`](docs/notes/week4_theory.md) | 10 | done |
 | 4.2 Build 8 container/cache/route/parallel | [`Dockerfile`](Dockerfile), [`app/api/`](app/api/), [`app/caching.py`](app/caching.py), [`app/routing.py`](app/routing.py), [`app/concurrency.py`](app/concurrency.py), [`docs/benchmarks.md`](docs/benchmarks.md) | 10 | done |
-| 4.3 Build 9 CI/CD eval-gated rollout | `.github/workflows/`, `infra/rollout/` | 11 | planned |
+| 4.3 Build 9 CI/CD eval-gated rollout | [`.github/workflows/`](.github/workflows/), [`infra/rollout/`](infra/rollout/canary.md) | 11 | done. No public deployment, the canary is a plan |
 | 4.4 Capstone | whole repo, `README.md`, `ARCHITECTURE.md` | 12 | planned |
 | 4.5 Decision framework | `docs/comparisons/decision_framework.md` | 12 | planned |
 | Bonus: MAF interop over MCP | `weeks/bonus/maf_agent/` | 13 | planned |

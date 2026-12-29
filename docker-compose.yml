@@ -24,6 +24,8 @@ x-environment: &environment
   MCP_AUTH_ISSUER: http://mcp:8765
   MCP_AUTH_DIR: /var/lib/shipdesk/mcp_auth
   TRACE_EXPORT: ${TRACE_EXPORT:-none}
+  # note: on every span, see infra/rollout/canary.md
+  OTEL_RESOURCE_ATTRIBUTES: rollout.variant=${ROLLOUT_VARIANT:-stable}
   LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
   LANGFUSE_PROJECT_ID: ${LANGFUSE_PROJECT_ID:-}
   LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}

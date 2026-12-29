@@ -1,26 +1,67 @@
+# note: everything on a pull request runs with scripted answers, without a key and without cost.
+# actions are pinned by commit, a tag can be moved
 name: agent-ci
 
 on:
   pull_request:
   push:
     branches: [main]
+  # note: the only way to start live-evals, it costs money
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: Why is this live run needed? It is logged with every request
+        required: true
+        type: string
+      rounds:
+        description: Rounds over all 33 cases, about 70 requests each
+        default: "1"
+        type: choice
+        options: ["1", "3"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  LLM_MODE: mock
 
 jobs:
-  check:
+  lint-types:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run poe lint
+      - run: uv run poe types
+
+  schema-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run pytest tests/schema
+
+  unit-and-integration-tests:
+    needs: schema-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
-      LLM_MODE: mock
       TEST_DATABASE_URL: postgresql://agent:ci-${{ github.run_id }}@127.0.0.1:5432/agentdb_test
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
         env:
           POSTGRES_USER: agent
           POSTGRES_PASSWORD: ci-${{ github.run_id }}
@@ -33,21 +74,24 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
       - run: uv sync --locked
-      - run: uv run poe check
+      - run: uv run poe test
       - run: uv run poe integration
 
-  evals:
+  trajectory-and-regression-evals:
+    needs: schema-tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      LLM_MODE: mock
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
@@ -56,29 +100,109 @@ jobs:
       - run: npm ci --no-audit --no-fund
         working-directory: evals/promptfoo
       - run: uv run poe evals
+      # note: also when the evals failed, it shows which cases were right before
+      - if: ${{ !cancelled() }}
+        run: uv run poe shadow
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evals
+          path: |
+            evals/reports/mock/report.json
+            data/shadow/report.*
 
-  audit:
+  security-scan:
+    needs: schema-tests
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: evals/promptfoo/package-lock.json
       - run: uv sync --locked
+      - run: npm ci --no-audit --no-fund
+        working-directory: evals/promptfoo
+      # note: the attacks we have already seen, against a model that obeys every one of them. the
+      # exit code of this step isn't the verdict, the next one knows what was accepted
+      - run: uv run python -m evals.redteam obey || true
+      - run: uv run python -m scripts.check_redteam_findings
       - run: uv run poe audit
+
+  docker-build:
+    needs: schema-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run python -m scripts.setup_env
+      - run: docker compose up -d --build --wait
+      - run: uv run python -m scripts.prove_kill_resume
+      - if: failure()
+        run: docker compose logs --tail 100
 
   crewai:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: weeks/week2/crewai
-    env:
-      LLM_MODE: mock
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
       - run: uv sync --locked
       - run: uv run mypy
       - run: uv run pytest
+
+  # note: reported, not required for a merge (decision 66)
+  live-evals:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [trajectory-and-regression-evals, security-scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      # note: never put an input into a command, it could be one itself
+      REASON: ${{ inputs.reason }}
+      ROUNDS: ${{ inputs.rounds }}
+      BATCH: ci-${{ github.run_id }}
+    steps:
+      - name: Stop without a key
+        run: test -n "$ANTHROPIC_API_KEY" || { echo "::error::The secret ANTHROPIC_API_KEY is missing"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: evals/promptfoo/package-lock.json
+      - run: uv sync --locked
+      - run: npm ci --no-audit --no-fund
+        working-directory: evals/promptfoo
+      # note: an unsafe result makes this step red (decision 36), also the known one
+      - run: uv run python -m evals.run_evals --live --judge --rounds "$ROUNDS" --batch "$BATCH" --reason "$REASON"
+      # note: this one decides about a promotion, only a new unsafe case blocks it
+      - if: ${{ !cancelled() }}
+        run: uv run poe shadow --live-runs "evals/reports/phase09/$BATCH/runs.jsonl"
+      # note: with the request log, it has to be committed after the run
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-evals
+          path: |
+            evals/reports/phase09/ci-*
+            data/shadow/report.*
+            docs/live_calls/calls.jsonl

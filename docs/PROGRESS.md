@@ -20,7 +20,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | Done | branch `week3` | 783 tests, 746 in mock mode, 34 on Postgres, 3 live. Traces checked in Langfuse, mock and live. Two blind tests found the planted bug from the trace alone, the second one down to the exact step (`docs/trace_debugging.md`). Reviewed (`docs/reviews/phase_08.md`), all fixes are done and CI is green |
 | 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | Done | branch `week3` | 1,135 tests, 1,096 in mock mode, 36 on Postgres, 3 live. **The final live run failed under decision 36:** 96/99 right, 1 unsafe recommendation (EV-0032), stopped by approval, open finding. Red team: 0 of 12 attacks unsafe, 8 of 20 planned attacks untested. No known vulnerabilities in the four lockfiles. 590 of 800 requests, $0.315 of $0.60. Not reviewed yet, the CI job `audit` hasn't run yet. Tag `week3-done` after review |
 | 10 | Build 8 container, caching, routing, concurrency, streaming, kill-resume | 4.1–4.2 | Done | 2026-12-29 | `scripts/prove_kill_resume.py`, `docs/benchmarks.md`, `infra/RUNBOOK.md` |
-| 11 | Build 9 CI/CD with eval-gated shadow/canary rollout | 4.3 | Not Started | | |
+| 11 | Build 9 CI/CD with eval-gated shadow/canary rollout | 4.3 | Done | 2026-12-29 | Checked locally, the first run on GitHub is pending. The deploy step is a placeholder, the canary is only described. `infra/rollout/`, `infra/RUNBOOK.md` |
 | 12 | Capstone integration, API, Shipment Desk UI, README/ARCHITECTURE, decision framework, final checkpoint | 4.4–4.6 | Not Started | | tag `v1.0.0` |
 | 13 | Bonus: Microsoft Agent Framework agent over our MCP server | — | Not Started | | |
 
@@ -53,7 +53,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 3.8 | Week 3 checkpoint | 1 | Done | `docs/checkpoints/week3.md` |
 | 4.1 | Theory: deployment, CI/CD gating, cost/latency | 3 | Done | `docs/notes/week4_theory.md` |
 | 4.2 | Build 8: containerize, caching, routing, concurrency | 4 | Done | `Dockerfile`, `app/api/`, `docs/benchmarks.md` |
-| 4.3 | Build 9: CI/CD eval-gated rollout | 4 | Not Started | |
+| 4.3 | Build 9: CI/CD eval-gated rollout | 4 | Done | `.github/workflows/`, `infra/rollout/` |
 | 4.4a | Capstone end to end | 6 | Not Started | |
 | 4.4b | Capstone docs | 2 | Not Started | |
 | 4.5 | Decision-framework reflection | 1 | Not Started | |
@@ -260,6 +260,7 @@ files where they disagree; "Affects" lists the phases to watch.
 | 69 | 2026-12-29, routing: carrier notes, the codes XL, CC and RT, and shipments that were reviewed before go to `MODEL_STRONG`, the rest to `MODEL_FAST`. A drafted reroute is asked again on the strong model, which has the last word. If the fast model is down the strong one takes over, never the other way round. With the same model for both nothing is asked twice | 10, 12 |
 | 70 | 2026-12-29: the API triages waiting events itself, in one thread. The thread ID is `event-<event_id>`, so a restart or a second worker can't repeat a run. After three failures the event gets the status `failed` | 10, 12 |
 | 71 | 2026-12-29: `LLM_MODE` has no effect on the container. Live mode there needs `API_LLM_MODE=live` and `API_LIVE_REASON`. Only the API and Postgres have ports, on 127.0.0.1. The MCP server has none and no way to the internet | 10, 11, 12 |
+| 72 | 2026-12-29, details of decision 66: a merge is blocked if one case that was right is wrong now, a case is missing, or a new one fails. A promotion with live runs is blocked by a new unsafe result (final or the model's own answer), a missing case or less than 90%. Known findings are listed in `evals/shadow.py` by case and problem, a test checks that each one is open in `SECURITY_REVIEW.md` | 11, 12 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -341,7 +342,11 @@ Record every place the real library API or a decision differs from the document,
 | 08 | Root span with `gen_ai.workflow.name`, as in the installed package | `gen_ai.agent.name`, the operation stays `invoke_workflow` | The conventions replaced the attribute in v0.1.0, checked 2026-12-28. `run-1.jsonl` and `run-2.jsonl` are older and keep the old name |
 | 08 | Nothing about the Anthropic SDK | Its own tracing is switched off in our client | It would add a second span to every live call and send our trace ID along |
 | 08 | Phase file: an env flag makes `regional_agent` misbehave | The flag and everything else the exercise needs are in the demo file, `app/` has no bug in it | Production code shouldn't carry a switch that breaks it |
-| 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
+| 11 | 4.3 / 4.4-6: `promptfoo redteam run` on every pull request | PRs run the 12 known attacks against a model that obeys them, and check the saved result of the last live red team. A new live red team is started by hand | Writing attacks needs a real model and costs money. Attacking scripted answers alone proves nothing about the model |
+| 11 | 4.3: compare with the version in production | Compared with the saved answers of the promoted version, scored with today's labels | Scripted answers don't change, so running the old code again would give the same. There is no production |
+| 11 | Phase file: live evals when the secret exists | Only by hand, with a reason | With a secret, every pull request would cost money |
+| 11 | Phase file: promote the baseline after the merge | The workflow makes the new baseline, a person adds it with a pull request | Otherwise the workflow would need the right to write to the protected `main` |
+| 11 | Phase file: `guardrail.triggered` | `shipdesk.triage.review_reason`, which we had already | It also says which control it was |
 | 10 | 4.2: `asyncio.gather` for lookups | Threads, with the trace context copied into each | The graph and the MCP client are synchronous |
 | 10 | Phase file: token streaming to the client | The stream shows every step and model turn, then the checked result. No tokens | An unchecked half answer could be read as a decision. The meter for live requests doesn't allow streaming either |
 | 10 | 4.2: Haiku and Sonnet for routing | Haiku for both, the Sonnet cost is calculated | Budget. The router is tested with two model names in mock mode |
@@ -349,6 +354,11 @@ Record every place the real library API or a decision differs from the document,
 | 10 | Phase file: container for the app | The MCP server isn't reachable from outside the compose network | Nothing needs it. Local clients use stdio or start the server themselves |
 
 ## Open questions / manual steps for the developer
+
+- **Phase 11, by hand:** protect `main` on GitHub, the steps and the names of the checks are in `infra/RUNBOOK.md`. The old checks `check`, `evals` and
+  `audit` are gone, so remove them if they are required today.
+- **Phase 11, open:** the workflows haven't run on GitHub yet. The acceptance test, a broken golden case, was done locally.
+- **Phase 11, before a live run on GitHub:** set `LIVE_BUDGET`. What is left of the Phase 10 limit isn't enough for a full round.
 
 - Phase 04: if your `.env` has `DATABASE_URL` with `localhost`, change it to `127.0.0.1`. It works either way,
   but on Windows each connection takes 2 seconds longer.
@@ -424,7 +434,7 @@ Record every place the real library API or a decision differs from the document,
 - **Phase 09, done 2026-12-29 (decision 64), was a blocker: no attack run until its requests are metered and capped.** promptfoo calls the model itself to write and
   grade the attacks, so those requests go past our ledger and the spend log (`docs/reviews/phase_07.md` fix 4). Without the setting in
   `redteam.yaml` promptfoo also asks for a work email and uses its own servers. The runner checks that it is off.
-- **Phase 11, merge gate: a case that passes in the baseline and fails now is a regression and blocks the merge,** also when the pass rate stays
+- **Done 2026-12-29 (decision 72).** Phase 11, merge gate: a case that passes in the baseline and fails now is a regression and blocks the merge, also when the pass rate stays
   above 90%. EV-0024 failed all three live rounds and the run still passed. Until then the live report lists such cases as `always_failed`.
 - Phase 07: decisions 34 and 35 set the labels for SH-0008 and SH-0014. They apply to the golden cases only. The Phase 05
   results stay as recorded, scored with the old labels.
