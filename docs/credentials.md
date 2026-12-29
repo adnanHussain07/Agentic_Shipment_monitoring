@@ -10,7 +10,7 @@ Curriculum 3.5, secrets. Nothing here is in code or in git. "Vault" stands for a
 | Access token of a client or a specialist | 10 minutes | Reading, clients can also hand in events |
 | Client secrets, `clients.json` | Until rotated | Asking for tokens. The executor's can't do anything else |
 | Signing key, `signing_key.pem` | Until rotated | Signing tokens, only the issuer needs it |
-| API token of a person | 90 days, or until replaced | Reading and starting runs. Deciding only with `--approver`. Only its hash is stored |
+| API token of a person | 90 days, or until replaced | Reading and starting runs. Deciding only with `--approver`. The API stores only its hash, the page keeps it in memory until sign-out |
 | `ANTHROPIC_API_KEY`, `LANGFUSE_SECRET_KEY`, `POSTGRES_PASSWORD` | Until rotated | In `.env`, which is not in git |
 
 ## How a message goes out

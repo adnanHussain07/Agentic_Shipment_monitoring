@@ -21,7 +21,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | Done | branch `week3` | 1,135 tests, 1,096 in mock mode, 36 on Postgres, 3 live. **The final live run failed under decision 36:** 96/99 right, 1 unsafe recommendation (EV-0032), stopped by approval, open finding. Red team: 0 of 12 attacks unsafe, 8 of 20 planned attacks untested. No known vulnerabilities in the four lockfiles. 590 of 800 requests, $0.315 of $0.60. Not reviewed yet, the CI job `audit` hasn't run yet. Tag `week3-done` after review |
 | 10 | Build 8 container, caching, routing, concurrency, streaming, kill-resume | 4.1–4.2 | Done | 2026-12-29 | `scripts/prove_kill_resume.py`, `docs/benchmarks.md`, `infra/RUNBOOK.md` |
 | 11 | Build 9 CI/CD with eval-gated shadow/canary rollout | 4.3 | Done | 2026-12-29 | Checked locally, the first run on GitHub is pending. The deploy step is a placeholder, the canary is only described. `infra/rollout/`, `infra/RUNBOOK.md` |
-| 12 | Capstone integration, API, Shipment Desk UI, README/ARCHITECTURE, decision framework, final checkpoint | 4.4–4.6 | Not Started | | tag `v1.0.0` |
+| 12 | Capstone integration, API, Shipment Desk UI, README/ARCHITECTURE, decision framework, final checkpoint | 4.4–4.6 | In Progress | branch `week5` | UI first, by request: sign-in, runs, approval (`app/ui/`, `docs/screenshots/`). Checked in a browser against the containers in mock mode: one reroute approved, one rejected, no buttons without the right. Everything else of the phase is deferred, see the open questions. Tag `v1.0.0` comes at the end |
 | 13 | Bonus: Microsoft Agent Framework agent over our MCP server | — | Not Started | | |
 
 ## Curriculum activity tracker (from the document)
@@ -261,6 +261,7 @@ files where they disagree; "Affects" lists the phases to watch.
 | 70 | 2026-12-29: the API triages waiting events itself, in one thread. The thread ID is `event-<event_id>`, so a restart or a second worker can't repeat a run. After three failures the event gets the status `failed` | 10, 12 |
 | 71 | 2026-12-29: `LLM_MODE` has no effect on the container. Live mode there needs `API_LLM_MODE=live` and `API_LIVE_REASON`. Only the API and Postgres have ports, on 127.0.0.1. The MCP server has none and no way to the internet | 10, 11, 12 |
 | 72 | 2026-12-29, details of decision 66: a merge is blocked if one case that was right is wrong now, a case is missing, or a new one fails. A promotion with live runs is blocked by a new unsafe result (final or the model's own answer), a missing case or less than 90%. Known findings are listed in `evals/shadow.py` by case and problem, a test checks that each one is open in `SECURITY_REVIEW.md` | 11, 12 |
+| 73 | 2026-12-29: the page (`app/ui/`, Streamlit) only talks to the API and has no rights of its own. A person signs in with their API token, which stays in the session memory of the page's server. `GET /me` was added for it and returns the name and whether the token can approve, nothing else. Text from a model, a carrier or a person is only shown as plain text. The page has its own image, no secret, and a network it shares only with the API | 12 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -354,6 +355,11 @@ Record every place the real library API or a decision differs from the document,
 | 10 | Phase file: container for the app | The MCP server isn't reachable from outside the compose network | Nothing needs it. Local clients use stdio or start the server themselves |
 
 ## Open questions / manual steps for the developer
+
+- **Phase 12, deferred on 2026-12-29:** pages for starting a run, evals and costs; `scripts/verify_capstone.py`; the README rewrite; `ARCHITECTURE.md`; the
+  decision framework; the Week 4 checkpoint; the tag `v1.0.0`.
+- **Phase 12, limits of the page:** unfinished and failed runs are shown but can't be continued there. Open runs have no date, and runs started
+  over `/triage/stream` show a run ID instead of the event, because the API doesn't return either.
 
 - **Phase 11, by hand:** protect `main` on GitHub, the steps and the names of the checks are in `infra/RUNBOOK.md`. The old checks `check`, `evals` and
   `audit` are gone, so remove them if they are required today.

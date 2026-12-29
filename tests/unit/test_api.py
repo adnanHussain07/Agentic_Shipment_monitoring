@@ -58,6 +58,7 @@ def stream(api: TestClient, event_id: str, headers: Headers) -> list[tuple[str, 
 
 
 ENDPOINTS = [
+    ("GET", "/me"),
     ("POST", "/ingest"),
     ("POST", "/triage/stream"),
     ("GET", "/triage/x"),
@@ -118,6 +119,29 @@ def test_the_name_of_the_approver_comes_from_the_login(api: TestClient) -> None:
     assert api.post(path, json={"decision": "rejected"}, headers=sam).status_code == 409
     [closed] = api.get("/cases", headers=kim).json()["closed"]
     assert closed["decided_by"] == "Sam"
+
+
+def test_me_says_who_is_signed_in_and_nothing_else(api: TestClient) -> None:
+    for name, approver in (("Sam", True), ("Kim", False)):
+        headers = login(api, name, approver=approver)
+        answer = api.get("/me", headers=headers)
+        assert answer.json() == {"name": name, "can_approve": approver}
+        token = headers["Authorization"].removeprefix("Bearer ")
+        [row] = desk_of(api).store._db.run(
+            "SELECT * FROM api_tokens WHERE name = :name", {"name": name}
+        )
+        sent = answer.text + str(answer.headers)
+        assert token not in sent
+        assert row["token_hash"] not in sent
+
+
+def test_me_follows_a_changed_right_and_an_ended_token(api: TestClient) -> None:
+    old = login(api)
+    new = login(api, approver=False)
+    assert api.get("/me", headers=old).status_code == 401
+    assert api.get("/me", headers=new).json()["can_approve"] is False
+    expired = login(api, valid_for=dt.timedelta(seconds=-1))
+    assert api.get("/me", headers=expired).status_code == 401
 
 
 def test_a_stream_shows_progress_and_ends_with_the_checked_result(api: TestClient) -> None:
@@ -271,7 +295,7 @@ def test_the_compose_file_keeps_its_promises() -> None:
 
 def test_the_image_has_no_evals_no_env_and_no_root() -> None:
     dockerfile = (repo_root() / "Dockerfile").read_text(encoding="utf-8")
-    syncs = [line for line in dockerfile.splitlines() if line.startswith("RUN uv sync")]
+    syncs = [line for line in dockerfile.splitlines() if " uv sync " in line]
     assert syncs and all("--no-default-groups" in line for line in syncs)
     assert "\nUSER desk\n" in dockerfile
     listed = Path(repo_root() / ".dockerignore").read_text(encoding="utf-8").splitlines()

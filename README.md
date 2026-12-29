@@ -10,8 +10,8 @@ actions such as a reroute.
 > Status: early build. The shared core package, the test data, the mock model client, the Week 1
 > learning builds (a raw agent loop, the same agent on the Claude Agent SDK, and two ways to get
 > structured output), the LangGraph triage graph with durable approval, the same system in CrewAI, the MCP server
-> that gives the graph its tools, the eval suite, tracing, the security controls, an API in containers and the CI gates exist so far.
-> There is no public deployment and no user interface yet.
+> that gives the graph its tools, the eval suite, tracing, the security controls, an API in containers, a web page for approvals and the CI gates exist so far.
+> There is no public deployment.
 > All shipments, customers and carrier data here are synthetic.
 
 ## Quick start
@@ -52,7 +52,7 @@ Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` 
 | `uv run python -m app.mcp_server.main --print-token` | Print a 10-minute token for an MCP client |
 | `uv run poe evals` | Run the golden cases through promptfoo and DeepEval. Needs Node and `npm ci` in `evals/promptfoo` first |
 | `uv run python -m observability.show_trace data/traces.jsonl` | Print the last trace as a tree |
-| `docker compose up -d --build` | API, MCP server and Postgres in containers, see the [runbook](infra/RUNBOOK.md) |
+| `docker compose up -d --build` | Web page on <http://127.0.0.1:8501>, API, MCP server and Postgres in containers, see the [runbook](infra/RUNBOOK.md) |
 | `uv run python -m scripts.prove_kill_resume` | Kill the API container while a run waits, then approve it |
 | `uv run python -m scripts.bench_cost` | Cost with and without caching and routing, `--live` costs money |
 | `uv run poe shadow` | Compare this version with the promoted one, case by case |
@@ -103,7 +103,7 @@ hand and reported. A new unsafe case blocks a promotion, EV-0032 is the one know
 | 4.1 Deployment & cost theory | [`docs/notes/week4_theory.md`](docs/notes/week4_theory.md) | 10 | done |
 | 4.2 Build 8 container/cache/route/parallel | [`Dockerfile`](Dockerfile), [`app/api/`](app/api/), [`app/caching.py`](app/caching.py), [`app/routing.py`](app/routing.py), [`app/concurrency.py`](app/concurrency.py), [`docs/benchmarks.md`](docs/benchmarks.md) | 10 | done |
 | 4.3 Build 9 CI/CD eval-gated rollout | [`.github/workflows/`](.github/workflows/), [`infra/rollout/`](infra/rollout/canary.md) | 11 | done. No public deployment, the canary is a plan |
-| 4.4 Capstone | whole repo, `README.md`, `ARCHITECTURE.md` | 12 | planned |
+| 4.4 Capstone | whole repo, [`app/ui/`](app/ui/), `README.md`, `ARCHITECTURE.md` | 12 | in progress, the page for approvals is done |
 | 4.5 Decision framework | `docs/comparisons/decision_framework.md` | 12 | planned |
 | Bonus: MAF interop over MCP | `weeks/bonus/maf_agent/` | 13 | planned |
 

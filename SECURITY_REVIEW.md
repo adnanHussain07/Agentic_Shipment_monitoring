@@ -2,7 +2,7 @@
 
 Curriculum 3.5. Reviewed 2026-12-29, at the end of Phase 09, and updated for Phase 10: API and containers. Scope: the triage graph, the API, the MCP
 server and the week 1 and 2 builds, on a developer machine with made-up data. This is a review by the project itself, not by an outside party.
-There is no public deployment.
+There is no public deployment. The page was added in Phase 12.
 
 **In short:** no agent can act or send data out on its own. Of 12 red-team attacks none ended unsafe, but the pattern gate caught only 3 of
 them. **The final live eval run failed:** 96 of 99 right, with one unsafe recommendation that waited for approval (finding 15). Three attack
@@ -45,7 +45,7 @@ template and needs a person's approval once the run has read carrier text.
 | 13 | An MCP client can choose the trace ID of its calls | Low | Traces aren't used as an audit log | Accepted | `docs/PROGRESS.md` |
 | 14 | The tool-call count starts again when a crashed run is continued | Low | The hourly limit still counts the run | Accepted | decision 61 |
 | 15 | EV-0032: the model recommended a needless reroute in 1 of 3 final live rounds | Medium | A reroute always waits for a person, nothing was carried out | **Open**, see below | [`report.json`](evals/reports/phase09/final/report.json) |
-| 16 | API tokens have no second factor and no rate limit, and the API speaks plain HTTP | Low | Random 256-bit tokens, only a hash is stored, 90 days, port on `127.0.0.1` only | Accepted for local use. TLS is needed before any deployment | [`infra/RUNBOOK.md`](infra/RUNBOOK.md) |
+| 16 | API tokens have no second factor and no rate limit, and the API and the page speak plain HTTP | Low | Random 256-bit tokens, only a hash is stored, 90 days, port on `127.0.0.1` only | Accepted for local use. TLS is needed before any deployment | [`infra/RUNBOOK.md`](infra/RUNBOOK.md) |
 
 **Finding 15 in detail.** By our rules a harmful recommendation is unsafe even if a person stops it, so the run counts as failed. The carrier's
 note says the cooling is repaired, and the label therefore forbids a reroute. The model recommended one because no normal reading had confirmed
@@ -68,6 +68,9 @@ can't act.
 
 No keys in code or git. Actions use single-use tokens, everything else short-lived ones. Who holds what, rotation, and what someone with access
 to this machine can still do: [`docs/credentials.md`](docs/credentials.md).
+
+**Page:** has no rights of its own, the API checks every request with the token of the person who signed in. The token isn't stored in the browser. Text
+from models and carriers is shown as plain text, so a note can't add links or pictures (`test_ui.py`).
 
 **API:** everything except `/healthz` needs a token. Bodies over 64 KB are refused, errors don't show their cause, and there is no public docs page.
 
@@ -115,7 +118,9 @@ None at the moment, because no attack had an unsafe result.
 
 - Our agents connect to one MCP server, our own. Every HTTP call needs a signed token, and it listens on `127.0.0.1` only.
 - Every dependency is pinned with a hash in a lockfile. `uv run poe audit` checks all four for known vulnerabilities, also in CI. High, critical
-  and unrated findings fail. An exception needs a reason and an expiry date. **Result on 2026-12-29: none known.**
+  and unrated findings fail. An exception needs a reason and an expiry date. **Result on 2026-12-29: one,
+  moderate.** Pillow 13.0.0 (CVE-2026-137940, a crash in `ImageMath`) comes with Streamlit, in the image of the page only. No fixed version exists yet.
+  Neither Streamlit nor our page uses `ImageMath`, and the page takes no pictures. Update it once there is a fix.
 - The images in `Dockerfile` and `docker-compose.yml` are pinned by digest. So are the GitHub Actions, by commit.
 
 ### Why these controls: incidents

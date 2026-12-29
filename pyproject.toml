@@ -9,7 +9,7 @@ dependencies = ["shipdesk-core", "shipdesk-app", "shipdesk-observability"]
 
 [tool.uv]
 package = false
-default-groups = ["dev", "week1", "evals"]
+default-groups = ["dev", "week1", "evals", "ui"]
 
 [tool.uv.workspace]
 members = ["packages/core", "app", "observability"]
@@ -26,6 +26,8 @@ shipdesk-observability = { workspace = true }
 week1 = ["claude-agent-sdk>=0.2.194,<0.3", "instructor>=1.18,<1.19"]
 # note: only for the evals, the app container must never get this
 evals = ["deepeval>=4.3.7,<4.4"]
+# note: an image of its own, the api container must not grow because of it
+ui = ["streamlit>=1.69,<1.70"]
 dev = [
     "langgraph-checkpoint-sqlite>=3.2,<3.3",
     "mypy>=2.4",

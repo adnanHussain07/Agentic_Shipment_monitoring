@@ -1,6 +1,8 @@
 # note: the password comes from .env, uv run python -m scripts.setup_env makes one
 x-app: &app
-  build: .
+  build:
+    context: .
+    target: app
   image: shipdesk:local
   init: true
   read_only: true
@@ -50,11 +52,27 @@ services:
       - ./docs/live_calls:/srv/docs/live_calls
     ports:
       - "127.0.0.1:8000:8000"
-    networks: [inside, outside]
+    networks: [inside, outside, page]
     depends_on:
       postgres:
         condition: service_healthy
       mcp:
+        condition: service_healthy
+
+  # note: gets no secret and no database. whoever uses it signs in with a token of their own
+  ui:
+    <<: *app
+    build:
+      context: .
+      target: ui
+    image: shipdesk-ui:local
+    environment:
+      SHIPDESK_API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:8501:8501"
+    networks: [page]
+    depends_on:
+      api:
         condition: service_healthy
 
   mcp:
@@ -100,6 +118,8 @@ networks:
   inside:
     internal: true
   outside:
+  # note: only the page and the api
+  page:
 
 volumes:
   pgdata:

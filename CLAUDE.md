@@ -129,7 +129,8 @@ uv run poe types                # mypy (strict)
 uv run poe fmt                  # ruff format + fix
 uv run python -m scripts.setup_env   # makes the database password in .env, once
 docker compose up -d postgres   # local Postgres
-docker compose up -d --build    # API on 127.0.0.1:8000, MCP server and Postgres (Phase 10)
+docker compose up -d --build    # page on 127.0.0.1:8501, API on 127.0.0.1:8000, MCP server and Postgres
+uv run python -m app.ui         # the page without a container, needs the API (Phase 12)
 docker compose exec api python -m app.api.users add --name <name> --approver   # prints an API token once
 uv run python -m scripts.prove_kill_resume                  # kill the API container while a run waits, then approve it
 uv run python -m scripts.bench_cost                         # caching and routing, --live costs money

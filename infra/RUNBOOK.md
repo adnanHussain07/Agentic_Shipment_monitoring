@@ -5,11 +5,11 @@
 ```
 uv sync
 uv run python -m scripts.setup_env         # makes the database password in .env
-docker compose up -d --build               # API on http://127.0.0.1:8000
+docker compose up -d --build               # page on http://127.0.0.1:8501, API on http://127.0.0.1:8000
 docker compose exec api python -m app.api.users add --name "Your Name" --approver
 ```
 
-The last command prints a token, once. Send it as `Authorization: Bearer <token>`. Without `--approver` the person can start and read runs, but
+The last command prints a token, once. Sign in with it on the page, or send it to the API as `Authorization: Bearer <token>`. Without `--approver` the person can start and read runs, but
 not decide.
 
 | Call | What it does |
@@ -20,7 +20,12 @@ not decide.
 | `POST /triage/{id}/resume` | `{"decision": "approved"}` or `rejected`, approvers only. The name comes from the token |
 | `POST /triage/{id}/continue` | Finishes a run that an error stopped |
 | `GET /cases` | Waiting events, open runs, closed cases |
+| `GET /me` | Name of the token's owner, and whether they can decide |
 | `GET /healthz` | No token needed |
+
+**The page** lists all runs and shows one run with its approval. The token stays in the memory of the page's server, so reloading signs you out. It only
+uses the API above. Without containers: `uv run python -m app.ui`, with `SHIPDESK_API_URL` if the API isn't on port 8000. Starting runs,
+evals and costs aren't on the page yet.
 
 **Live mode costs money.** Set `API_LLM_MODE=live` and `API_LIVE_REASON` in `.env`. `LLM_MODE` has no effect on the container. Every request is
 logged in `docs/live_calls` and stops at `LIVE_BUDGET`. On Linux, user 10001 needs write access to that folder.
@@ -42,8 +47,8 @@ There is no public deployment. Any host that runs containers works:
 1. Build and push the image. Note its digest and deploy that, not a tag.
 2. Use a managed Postgres 16. Set `DATABASE_URL`, `ANTHROPIC_API_KEY` and the MCP variables from `docker-compose.yml` as secrets of the host.
 3. Keep the limits from the compose file: read-only file system, no capabilities, not root, an init process.
-4. Put TLS in front of the API. It speaks plain HTTP, and a token must never travel like that.
-5. Only the API gets a public address. The MCP server and the database stay on the internal network.
+4. Put TLS in front of the page and the API. Both speak plain HTTP, and a token must never travel like that.
+5. Only the page and the API get a public address. The MCP server and the database stay on the internal network.
 
 ## Rotate keys
 

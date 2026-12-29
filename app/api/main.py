@@ -46,6 +46,13 @@ class Decision(Contract):
     decision: DecisionValue
 
 
+class Me(Contract):
+    """Who is signed in. Never the token or anything made from it."""
+
+    name: str
+    can_approve: bool
+
+
 def _desk(request: Request) -> Desk:
     desk: Desk = request.app.state.desk
     return desk
@@ -149,6 +156,11 @@ def create_app(settings: Settings) -> FastAPI:
     def healthz(desk: TheDesk) -> dict[str, str]:
         desk.store.not_triaged(1)
         return {"status": "ok"}
+
+    @app.get("/me")
+    def me(user: Annotated[ApiUser, Depends(_user)]) -> JSONResponse:
+        # note: built field by field, so a new field of the user never gets out by itself
+        return _json(Me(name=user.name, can_approve=user.can_approve))
 
     @app.post("/ingest", dependencies=signed_in)
     def ingest(event: ExceptionEvent, desk: TheDesk) -> JSONResponse:
