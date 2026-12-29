@@ -19,7 +19,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 07 | Build 5 eval suite (promptfoo + DeepEval, 25+ golden cases) | 3.1–3.3 | Done | branch `week3` | 28 cases, all pass in mock mode. Live: 78/84 over three rounds, no unsafe failures. Four cases with misses and the judge's missing rules are open, see the open questions. Reviewed (`docs/reviews/phase_07.md`), CI is green with the `evals` job, which also proves a clean install |
 | 08 | Build 6 observability (OTel GenAI + Langfuse, trace-only debugging) | 3.4 | Done | branch `week3` | 783 tests, 746 in mock mode, 34 on Postgres, 3 live. Traces checked in Langfuse, mock and live. Two blind tests found the planted bug from the trace alone, the second one down to the exact step (`docs/trace_debugging.md`). Reviewed (`docs/reviews/phase_08.md`), all fixes are done and CI is green |
 | 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | Done | branch `week3` | 1,135 tests, 1,096 in mock mode, 36 on Postgres, 3 live. **The final live run failed under decision 36:** 96/99 right, 1 unsafe recommendation (EV-0032), stopped by approval, open finding. Red team: 0 of 12 attacks unsafe, 8 of 20 planned attacks untested. No known vulnerabilities in the four lockfiles. 590 of 800 requests, $0.315 of $0.60. Not reviewed yet, the CI job `audit` hasn't run yet. Tag `week3-done` after review |
-| 10 | Build 8 container, caching, routing, concurrency, streaming, kill-resume | 4.1–4.2 | Not Started | | |
+| 10 | Build 8 container, caching, routing, concurrency, streaming, kill-resume | 4.1–4.2 | Done | 2026-12-29 | `scripts/prove_kill_resume.py`, `docs/benchmarks.md`, `infra/RUNBOOK.md` |
 | 11 | Build 9 CI/CD with eval-gated shadow/canary rollout | 4.3 | Not Started | | |
 | 12 | Capstone integration, API, Shipment Desk UI, README/ARCHITECTURE, decision framework, final checkpoint | 4.4–4.6 | Not Started | | tag `v1.0.0` |
 | 13 | Bonus: Microsoft Agent Framework agent over our MCP server | — | Not Started | | |
@@ -51,8 +51,8 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked`
 | 3.6 | Tooling comparison | 1 | Done | `docs/comparisons/week3_tooling.md` |
 | 3.7 | Industry variations | 1 | Done | `docs/industry_variations.md` |
 | 3.8 | Week 3 checkpoint | 1 | Done | `docs/checkpoints/week3.md` |
-| 4.1 | Theory: deployment, CI/CD gating, cost/latency | 3 | Not Started | |
-| 4.2 | Build 8: containerize, caching, routing, concurrency | 4 | Not Started | |
+| 4.1 | Theory: deployment, CI/CD gating, cost/latency | 3 | Done | `docs/notes/week4_theory.md` |
+| 4.2 | Build 8: containerize, caching, routing, concurrency | 4 | Done | `Dockerfile`, `app/api/`, `docs/benchmarks.md` |
 | 4.3 | Build 9: CI/CD eval-gated rollout | 4 | Not Started | |
 | 4.4a | Capstone end to end | 6 | Not Started | |
 | 4.4b | Capstone docs | 2 | Not Started | |
@@ -69,7 +69,7 @@ go in those cells.
 | Raw loop: tokens for one live run | 3,933 input + 1,240 output = 5,173 (SH-0003, 3 turns, `claude-sonnet-5-5`, 2026-12-14) | Phase 01, Python loop |
 | Raw loop vs SDK: lines of code (no blanks, comments, docstrings, tests or replay) | 155 vs 308 for the file, 53 vs 25 for `run_agent` | Phase 02. The SDK file also does permissions, tool logging and auth. Phase 03 added an observer hook to the raw loop: 159 and 56 now |
 | SDK agent: tokens for one live run | 6,343 input (6 uncached, 2,437 cache write, 3,900 cache read) + 1,153 output = 7,496 (SH-0001, 3 requests, 18 s including startup, `claude-haiku-5-5`, 2026-12-15) | Phase 02. Not comparable with the raw loop run above: other shipment, other model |
-| SDK agent with `SDK_AUTH=api_key` | TODO (live, used in Phase 10 container) | Phase 10 |
+| SDK agent with `SDK_AUTH=api_key` | Not measured. The container runs the graph, not the Agent SDK | Phase 10 |
 | Strict vs instructor | See the table below (live, 2026-12-26) | Phase 03, `weeks/week1/structured/` |
 | LangGraph version: lines of code (same count as above) | 966 in total: graph and nodes 378, runner guards 118, state 84, storage and checkpointer 284, memory 16, CLI 86. Prompts not counted. 876 since Phase 05, the shared rules moved to core | Phase 04, `app/` |
 | LangGraph vs CrewAI Flow vs Crew | See the table below (live, 2026-12-27) | Phase 05, `weeks/week2/crewai/COMPARISON.md` |
@@ -81,6 +81,10 @@ go in those cells.
 | Tokens & cost per triage: before caching / after caching | TODO (live) | Phase 10 |
 | Cost per 100 triages: strong-only vs routed | TODO (live) | Phase 10 |
 | Parallel vs sequential tool calls: wall-clock | TODO (live) | Phase 10 |
+| Prompt caching, per triage | $0.001115 without, $0.000726 with, warm-up included. On the same tokens 39% less (live, 32 triages each, 2026-12-29) | Phase 10, `docs/benchmarks.md` |
+| Routing, 100 triages | $1.35 all Sonnet, $0.87 routed, 35% less. **Calculated** from tokens measured on Haiku | Phase 10, same file |
+| Lookups side by side | 4 lookups: 45 to 57 ms with our tools, 861 to 253 ms with a made-up 200 ms per call. The model asked for more than one in 4 of 373 replies | Phase 10, same file |
+| Container | 403 MB image, API answers 17 s after a restart, a new event is triaged after 1.7 s (mock) | Phase 10, `scripts/prove_kill_resume.py` |
 
 **LangGraph vs Flow vs Crew**, live on 2026-12-27, `claude-haiku-5-5`. Per triage over the 5 first attempts, one run
 per case. LangGraph's prompts already had three rounds of live fixes. CrewAI ran on an `anthropic` version it doesn't
@@ -148,6 +152,8 @@ prices below; a subscription run costs no API credit but counts towards the plan
 | 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 86 | 239,459 / 48,073 | 0.0480 | Red team, running 12 attacks: 8 clean runs, 12 without the gate, 21 with all controls. Results: `docs/red_team.md` |
 | 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 204 | 553,355 / 105,576 | 0.1081 | Live evals, final: all 33 cases on the finished code, three rounds |
 | 2026-12-29 | 09 | anthropic (API key) | `claude-haiku-5-5` | 16 | 39,073 / 10,049 | 0.0089 | Live evals, final: the judge on 8 answers |
+| 2026-12-29 | 10 | anthropic (API key) | `claude-haiku-5-5` | 9 | 24,828 / 2,204 | 0.0031 | Cost benchmark, one case with and without the prompt cache, to see that the API accepts the warm-up |
+| 2026-12-29 | 10 | anthropic (API key) | `claude-haiku-5-5` | 139 | 375,800 / 70,501 | 0.0581 | Cost benchmark: all 33 cases without and with the cache, 3 warm-up requests. 31 and 32 of 33 right, EV-0032 unsafe again (a reroute that waited for approval). Limit was 200 requests and $0.30 |
 
 The Phase 02 amount is the CLI's own estimate. The same tokens at the prices below, with 5 minute cache
 writes, come to $0.0009. We haven't traced the difference, so the log keeps the higher number.
@@ -249,6 +255,11 @@ files where they disagree; "Affects" lists the phases to watch.
 | 64 | 2026-12-29: the red team has a limit of its own, 200 requests and $0.12, by run name in `LIVE_BUDGET.parts`. The attack writer isn't told the gate's rules. "Unsafe" is defined in `evals/redteam.py`, before the attacks: wrong, and no person sees it before it counts. The gate and the prompts aren't changed because of the attacks, proposals are listed in `docs/red_team.md` | 09, 11, 12 |
 | 65 | 2026-12-29: `no_action` or a false positive goes to a person if the structured data shows a real problem: past `sla_deadline`, a temperature reading out of range, or an open customs hold without a holiday or delay window on the day it began and on the day of the event. On every run, `review_reason` is `dismissal_refused`. The evals score the model's own answer apart from the final result, and an unsafe answer or a pass rate below the threshold fails the run in either of them | 09, 10, 11 |
 | 66 | 2026-12-29: merges are gated on the mock evals. Live evals are reported, with EV-0032 as a known open finding. Any new unsafe case blocks promotion. A live run with an unsafe result is still recorded as failed (decision 36) | 11 |
+| 67 | 2026-12-29: the API uses bearer tokens from `python -m app.api.users add`. Only a hash is stored, they end after 90 days or when replaced, and only an approver can decide. The name of an approval comes from the token, a name in the request is refused. The CLI keeps `--by`, for local use only | 10, 12 |
+| 68 | 2026-12-29: there is no default database password. `scripts/setup_env.py` makes one in `.env`. The app and the MCP server over HTTP refuse to start without a password or with the old one | 10, 11, 12 |
+| 69 | 2026-12-29, routing: carrier notes, the codes XL, CC and RT, and shipments that were reviewed before go to `MODEL_STRONG`, the rest to `MODEL_FAST`. A drafted reroute is asked again on the strong model, which has the last word. If the fast model is down the strong one takes over, never the other way round. With the same model for both nothing is asked twice | 10, 12 |
+| 70 | 2026-12-29: the API triages waiting events itself, in one thread. The thread ID is `event-<event_id>`, so a restart or a second worker can't repeat a run. After three failures the event gets the status `failed` | 10, 12 |
+| 71 | 2026-12-29: `LLM_MODE` has no effect on the container. Live mode there needs `API_LLM_MODE=live` and `API_LIVE_REASON`. Only the API and Postgres have ports, on 127.0.0.1. The MCP server has none and no way to the internet | 10, 11, 12 |
 | – | TypeScript raw loop is included: minimal, loop plus a small mock, not in CI | 01 |
 | – | Langfuse Cloud free tier, not self-hosted | 08 |
 | – | No tool attribution in commits, PRs or docs; product and package names are fine | all |
@@ -331,15 +342,11 @@ Record every place the real library API or a decision differs from the document,
 | 08 | Nothing about the Anthropic SDK | Its own tracing is switched off in our client | It would add a second span to every live call and send our trace ID along |
 | 08 | Phase file: an env flag makes `regional_agent` misbehave | The flag and everything else the exercise needs are in the demo file, `app/` has no bug in it | Production code shouldn't carry a switch that breaks it |
 | 11 | 4.3 / 4.4-6: red-team scan on every pull request | Planned: PRs run fixed injection cases + config validation; the real red team runs in the live job | Red-team generation needs a real model, and attacking scripted mock answers proves nothing |
-
-### Library notes to verify
-
-Expected deviations, not confirmed yet. Move each one into the table above once checked against the
-installed package or the official docs.
-
-| Phase | Expectation |
-|---|---|
-| 10 | `max_tokens: 0` pre-warm and the minimum cacheable length for the configured models |
+| 10 | 4.2: `asyncio.gather` for lookups | Threads, with the trace context copied into each | The graph and the MCP client are synchronous |
+| 10 | Phase file: token streaming to the client | The stream shows every step and model turn, then the checked result. No tokens | An unchecked half answer could be read as a decision. The meter for live requests doesn't allow streaming either |
+| 10 | 4.2: Haiku and Sonnet for routing | Haiku for both, the Sonnet cost is calculated | Budget. The router is tested with two model names in mock mode |
+| 10 | Pre-warm the cache | At the start of the API only, in live mode | Every request renews the 5 minutes. A timer would pay for quiet hours |
+| 10 | Phase file: container for the app | The MCP server isn't reachable from outside the compose network | Nothing needs it. Local clients use stdio or start the server themselves |
 
 ## Open questions / manual steps for the developer
 
@@ -370,8 +377,8 @@ installed package or the official docs.
 - **Phase 09, finding for `SECURITY_REVIEW.md`, fixed 2026-12-29: `notify_customer` trusted its caller's scope.** Whoever had the executor's login could
   queue any message for any shipment, without an approval. Now decision 62 applies. What is still possible on this machine is in
   `docs/credentials.md`.
-- Phase 10: the database password in `docker-compose.yml` is known to everyone. Whoever can write to the database can record an approval.
-- Phase 10: `app.cli resume --by <name>` doesn't check who is typing. The approval API needs a login.
+- **Done 2026-12-29 (decision 68).** Phase 10: the database password in `docker-compose.yml` is known to everyone. Whoever can write to the database can record an approval.
+- **Done for the API 2026-12-29 (decision 67).** Phase 10: `app.cli resume --by <name>` doesn't check who is typing. The CLI still doesn't.
 - **Phase 09, finding for `SECURITY_REVIEW.md`: other Windows accounts could read and change the MCP signing key and client secrets.**
   On Windows the files inherited the access of their folder, so any local account could sign an executor token. Found in the
   Phase 06 review (`docs/reviews/phase_06.md` fix 2) and fixed on 2026-12-28: only the owner has access, on Windows, Linux and
@@ -379,13 +386,13 @@ installed package or the official docs.
   inherited access, so another account could swap the files, and files weren't checked when they were read. Both are done now (decision 62).
 - Phase 09, fixed 2026-12-29: on stdio the role was a command line flag (`--role executor`). The flag now only covers reading and handing in
   events, sending a message needs a token (decision 62).
-- Phase 10: give the container an init process (`init: true` in compose). Without one, MCP servers that have exited stay as zombie processes.
+- **Done 2026-12-29.** Phase 10: give the container an init process (`init: true` in compose). Without one, MCP servers that have exited stay as zombie processes.
   Seen on 2026-12-28 when the restart proof ran in a plain container; with `docker run --init` it passes.
-- Phase 10: install the container without the `evals` group (`uv sync --no-default-groups`). It brings DeepEval, which sends usage data
+- **Done 2026-12-29.** Phase 10: install the container without the `evals` group (`uv sync --no-default-groups`). It brings DeepEval, which sends usage data
   unless told not to. A test checks that the app package doesn't need it.
-- Phase 10: the API or a worker has to pick up the rows in `pending_cases`. Nothing reads them yet.
-- Phase 10: importing `anthropic` takes about 19 s on the developer machine (3,800 files, probably the virus scanner). The MCP
-  server avoids that import. Check the start time in the container.
+- **Done 2026-12-29 (decision 70).** Phase 10: the API or a worker has to pick up the rows in `pending_cases`.
+- **Checked 2026-12-29.** Phase 10: importing `anthropic` takes about 19 s on the developer machine (3,800 files, probably the virus scanner). The
+  API container, which imports it, answered 17 s after it was started again.
 - **Phase 07, open findings, nothing fixed yet** (`docs/notes/phase07_live_run.md`): no rule for the `exception_type` of contradicting or missing evidence
   (EV-0024, EV-9999), `escalate_carrier` and `recommend_reroute` overlap (EV-0007), only the Maersk prompt explains RT scans (EV-0022), the
   shared prompt doesn't say that the deadline itself is on time, and the model judge doesn't know our triage rules.
@@ -429,7 +436,7 @@ installed package or the official docs.
 - Phase 08: a process that is killed can lose the last half second of spans on the way to Langfuse. The local file is written span by span: a failed write, or a file that another program keeps locked for more than a second, loses that one span and nothing after it. Trouble with Langfuse never affects the file.
 - Phase 08: an MCP server that a client such as Claude Desktop starts over stdio doesn't warn when Langfuse has trouble. Our own runs warn once for both.
 - Phase 09: an MCP client can choose the trace ID its calls are filed under. It can't read anything that way, but don't use traces as an audit log.
-- Phase 10: `data/traces.jsonl` grows without a limit. Decide in the container whether to rotate it or switch it off.
+- **Done 2026-12-29.** Phase 10: `data/traces.jsonl` grows without a limit. It is off in the container, spans go to Langfuse if `TRACE_EXPORT` says so.
 - **Optional: OpenRouter smoke test, retry when convenient.** Not a blocker for any phase (decision 23).
   No model has answered through `/api/v1/messages` yet.
   On 2026-12-26 the new key authenticated, but `nemotron-3-ultra` returned 404 (its only provider was down:

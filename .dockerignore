@@ -1,0 +1,10 @@
+# note: everything is out unless it is listed, so .env can never get into an image
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!packages
+!app
+!observability
+!fixtures
+**/__pycache__

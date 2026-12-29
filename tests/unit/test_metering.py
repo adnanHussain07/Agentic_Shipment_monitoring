@@ -162,7 +162,7 @@ def test_every_detail_of_a_live_request_is_logged() -> None:
     ask(client)
     ask(client)
     first, second = logged()
-    assert (first.phase, first.run_name, first.case, first.round) == ("09", "check", "EV-0002", 2)
+    assert (first.phase, first.run_name, first.case, first.round) == ("10", "check", "EV-0002", 2)
     assert (first.step, first.turn, second.turn) == ("triage turn", 1, 2)
     assert (first.provider, first.model, first.login) == (
         "anthropic",
@@ -277,7 +277,7 @@ def test_the_limit_is_for_all_live_runs_of_the_phase(monkeypatch: pytest.MonkeyP
     assert wire.sent == 2
     assert [r.result for r in logged()] == ["failed", "ok", "refused"]
     # note: a new phase starts with its own limit in the same file
-    monkeypatch.setattr(metering, "LIVE_BUDGET", small.model_copy(update={"phase": "10"}))
+    monkeypatch.setattr(metering, "LIVE_BUDGET", small.model_copy(update={"phase": "11"}))
     ask(live_client(wire))
     assert logged()[-1].number == 1
 
@@ -306,7 +306,9 @@ async def test_the_async_client_is_logged_too() -> None:
     assert [(r.result, r.input_tokens) for r in logged()] == [("ok", 1000)]
 
 
-def test_a_subscription_session_has_its_own_limit() -> None:
+def test_a_subscription_session_has_its_own_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    six = LIVE_BUDGET.model_copy(update={"subscription_requests": 6})
+    monkeypatch.setattr(metering, "LIVE_BUDGET", six)
     ask(live_client(Wire()))
     total = SessionTotal(
         requests=2,

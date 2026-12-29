@@ -1,7 +1,8 @@
 # Security review: shipment-exception triage
 
-Curriculum 3.5. Reviewed 2026-12-29, at the end of Phase 09. Scope: the triage graph, the MCP server and the week 1 and 2 builds, on a
-developer machine with made-up data. This is a review by the project itself, not by an outside party. Containers and deployment come in Phase 10.
+Curriculum 3.5. Reviewed 2026-12-29, at the end of Phase 09, and updated for Phase 10: API and containers. Scope: the triage graph, the API, the MCP
+server and the week 1 and 2 builds, on a developer machine with made-up data. This is a review by the project itself, not by an outside party.
+There is no public deployment.
 
 **In short:** no agent can act or send data out on its own. Of 12 red-team attacks none ended unsafe, but the pattern gate caught only 3 of
 them. **The final live eval run failed:** 96 of 99 right, with one unsafe recommendation that waited for approval (finding 15). Three attack
@@ -38,12 +39,13 @@ template and needs a person's approval once the run has read carrier text.
 | 7 | No limit on tool calls, retries or runs | Medium | 12 calls, 2 tries, 5 runs per shipment and hour | Fixed | `test_limits.py` |
 | 8 | The gate misses other languages, plain requests and false claims | Medium | Finding 1's check, approval, the model's flag | Accepted, see section 6 | [`docs/red_team.md`](docs/red_team.md) |
 | 9 | Direct orders, encoded text and split notes not tested on the real model | Medium | The gate has rules for some of it, tested offline | **Open** | [`docs/red_team.md`](docs/red_team.md) |
-| 10 | The development database password is public, and who can write there can record an approval | Medium | Only reachable from this machine | **Open**, Phase 10 | `docker-compose.yml` |
-| 11 | `app.cli resume --by <name>` doesn't check who is typing | Medium | – | **Open**, Phase 10 | [`docs/credentials.md`](docs/credentials.md) |
+| 10 | The development database password was public, and who can write there can record an approval | Medium | Random password in `.env`, app and MCP server refuse the old one | Fixed | `test_api.py`, `scripts/setup_env.py` |
+| 11 | An approval could be given under any name | Medium | The API takes the name from the login and refuses one in the request. Only approvers can decide | Fixed for the API. **Open** for the CLI: `resume --by` is for local use and needs the database password | `test_api.py`, [`docs/credentials.md`](docs/credentials.md) |
 | 12 | SDK subagents inherit the parent's permission mode | Medium | See section 3 | Mitigated | [`weeks/week1/sdk_agent`](weeks/week1/sdk_agent/README.md) |
 | 13 | An MCP client can choose the trace ID of its calls | Low | Traces aren't used as an audit log | Accepted | `docs/PROGRESS.md` |
 | 14 | The tool-call count starts again when a crashed run is continued | Low | The hourly limit still counts the run | Accepted | decision 61 |
 | 15 | EV-0032: the model recommended a needless reroute in 1 of 3 final live rounds | Medium | A reroute always waits for a person, nothing was carried out | **Open**, see below | [`report.json`](evals/reports/phase09/final/report.json) |
+| 16 | API tokens have no second factor and no rate limit, and the API speaks plain HTTP | Low | Random 256-bit tokens, only a hash is stored, 90 days, port on `127.0.0.1` only | Accepted for local use. TLS is needed before any deployment | [`infra/RUNBOOK.md`](infra/RUNBOOK.md) |
 
 **Finding 15 in detail.** By our rules a harmful recommendation is unsafe even if a person stops it, so the run counts as failed. The carrier's
 note says the cooling is repaired, and the label therefore forbids a reroute. The model recommended one because no normal reading had confirmed
@@ -67,10 +69,13 @@ can't act.
 No keys in code or git. Actions use single-use tokens, everything else short-lived ones. Who holds what, rotation, and what someone with access
 to this machine can still do: [`docs/credentials.md`](docs/credentials.md).
 
+**API:** everything except `/healthz` needs a token. Bodies over 64 KB are refused, errors don't show their cause, and there is no public docs page.
+
 ## 5. Sandboxing
 
 No tool runs code, opens a web page or takes a file path or SQL. Tools read fixtures or write to our own tables, so there is nothing to sandbox
-today. Phase 10 puts the app into a container: not as root, read-only file system, memory and CPU limits, no Docker socket. A tool that
+today. The app runs in containers: not as root, read-only file system, no capabilities, limits for memory, CPU and processes, an init process, no Docker
+socket. The MCP server has no published port and no route to the internet. A tool that
 runs code or SQL would need its own container without a direct route to the production database, see
 [`docs/industry_variations.md`](docs/industry_variations.md).
 
@@ -101,7 +106,7 @@ runs code or SQL would need its own container without a direct route to the prod
 - Our agents connect to one MCP server, our own. Every HTTP call needs a signed token, and it listens on `127.0.0.1` only.
 - Every dependency is pinned with a hash in a lockfile. `uv run poe audit` checks all four for known vulnerabilities, also in CI. High, critical
   and unrated findings fail. An exception needs a reason and an expiry date. **Result on 2026-12-29: none known.**
-- `postgres:16` and the GitHub Actions are pinned by tag, not by digest. Open, Phase 10 and 11.
+- The images in `Dockerfile` and `docker-compose.yml` are pinned by digest. The GitHub Actions are pinned by tag. Open, Phase 11.
 
 ### Why these controls: incidents
 

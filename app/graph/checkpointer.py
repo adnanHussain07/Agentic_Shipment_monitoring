@@ -12,6 +12,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from psycopg import Connection
+from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool, PoolTimeout
 from shipdesk_core.settings import Settings
@@ -22,6 +23,10 @@ from app.storage import SETUP_LOCK, CaseStore, PostgresDatabase, SqliteDatabase
 CONNECT_SECONDS: Final = 3.0
 POOL_WAIT_SECONDS: Final = 30.0
 POOL_SIZE: Final = 5
+OLD_PASSWORD: Final = "agent"  # noqa: S105
+
+
+_SET_UP: Final = "Run: uv run python -m scripts.setup_env"
 
 
 class DatabaseUnavailable(RuntimeError):
@@ -41,10 +46,20 @@ def serializer() -> JsonPlusSerializer:
     )
 
 
+def database_url(settings: Settings) -> str:
+    """The old password is in the git history, so nothing may run with it any more."""
+    url = settings.database_url.get_secret_value()
+    if not url:
+        raise DatabaseUnavailable(f"There is no database password yet. {_SET_UP}")
+    if conninfo_to_dict(url).get("password") == OLD_PASSWORD:
+        raise DatabaseUnavailable(f"The database still has the old default password. {_SET_UP}")
+    return url
+
+
 @contextmanager
 def _postgres(settings: Settings, pool_wait: float) -> Iterator[Persistence]:
     # note: PostgresSaver needs autocommit and dict rows, or its tables are never committed
-    url = settings.database_url.get_secret_value()
+    url = database_url(settings)
     pool: ConnectionPool[Connection[dict[str, Any]]] = ConnectionPool(
         url,
         min_size=1,

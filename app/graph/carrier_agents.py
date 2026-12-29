@@ -1,17 +1,19 @@
 """One tool loop for all three specialists. They differ in prompt and tools only."""
 
 import datetime as dt
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Final
 
-from anthropic import Anthropic
+from anthropic import Anthropic, APIError
 from anthropic.types import (
     Message,
     MessageParam,
+    TextBlock,
     ToolResultBlockParam,
     ToolUseBlock,
 )
+from langgraph.config import get_stream_writer
 from shipdesk_core.answers import LookupCall, ReviewReason, check_answer, read_answer, review_result
 from shipdesk_core.llm import MockAnthropic
 from shipdesk_core.policy import (
@@ -24,6 +26,7 @@ from shipdesk_core.policy import (
 from shipdesk_core.providers import require_anthropic
 from shipdesk_core.schemas import (
     CarrierId,
+    Contract,
     CustomsCheck,
     ExceptionEvent,
     ShipmentHistory,
@@ -36,6 +39,8 @@ from shipdesk_core.strict import SUBMIT_TOOL
 from shipdesk_core.tools import ToolOutcome
 from shipdesk_core.untrusted import check_history, data_block
 
+from app.caching import system_of, tools_of
+from app.concurrency import run_parallel, without_repeats
 from app.graph.state import (
     CarrierFinding,
     ModelUsage,
@@ -45,6 +50,7 @@ from app.graph.state import (
 )
 from app.graph.supervisor import ROUTES, CarrierNode
 from app.memory.store import VerdictSource, as_prompt, recall
+from app.routing import Route, escalated, first_route, is_outage
 from app.security.limits import CallLimits
 from app.security.taint import Taint
 from app.tools.gateway import ToolGateway
@@ -56,6 +62,21 @@ MAX_TURNS: Final = 8
 Refusal = tuple[ReviewReason, str]
 
 ModelClient = Anthropic | MockAnthropic
+
+
+class ModelTurn(Contract):
+    """One model reply, for whoever watches a run. Nothing may act on it."""
+
+    model: str
+    text: str
+    tools: list[str]
+
+
+Watcher = Callable[[ModelTurn], None]
+
+
+def _nobody(_: ModelTurn) -> None:
+    pass
 
 
 @dataclass(frozen=True)
@@ -198,6 +219,8 @@ def triage(
     settings: Settings,
     tools: ToolGateway,
     *,
+    model: str | None = None,
+    watch: Watcher = _nobody,
     max_turns: int = MAX_TURNS,
 ) -> Answer:
     require_anthropic(settings, "Strict tool use")
@@ -210,7 +233,8 @@ def triage(
     taint = Taint()
     taint.event_sent(event)
     messages = [_first_message(event, priors)]
-    model = settings.model_for("strong")
+    model = model or settings.model_for("strong")
+    system, offered = system_of(specialist, settings), tools_of(specialist)
 
     def finish(outcome: TriageResult | Refusal) -> Answer:
         if isinstance(outcome, TriageResult):
@@ -234,8 +258,8 @@ def triage(
             response = client.messages.create(
                 model=model,
                 max_tokens=specialist.max_tokens,
-                system=specialist.system,
-                tools=[*specialist.tools, SUBMIT_TOOL],
+                system=system,
+                tools=offered,
                 # note: auto, because newer models answer a forced choice with a 400
                 tool_choice={"type": "auto"},
                 messages=messages,
@@ -243,6 +267,8 @@ def triage(
             chat.record(response)
         usage.append(_usage(response, settings))
         calls = [b for b in response.content if isinstance(b, ToolUseBlock)]
+        text = "\n".join(b.text for b in response.content if isinstance(b, TextBlock))
+        watch(ModelTurn(model=response.model, text=text, tools=[c.name for c in calls]))
         # note: a refused or cut off reply can hold half a call, so check the stop reason first
         if response.stop_reason not in ("tool_use", "end_turn"):
             return finish(("incomplete_response", f"the model stopped with {response.stop_reason}"))
@@ -252,28 +278,41 @@ def triage(
             model_answer = read_answer(calls[0].input)
             return finish(check_answer(event, calls[0].input, lookups))
 
-        results: list[ToolResultBlockParam] = []
+        early = [c for c in calls if c.name == SUBMIT_TOOL["name"]]
+        # note: the answer came too early, but a warning in it still counts
+        flagged = flagged or any(c.input.get("injection_suspected") is True for c in early)
+        answers = {c.id: _tool_result(c, _SUBMIT_ALONE) for c in early}
         outcomes: list[ToolOutcome] = []
-        for call in calls:
-            if call.name == SUBMIT_TOOL["name"]:
-                results.append(_tool_result(call, _SUBMIT_ALONE))
-                # note: the answer came too early, but a warning in it still counts
-                flagged = flagged or call.input.get("injection_suspected") is True
-                continue
-            if over := limits.refuse(call.name, call.input):
-                return finish(over)
-            outcome, refusal = _traced_lookup(specialist, event, call, tools, settings)
-            # note: a rejected result is no evidence either
-            failed = isinstance(outcome, ToolError) or refusal is not None
-            lookups.append(LookupCall(name=call.name, input=call.input, is_error=failed))
-            if failed:
-                limits.failed(call.name, call.input)
-            if refusal:
-                # note: no retry, and the model never gets this result
-                return finish(refusal)
-            results.append(_tool_result(call, outcome))
-            outcomes.append(outcome)
-            evidence.add(outcome)
+        asked = [c for c in calls if c.name != SUBMIT_TOOL["name"]]
+        for group in without_repeats(asked, lambda c: limits.key(c.name, c.input)):
+            over: Refusal | None = None
+            allowed: list[ToolUseBlock] = []
+            for call in group:
+                if over := limits.refuse(call.name, call.input):
+                    break
+                allowed.append(call)
+            # note: every tool a specialist has only reads, so the order can't matter
+            done = run_parallel(
+                lambda c: _traced_lookup(specialist, event, c, tools, settings),
+                allowed,
+                settings.max_parallel_lookups,
+            )
+            refused: Refusal | None = None
+            for call, (outcome, refusal) in zip(allowed, done, strict=True):
+                # note: a rejected result is no evidence either
+                failed = isinstance(outcome, ToolError) or refusal is not None
+                lookups.append(LookupCall(name=call.name, input=call.input, is_error=failed))
+                if failed:
+                    limits.failed(call.name, call.input)
+                refused = refused or refusal
+                if refusal is None:
+                    answers[call.id] = _tool_result(call, outcome)
+                    outcomes.append(outcome)
+                    evidence.add(outcome)
+            if stop := refused or over:
+                # note: no retry, and the model never gets these results
+                return finish(stop)
+        results = [answers[c.id] for c in calls]
         # note: send back every block, the api wants the thinking blocks too
         messages.append({"role": "assistant", "content": response.content})
         messages.append({"role": "user", "content": results})
@@ -282,6 +321,48 @@ def triage(
             taint.result_sent(outcome)
 
     return finish(("max_turns", f"no answer after {max_turns} turns"))
+
+
+def routed_triage(
+    specialist: Specialist,
+    event: ExceptionEvent,
+    priors: Sequence[PriorVerdict],
+    client: ModelClient,
+    settings: Settings,
+    tools: ToolGateway,
+    *,
+    reviewed_before: bool,
+    watch: Watcher = _nobody,
+) -> tuple[Answer, Route]:
+    """Fast model for clear events. The strong one never falls back to it, a run rather stops."""
+
+    def ask(route: Route) -> Answer:
+        model = settings.model_for(route.tier)
+        return triage(specialist, event, priors, client, settings, tools, model=model, watch=watch)
+
+    route = first_route(event, reviewed_before=reviewed_before)
+    # note: with one model for both there is nothing to escalate to
+    can_escalate = settings.model_for("fast") != settings.model_for("strong")
+    if route.tier == "strong" or not can_escalate:
+        return ask(route), route
+    try:
+        first = ask(route)
+    except APIError as exc:
+        if not is_outage(exc):
+            raise
+        route = escalated(route, "fast_unavailable")
+        return ask(route), route
+    if first.result.recommended_action != "recommend_reroute":
+        return first, route
+    route = escalated(route, "draft_reroute")
+    second = ask(route)
+    both = replace(
+        second,
+        lookups=[*first.lookups, *second.lookups],
+        usage=[*first.usage, *second.usage],
+        tainted=first.tainted or second.tainted,
+    )
+    return both, route
 
 
 def make_agent(
@@ -297,13 +378,25 @@ def make_agent(
         event = state["event"]
         with agent_span(name, f"shipdesk.{name}", specialist.version) as span:
             priors = recall(memory, event)
-            answer = triage(specialist, event, priors, client, settings, tools)
+            answer, route = routed_triage(
+                specialist,
+                event,
+                priors,
+                client,
+                settings,
+                tools,
+                reviewed_before=memory.needed_review(event.shipment_id),
+                watch=get_stream_writer(),
+            )
             record_triage(span, answer.result)
             span.set_attributes(
                 {
                     "shipdesk.memory.prior_verdicts": len(priors),
                     "shipdesk.run.tainted": answer.tainted,
                     "shipdesk.triage.review_reason": answer.review_reason or "none",
+                    "shipdesk.route.tier": route.tier,
+                    "shipdesk.route.reasons": route.reasons,
+                    "shipdesk.route.model": answer.usage[-1].model,
                 }
             )
         finding = CarrierFinding(
@@ -313,6 +406,7 @@ def make_agent(
             result=answer.result,
             review_reason=answer.review_reason,
             model_answer=answer.model_answer,
+            route=route,
         )
         return {
             "carrier_findings": [finding],

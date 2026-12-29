@@ -2,7 +2,7 @@
 
 import datetime as dt
 import uuid
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from threading import BoundedSemaphore
 from typing import Any, Literal
@@ -16,7 +16,7 @@ from shipdesk_core.settings import Settings
 from shipdesk_core.specialists import SPECIALISTS, Specialist
 
 from app.graph.build_graph import build_graph
-from app.graph.carrier_agents import ModelClient
+from app.graph.carrier_agents import ModelClient, ModelTurn
 from app.graph.checkpointer import Persistence
 from app.graph.state import (
     ApprovalRequest,
@@ -31,6 +31,16 @@ from app.tools.gateway import ToolGateway
 from observability.instrumentation import run_span
 
 APPROVAL_NODE = "human_approval"
+
+
+class Progress(Contract):
+    """What a run is doing, for a person who watches. Only the final result counts."""
+
+    step: str
+    turn: ModelTurn | None = None
+
+
+Report = Callable[[Progress], None]
 
 
 class RunRefused(ValueError):
@@ -60,11 +70,13 @@ class TriageRunner:
         settings: Settings,
         tools: ToolGateway,
         specialists: Mapping[CarrierId, Specialist] = SPECIALISTS,
+        slots: BoundedSemaphore | None = None,
     ) -> None:
         self._store = persistence.store
         self._settings = settings
         self._graph = build_graph(client, persistence, settings, tools, specialists)
-        self._slots = BoundedSemaphore(settings.max_parallel_runs)
+        # note: the api makes a runner per run, they share these
+        self._slots = slots or BoundedSemaphore(settings.max_parallel_runs)
 
     @contextmanager
     def _exclusive(self, thread_id: str) -> Iterator[None]:
@@ -85,14 +97,34 @@ class TriageRunner:
             raise RunRefused(f"no run with thread {thread_id}")
         return snapshot
 
-    def _invoke(self, thread_id: str, step: TriageState | Command[Any] | None) -> RunView:
+    def _invoke(
+        self,
+        thread_id: str,
+        step: TriageState | Command[Any] | None,
+        report: Report | None = None,
+    ) -> RunView:
         # note: a LANGSMITH_TRACING left in the environment would upload shipment data
         with tracing_context(enabled=False):
             # note: sync saves each step before the next one starts, so a kill loses nothing
-            self._graph.invoke(step, self._config(thread_id), durability="sync")
+            for mode, chunk in self._graph.stream(
+                step,
+                self._config(thread_id),
+                durability="sync",
+                stream_mode=["updates", "custom"],
+            ):
+                if report is None:
+                    continue
+                if isinstance(chunk, ModelTurn):
+                    report(Progress(step="model", turn=chunk))
+                elif mode == "updates" and isinstance(chunk, dict):
+                    # note: the interrupt comes as an update too, the final view shows it
+                    for node in chunk.keys() - {"__interrupt__"}:
+                        report(Progress(step=node))
         return self.view(thread_id)
 
-    def start(self, event: ExceptionEvent, thread_id: str | None = None) -> RunView:
+    def start(
+        self, event: ExceptionEvent, thread_id: str | None = None, report: Report | None = None
+    ) -> RunView:
         thread_id = thread_id or uuid.uuid4().hex
         with self._exclusive(thread_id):
             # note: a used thread would keep its old findings and its old approval
@@ -114,6 +146,7 @@ class TriageRunner:
                         "human_decision": None,
                         "execution": None,
                     },
+                    report,
                 )
                 run.finish(view.status, view.result, view.tainted)
                 return view

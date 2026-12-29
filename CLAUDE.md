@@ -127,7 +127,13 @@ uv run poe test                 # pytest only
 uv run poe lint                 # ruff check + format check
 uv run poe types                # mypy (strict)
 uv run poe fmt                  # ruff format + fix
+uv run python -m scripts.setup_env   # makes the database password in .env, once
 docker compose up -d postgres   # local Postgres
+docker compose up -d --build    # API on 127.0.0.1:8000, MCP server and Postgres (Phase 10)
+docker compose exec api python -m app.api.users add --name <name> --approver   # prints an API token once
+uv run python -m scripts.prove_kill_resume                  # kill the API container while a run waits, then approve it
+uv run python -m scripts.bench_cost                         # caching and routing, --live costs money
+uv run python -m scripts.bench_latency                      # lookups side by side, no model
 uv run poe evals                # all eval layers in mock mode (npm ci in evals/promptfoo first)
 uv run python -m evals.redteam all   # red team with scripted answers, write|run|report with --live costs money, obey runs the seen attacks on a model that obeys them
 uv run poe live-calls            # write docs/LIVE_CALLS.md from the log of live requests

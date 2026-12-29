@@ -17,6 +17,7 @@ from shipdesk_core.schemas import (
     TriageResult,
 )
 
+from app.routing import Route
 from app.security.taint import keep_taint
 
 DecisionValue = Literal["approved", "rejected"]
@@ -52,6 +53,8 @@ class CarrierFinding(Contract):
     review_reason: ReviewReason | None = None
     # note: for the evals. nothing acts on it
     model_answer: TriageResult | None = None
+    # note: none if no model was asked
+    route: Route | None = None
 
 
 class ApprovalRequest(Contract):

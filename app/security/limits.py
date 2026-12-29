@@ -24,19 +24,19 @@ class CallLimits:
         self._failures: Counter[str] = Counter()
 
     @staticmethod
-    def _key(name: str, tool_input: object) -> str:
+    def key(name: str, tool_input: object) -> str:
         return json.dumps([name, tool_input], sort_keys=True, default=str)
 
     def refuse(self, name: str, tool_input: object) -> tuple[ReviewReason, str] | None:
         if self._calls >= self._max_calls:
             return "tool_call_limit", f"more than {self._max_calls} tool calls in one run"
-        if self._failures[self._key(name, tool_input)] >= self._max_tries:
+        if self._failures[self.key(name, tool_input)] >= self._max_tries:
             return "repeated_failure", f"the same lookup already failed {self._max_tries} times"
         self._calls += 1
         return None
 
     def failed(self, name: str, tool_input: object) -> None:
-        self._failures[self._key(name, tool_input)] += 1
+        self._failures[self.key(name, tool_input)] += 1
 
 
 def over_run_limit(

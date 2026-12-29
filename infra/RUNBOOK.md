@@ -1,0 +1,75 @@
+# Runbook
+
+## Run it locally
+
+```
+uv sync
+uv run python -m scripts.setup_env         # makes the database password in .env
+docker compose up -d --build               # API on http://127.0.0.1:8000
+docker compose exec api python -m app.api.users add --name "Your Name" --approver
+```
+
+The last command prints a token, once. Send it as `Authorization: Bearer <token>`. Without `--approver` the person can start and read runs, but
+not decide.
+
+| Call | What it does |
+|---|---|
+| `POST /ingest` | Stores an event, a worker triages it within seconds |
+| `POST /triage/stream` | Triages an event now and streams the progress |
+| `GET /triage/{id}` | One run |
+| `POST /triage/{id}/resume` | `{"decision": "approved"}` or `rejected`, approvers only. The name comes from the token |
+| `POST /triage/{id}/continue` | Finishes a run that an error stopped |
+| `GET /cases` | Waiting events, open runs, closed cases |
+| `GET /healthz` | No token needed |
+
+**Live mode costs money.** Set `API_LLM_MODE=live` and `API_LIVE_REASON` in `.env`. `LLM_MODE` has no effect on the container. Every request is
+logged in `docs/live_calls` and stops at `LIVE_BUDGET`. On Linux, user 10001 needs write access to that folder.
+
+## When something is wrong
+
+| What you see | What to do |
+|---|---|
+| "still has the old default password" or "no database password" | `uv run python -m scripts.setup_env`, then `docker compose up -d` |
+| An event has the status `failed` in `/cases` | It failed three times. Read `docker compose logs api`, fix the cause, then send it to `/triage/stream` |
+| A run is `unfinished` | `POST /triage/{id}/continue`. It goes on after the last saved step |
+| The model is down | Runs stop and stay open. The strong model is never replaced by the fast one |
+| A run goes to a person with `run_limit` | More than 5 runs for this shipment within an hour |
+
+## Deploy by hand
+
+There is no public deployment. Any host that runs containers works:
+
+1. Build and push the image. Note its digest and deploy that, not a tag.
+2. Use a managed Postgres 16. Set `DATABASE_URL`, `ANTHROPIC_API_KEY` and the MCP variables from `docker-compose.yml` as secrets of the host.
+3. Keep the limits from the compose file: read-only file system, no capabilities, not root, an init process.
+4. Put TLS in front of the API. It speaks plain HTTP, and a token must never travel like that.
+5. Only the API gets a public address. The MCP server and the database stay on the internal network.
+
+## Rotate keys
+
+| Secret | How |
+|---|---|
+| API token | Run `users add` with the same name, the old one stops working at once. `users remove` locks someone out. They expire after 90 days |
+| Database password | Delete `POSTGRES_PASSWORD` from `.env` and choose a new one there. Then `ALTER ROLE agent PASSWORD '...'` in `docker compose exec postgres psql -U agent agentdb`, then `docker compose up -d` |
+| MCP signing key and client secrets | `docker compose down`, `docker volume rm agentic_shipment_monitoring_mcp_auth`, `docker compose up -d`. New ones are made |
+| `ANTHROPIC_API_KEY`, `LANGFUSE_SECRET_KEY` | New key at the provider, change `.env`, `docker compose up -d`, then revoke the old key |
+
+## Back up and restore
+
+Everything that matters is in Postgres.
+
+```
+docker compose exec postgres pg_dump -U agent -Fc -f /tmp/desk.dump agentdb
+docker compose cp postgres:/tmp/desk.dump ./data/desk.dump
+```
+
+To restore, stop the API so nothing writes, then load the dump:
+
+```
+docker compose stop api mcp
+docker compose cp ./data/desk.dump postgres:/tmp/desk.dump
+docker compose exec postgres pg_restore -U agent -d agentdb --clean --if-exists /tmp/desk.dump
+docker compose up -d
+```
+
+The dump holds shipment data and the hashes of API tokens. Runs that waited for approval wait again afterwards.

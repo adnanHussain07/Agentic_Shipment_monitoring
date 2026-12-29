@@ -20,6 +20,7 @@ You need [uv](https://docs.astral.sh/uv/) and Docker. uv installs Python 3.12 if
 ```
 uv sync
 uv run poe check
+uv run python -m scripts.setup_env       # makes a database password in .env
 docker compose up -d postgres
 uv run python -m app.cli run --shipment SH-0007
 ```
@@ -28,7 +29,7 @@ The last command triages a cold-chain breach, recommends a reroute and stops. It
 approve or reject it, which works from any terminal, also after a restart.
 
 No API key is needed: the default `LLM_MODE=mock` replays scripted model answers. For live mode, copy
-`.env.example` to `.env`, set `ANTHROPIC_API_KEY` and change `LLM_MODE` to `live`. Live calls use Claude
+what you need from `.env.example` to `.env`, set `ANTHROPIC_API_KEY` and change `LLM_MODE` to `live`. Live calls use Claude
 Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` and
 `OPENROUTER_API_KEY`; strict tool use, prompt caching and the Agent SDK need `anthropic`.
 
@@ -50,6 +51,9 @@ Haiku 5.5 by default. To try free models instead, set `LLM_PROVIDER=openrouter` 
 | `uv run python -m app.mcp_server.main --print-token` | Print a 10-minute token for an MCP client |
 | `uv run poe evals` | Run the golden cases through promptfoo and DeepEval. Needs Node and `npm ci` in `evals/promptfoo` first |
 | `uv run python -m observability.show_trace data/traces.jsonl` | Print the last trace as a tree |
+| `docker compose up -d --build` | API, MCP server and Postgres in containers, see the [runbook](infra/RUNBOOK.md) |
+| `uv run python -m scripts.prove_kill_resume` | Kill the API container while a run waits, then approve it |
+| `uv run python -m scripts.bench_cost` | Cost with and without caching and routing, `--live` costs money |
 | `uv run poe audit` | Check every lockfile for known vulnerabilities, needs the internet |
 | `uv run poe integration` | Tests against Postgres, in a separate `agentdb_test` database |
 
@@ -91,8 +95,8 @@ The final results include corrections by our code. The model's own answers in th
 | 3.4 Build 6 observability | [`observability/`](observability/), [`docs/trace_debugging.md`](docs/trace_debugging.md) | 08 | done |
 | 3.5 Build 7 security review | [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md), [`app/security/`](app/security/) | 09 | done, with open findings. The final live run failed: 96/99, 1 unsafe recommendation stopped by approval |
 | 3.6 Eval tooling comparison | [`docs/comparisons/week3_tooling.md`](docs/comparisons/week3_tooling.md) | 09 | done |
-| 4.1 Deployment & cost theory | `docs/notes/week4_theory.md` | 10 | planned |
-| 4.2 Build 8 container/cache/route/parallel | `Dockerfile`, `app/caching.py`, `app/routing.py`, `app/concurrency.py` | 10 | planned |
+| 4.1 Deployment & cost theory | [`docs/notes/week4_theory.md`](docs/notes/week4_theory.md) | 10 | done |
+| 4.2 Build 8 container/cache/route/parallel | [`Dockerfile`](Dockerfile), [`app/api/`](app/api/), [`app/caching.py`](app/caching.py), [`app/routing.py`](app/routing.py), [`app/concurrency.py`](app/concurrency.py), [`docs/benchmarks.md`](docs/benchmarks.md) | 10 | done |
 | 4.3 Build 9 CI/CD eval-gated rollout | `.github/workflows/`, `infra/rollout/` | 11 | planned |
 | 4.4 Capstone | whole repo, `README.md`, `ARCHITECTURE.md` | 12 | planned |
 | 4.5 Decision framework | `docs/comparisons/decision_framework.md` | 12 | planned |

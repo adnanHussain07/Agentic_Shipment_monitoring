@@ -501,7 +501,7 @@ def spent(cost: float = 0.0) -> str:
         model="m",
         run_id="r",
         role="specialist",
-        phase="09",
+        phase=metering.LIVE_BUDGET.phase,
         cost_usd=cost,
     ).model_dump_json()
 
@@ -509,10 +509,10 @@ def spent(cost: float = 0.0) -> str:
 @pytest.mark.parametrize(
     ("lines", "allowed"),
     [
-        ([spent()] * 799, True),
-        ([spent()] * 800, False),
-        ([spent(0.58)], True),
-        ([spent(0.595)], False),
+        ([spent()] * 199, True),
+        ([spent()] * 200, False),
+        ([spent(0.28)], True),
+        ([spent(0.295)], False),
     ],
 )
 def test_a_live_run_stops_at_the_agreed_limits(

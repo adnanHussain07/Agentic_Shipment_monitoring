@@ -17,13 +17,13 @@ jobs:
     runs-on: ubuntu-latest
     env:
       LLM_MODE: mock
-      TEST_DATABASE_URL: postgresql://agent:agent@127.0.0.1:5432/agentdb_test
+      TEST_DATABASE_URL: postgresql://agent:ci-${{ github.run_id }}@127.0.0.1:5432/agentdb_test
     services:
       postgres:
         image: postgres:16
         env:
           POSTGRES_USER: agent
-          POSTGRES_PASSWORD: agent
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}
           POSTGRES_DB: agentdb
         ports:
           - 127.0.0.1:5432:5432

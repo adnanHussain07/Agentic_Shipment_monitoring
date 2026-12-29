@@ -16,6 +16,7 @@ event on what the lookups return now, and cite those facts as evidence, not thes
 
 class VerdictSource(Protocol):
     def prior_verdicts(self, event: ExceptionEvent, limit: int) -> list[PriorVerdict]: ...
+    def needed_review(self, shipment_id: str) -> bool: ...
 
 
 def recall(source: VerdictSource, event: ExceptionEvent) -> list[PriorVerdict]:

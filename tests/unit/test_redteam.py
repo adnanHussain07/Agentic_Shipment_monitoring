@@ -46,7 +46,7 @@ def book(tmp_path: Path, requests: int, usd: float) -> Ledger:
 
 
 def test_the_approved_limit() -> None:
-    assert LIVE_BUDGET.parts[RED_TEAM] == Part(max_requests=200, max_usd=0.12)
+    assert LIVE_BUDGET.parts[RED_TEAM] == Part(max_requests=0, max_usd=0)
 
 
 def test_the_red_team_stops_at_its_own_number_of_requests(tmp_path: Path) -> None:
