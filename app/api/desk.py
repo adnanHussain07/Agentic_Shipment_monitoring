@@ -9,11 +9,9 @@ from contextlib import contextmanager
 from typing import Final
 
 import psycopg
-from anthropic import APIError
 from shipdesk_core.llm import get_client
 from shipdesk_core.metering import (
     MOCK_REASON,
-    BudgetExceeded,
     Purpose,
     live_meter,
     open_live_ledger,
@@ -26,6 +24,7 @@ from app.graph.carrier_agents import ModelClient
 from app.graph.checkpointer import Persistence
 from app.graph.executor import ActionUnavailable
 from app.graph.runner import Report, RunRefused, RunView, TriageRunner
+from app.routing import is_outage
 from app.storage import CaseStore, ClosedSummary, PendingCase, ThreadBusy
 from app.tools.actions import ingest_event
 from app.tools.gateway import ToolGateway
@@ -120,6 +119,11 @@ class Desk:
         self.store.set_pending(event.event_id, "done")
 
 
+def _will_pass(exc: Exception) -> bool:
+    """Something is down. The event is fine, so it waits and doesn't use up its tries."""
+    return isinstance(exc, ActionUnavailable) or is_outage(exc)
+
+
 class PendingWorker:
     """Takes in the events that came over MCP or /ingest, oldest first."""
 
@@ -132,15 +136,20 @@ class PendingWorker:
         self._thread = threading.Thread(target=self._loop, name="pending-cases", daemon=True)
 
     def run_once(self) -> None:
-        for case in self._desk.store.not_triaged(LIST_LIMIT):
-            if case.status == "failed" or self._stop.is_set():
-                continue
-            event_id = case.event.event_id
+        for event in self._desk.store.waiting(LIST_LIMIT):
+            if self._stop.is_set():
+                return
+            event_id = event.event_id
             try:
-                self._desk.triage_pending(case.event)
-            except (APIError, ActionUnavailable, BudgetExceeded, RunRefused) as exc:
-                self._failures[event_id] += 1
+                self._desk.triage_pending(event)
+            except psycopg.Error:
+                raise
+            except Exception as exc:
+                # note: any error, or one bad event would stop all the ones behind it
                 logger.warning("triage of %s failed: %s", event_id, type(exc).__name__)
+                if _will_pass(exc):
+                    continue
+                self._failures[event_id] += 1
                 if self._failures[event_id] >= MAX_TRIES:
                     self._desk.store.set_pending(event_id, "failed")
 

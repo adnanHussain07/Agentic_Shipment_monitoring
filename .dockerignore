@@ -7,4 +7,8 @@
 !app
 !observability
 !fixtures
+# note: results only, the page shows them
+!evals/reports/live/report.json
+!evals/reports/phase09/*/report.json
+!docs/benchmarks/cost.json
 **/__pycache__

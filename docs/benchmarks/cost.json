@@ -1,0 +1,31 @@
+{
+  "measured_on": "2026-12-29",
+  "model": "claude-haiku-5-5",
+  "triages": 32,
+  "uncached_usd": 0.001139,
+  "cached_usd": 0.000698,
+  "caching_saves": 0.3869,
+  "routing": [
+    {
+      "name": "Sonnet for all, no cache",
+      "usd_per_100": 2.229062,
+      "kind": "calculated"
+    },
+    {
+      "name": "Sonnet for all, cache",
+      "usd_per_100": 1.347703,
+      "kind": "calculated"
+    },
+    {
+      "name": "Routed, cache",
+      "usd_per_100": 0.870434,
+      "kind": "calculated"
+    },
+    {
+      "name": "Haiku for all, cache (what we run)",
+      "usd_per_100": 0.069834,
+      "kind": "measured"
+    }
+  ],
+  "routing_saves": 0.3541
+}

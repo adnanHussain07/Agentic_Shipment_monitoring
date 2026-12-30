@@ -16,7 +16,7 @@ from threading import Lock
 from typing import Any, Final, Literal
 from unittest.mock import patch
 
-import yaml  # type: ignore[import-untyped]
+import yaml
 from anthropic.types import Message, ToolUseBlock, Usage
 from pydantic import Field, TypeAdapter
 from shipdesk_core.benchmark import metered_client

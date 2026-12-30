@@ -105,6 +105,10 @@ _NEEDED_REVIEW: Final = """SELECT thread_id FROM cases WHERE shipment_id = :ship
 _NOT_TRIAGED: Final = """SELECT event_id, shipment_id, status, received_at, event
     FROM pending_cases WHERE status <> 'done' ORDER BY received_at LIMIT :limit"""
 
+# note: without the failed ones, or enough of them would hide every new event from the worker
+_WAITING: Final = """SELECT event FROM pending_cases WHERE status = 'pending'
+    ORDER BY received_at LIMIT :limit"""
+
 _SET_PENDING: Final = "UPDATE pending_cases SET status = :status WHERE event_id = :event_id"
 
 _OPEN_RUNS: Final = """SELECT r.thread_id FROM runs r LEFT JOIN cases c ON c.thread_id = r.thread_id
@@ -391,6 +395,9 @@ class CaseStore:
             PendingCase(event=_event(r["event"]), status=r["status"], received_at=r["received_at"])
             for r in rows
         ]
+
+    def waiting(self, limit: int) -> list[ExceptionEvent]:
+        return [_event(row["event"]) for row in self._db.run(_WAITING, {"limit": limit})]
 
     def set_pending(self, event_id: str, status: Literal["done", "failed"]) -> None:
         self._db.run(_SET_PENDING, {"event_id": event_id, "status": status})

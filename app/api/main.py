@@ -14,10 +14,11 @@ import psycopg
 import uvicorn
 from anthropic import APIError
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from mcp.server.transport_security import RequestBodyLimitMiddleware
 from pydantic import BaseModel, JsonValue
+from shipdesk_core.fixtures import load_events
 from shipdesk_core.metering import BudgetExceeded
 from shipdesk_core.redaction import redact
 from shipdesk_core.schemas import Contract, ExceptionEvent, ToolError
@@ -25,11 +26,13 @@ from shipdesk_core.settings import Settings
 
 from app.api.auth import find_user
 from app.api.desk import Desk, PendingWorker
+from app.api.reports import Samples, costs, eval_results
 from app.graph.checkpointer import DatabaseUnavailable, open_persistence
 from app.graph.executor import ActionUnavailable
 from app.graph.runner import Progress, RunRefused
 from app.graph.state import DecisionValue
 from app.storage import ApiUser, ThreadBusy
+from app.tools.actions import refuse_event
 from app.tools.mcp_client import open_tools
 from observability.otel_config import tracing
 
@@ -167,10 +170,37 @@ def create_app(settings: Settings) -> FastAPI:
         receipt = desk.ingest(event)
         return _json(receipt, 422 if isinstance(receipt, ToolError) else 202)
 
-    @app.post("/triage/stream", dependencies=signed_in)
-    def triage_stream(event: ExceptionEvent, desk: TheDesk) -> StreamingResponse:
+    @app.post("/triage/stream", dependencies=signed_in, response_model=None)
+    def triage_stream(event: ExceptionEvent, desk: TheDesk) -> Response:
+        if refused := refuse_event(event):
+            return _json(refused, 422)
         headers = {"Cache-Control": "no-store"}
         return StreamingResponse(_stream(desk, event), 200, headers, "text/event-stream")
+
+    @app.get("/samples", dependencies=signed_in)
+    def samples() -> JSONResponse:
+        return _json(Samples(mode=settings.llm_mode, events=list(load_events().values())))
+
+    @app.post("/samples/{event_id}/stream", dependencies=signed_in, response_model=None)
+    def sample_stream(event_id: str, desk: TheDesk) -> Response:
+        # note: checked here and not on the page, a click there must never cost money
+        if settings.llm_mode != "mock":
+            raise HTTPException(409, "samples only run with the scripted model")
+        event = load_events().get(event_id)
+        if event is None:
+            raise HTTPException(404, "no such sample")
+        return triage_stream(event, desk)
+
+    @app.get("/evals", dependencies=signed_in)
+    def evals() -> JSONResponse:
+        return _json(eval_results())
+
+    @app.get("/costs", dependencies=signed_in)
+    def measured_costs() -> JSONResponse:
+        found = costs()
+        if found is None:
+            raise HTTPException(404, "no costs were measured")
+        return _json(found)
 
     @app.get("/triage/{thread_id}", dependencies=signed_in)
     def triage_view(thread_id: str, desk: TheDesk) -> JSONResponse:

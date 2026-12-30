@@ -40,6 +40,8 @@ RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin desk \
 WORKDIR /srv
 COPY --from=build /srv/.venv .venv
 COPY fixtures fixtures
+COPY evals/reports evals/reports
+COPY docs/benchmarks docs/benchmarks
 ENV PATH=/srv/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER desk
 EXPOSE 8000

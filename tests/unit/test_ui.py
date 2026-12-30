@@ -18,10 +18,11 @@ from streamlit.testing.v1 import AppTest
 from app.api.auth import add_user
 from app.api.desk import Cases, Desk, PendingWorker
 from app.api.main import create_app
+from app.api.reports import Samples
 from app.storage import PendingCase
 from app.ui import client as client_module
 from app.ui.__main__ import arguments
-from app.ui.client import DeskClient, SignedOut, Unavailable
+from app.ui.client import DeskClient, NotFound, SignedOut, Unavailable
 from app.ui.rows import rows_of
 from tests.graph_helpers import EVENTS
 
@@ -267,6 +268,66 @@ def test_text_from_outside_is_never_markdown(api: Api, monkeypatch: pytest.Monke
     assert len(texts) == 4
     others = ("markdown", "caption", "title", "subheader", "error", "warning", "info")
     assert not [e for kind in others for e in at.get(kind) if "evil.example" in str(e.proto)]
+
+
+def go_to(at: AppTest, name: str) -> AppTest:
+    return at.sidebar.radio[0].set_value(name).run()
+
+
+def test_a_sample_run_ends_on_its_approval(api: Api) -> None:
+    at = go_to(sign_in(api.token()), "Start a run")
+    at = click(at.selectbox[0].set_value("EV-0007").run(), "Start")
+    assert not at.exception
+    assert "SH-0007" in shown(at)
+    assert {"Approve", "Reject"} <= labels(at)
+    [run] = api.desk.cases().open
+    assert run.event_id == "EV-0007"
+    # note: the thread id is random here, the list still knows the event
+    assert "EV-0007" in shown(click(at, "← All runs"))
+
+
+def test_opening_a_page_starts_nothing(api: Api) -> None:
+    at = go_to(sign_in(api.token()), "Start a run")
+    at.selectbox[0].set_value("EV-0007").run()
+    assert not api.desk.cases().open
+
+
+def test_samples_are_off_with_a_real_model(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(DeskClient, "samples", lambda _: Samples(mode="live", events=[]))
+    at = go_to(sign_in(api.token()), "Start a run")
+    assert "Start" not in labels(at)
+    assert "cost money" in shown(at)
+
+
+@pytest.mark.parametrize("lines", [[], ["event: error", 'data: {"message": "the run failed"}']])
+def test_a_sample_run_that_breaks_off_is_said_so(
+    api: Api, monkeypatch: pytest.MonkeyPatch, lines: list[str]
+) -> None:
+    at = go_to(sign_in(api.token()), "Start a run")
+    monkeypatch.setattr(httpx2.Response, "iter_lines", lambda _: iter(lines))
+    at = click(at, "Start")
+    assert not at.exception
+    assert len(at.error) == 1
+
+
+def test_the_evals_page_says_that_the_last_run_failed(api: Api) -> None:
+    at = go_to(sign_in(api.token()), "Evals")
+    assert not at.exception
+    assert "This run failed: 96 of 99 right, 1 unsafe" in at.error[0].value
+    assert "EV-0032" in shown(at)
+
+
+def test_the_costs_page(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    at = go_to(sign_in(api.token()), "Costs")
+    assert not at.exception
+    heads = [h.value for h in at.subheader]
+    assert any("39%" in h for h in heads) and any("35%" in h for h in heads)
+
+    def nothing(_: DeskClient) -> None:
+        raise NotFound("gone")
+
+    monkeypatch.setattr(DeskClient, "costs", nothing)
+    assert "nothing to show" in shown(at.run())
 
 
 def test_a_failed_event_and_its_run_are_one_row(api: Api) -> None:

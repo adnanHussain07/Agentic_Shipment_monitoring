@@ -6,8 +6,10 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 import yaml
+from anthropic import APIConnectionError
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 from shipdesk_core.paths import repo_root
@@ -15,12 +17,15 @@ from shipdesk_core.settings import Settings
 
 from app.api import desk as desk_module
 from app.api.auth import add_user
-from app.api.desk import MAX_TRIES, Desk, PendingWorker
+from app.api.desk import LIST_LIMIT, MAX_TRIES, Cases, Desk, PendingWorker
 from app.api.main import create_app
+from app.api.reports import Costs, eval_results
+from app.api.reports import costs as costs_file
 from app.graph.checkpointer import DatabaseUnavailable, database_url, open_persistence
 from app.graph.runner import RunRefused
 from app.mcp_server.main import main as mcp_main
 from app.tools.gateway import InProcessTools
+from scripts import bench_cost
 from tests.graph_helpers import EVENTS, ScriptedMessages, client_with, open_runner
 
 Headers = dict[str, str]
@@ -31,6 +36,10 @@ def api() -> Iterator[TestClient]:
     # note: the worker sleeps, a test runs it by hand
     with TestClient(create_app(Settings(pending_poll_seconds=3600))) as client:
         yield client
+
+
+def bench_numbers() -> Costs:
+    return bench_cost.as_text(*bench_cost.load(bench_cost.FOLDER))[1]
 
 
 def desk_of(api: TestClient) -> Desk:
@@ -65,6 +74,10 @@ ENDPOINTS = [
     ("POST", "/triage/x/resume"),
     ("POST", "/triage/x/continue"),
     ("GET", "/cases"),
+    ("GET", "/samples"),
+    ("POST", "/samples/EV-0007/stream"),
+    ("GET", "/evals"),
+    ("GET", "/costs"),
 ]
 
 
@@ -82,7 +95,9 @@ def test_nothing_works_without_a_token(api: TestClient, method: str, path: str) 
 
 def test_every_endpoint_is_in_the_list_above(api: TestClient) -> None:
     routes = {(m, r.path) for r in api.app.routes for m in r.methods}  # type: ignore[attr-defined]
-    listed = {(m, p.replace("/x", "/{thread_id}")) for m, p in ENDPOINTS}
+    listed = {
+        (m, p.replace("/x", "/{thread_id}").replace("EV-0007", "{event_id}")) for m, p in ENDPOINTS
+    }
     assert routes - {("HEAD", "/healthz")} == listed | {("GET", "/healthz")}
 
 
@@ -300,7 +315,123 @@ def test_the_image_has_no_evals_no_env_and_no_root() -> None:
     assert "\nUSER desk\n" in dockerfile
     listed = Path(repo_root() / ".dockerignore").read_text(encoding="utf-8").splitlines()
     assert listed[1] == "*"
-    assert not any(line.startswith("!.") or "evals" in line for line in listed)
+    assert not any(line.startswith("!.") for line in listed)
+    # note: saved results only. no code and no answers of the model
+    evals = [line for line in listed if line.startswith("!") and "evals" in line]
+    assert evals and all(line.endswith("/report.json") for line in evals)
+
+
+def test_one_bad_event_does_not_stop_the_others(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk, real = desk_of(api), Desk.start
+
+    def start(self: Desk, event: Any, *more: Any) -> Any:
+        if event.event_id == "EV-0003":
+            raise KeyError("a mistake in our code")
+        return real(self, event, *more)
+
+    monkeypatch.setattr(Desk, "start", start)
+    for event_id in ("EV-0003", "EV-0007"):
+        desk.ingest(EVENTS[event_id])
+    worker = PendingWorker(desk, 1)
+    worker.run_once()
+    assert desk.view("event-EV-0007")
+    for _ in range(MAX_TRIES):
+        worker.run_once()
+    assert [(c.event.event_id, c.status) for c in desk.cases().not_triaged] == [
+        ("EV-0003", "failed")
+    ]
+
+
+def test_failed_events_do_not_hide_new_ones(api: TestClient) -> None:
+    desk = desk_of(api)
+    for number in range(LIST_LIMIT):
+        event_id = f"EV-{5000 + number}"
+        desk.ingest(EVENTS["EV-0003"].model_copy(update={"event_id": event_id}))
+        desk.store.set_pending(event_id, "failed")
+    desk.ingest(EVENTS["EV-0007"])
+    PendingWorker(desk, 1).run_once()
+    assert desk.view("event-EV-0007")
+
+
+def test_an_outage_does_not_use_up_the_tries(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk = desk_of(api)
+    desk.ingest(EVENTS["EV-0007"])
+    worker = PendingWorker(desk, 1)
+
+    def down(*_: Any) -> None:
+        raise APIConnectionError(request=httpx2.Request("POST", "https://example.com"))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Desk, "start", down)
+        for _ in range(MAX_TRIES + 2):
+            worker.run_once()
+    worker.run_once()
+    assert desk.view("event-EV-0007")
+
+
+@pytest.mark.parametrize(
+    "change", [{"raw_payload": {"notes": "a\x00b"}}, {"carrier": "maersk"}], ids=["null", "carrier"]
+)
+@pytest.mark.parametrize("path", ["/ingest", "/triage/stream"])
+def test_a_wrong_event_is_refused_at_every_door(
+    api: TestClient, path: str, change: dict[str, Any]
+) -> None:
+    answer = api.post(path, json=body("EV-0007") | change, headers=login(api))
+    assert answer.status_code == 422
+    assert desk_of(api).cases() == Cases(not_triaged=[], open=[], closed=[])
+
+
+def test_a_sample_runs_like_any_event(api: TestClient) -> None:
+    headers = login(api, approver=False)
+    found = api.get("/samples", headers=headers).json()
+    assert found["mode"] == "mock"
+    assert {e["event_id"] for e in found["events"]} == set(EVENTS)
+    answer = api.post("/samples/EV-0007/stream", headers=headers)
+    last = json.loads(answer.text.strip().split("\ndata: ")[-1])
+    assert (last["event_id"], last["status"]) == ("EV-0007", "awaiting_approval")
+    assert api.post("/samples/EV-1234/stream", headers=headers).status_code == 404
+
+
+def test_a_sample_never_costs_money(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = Settings(pending_poll_seconds=3600)
+    with TestClient(create_app(settings)) as api:
+        headers = login(api)
+
+        def started(*_: Any, **__: Any) -> None:
+            raise AssertionError("a run was started")
+
+        monkeypatch.setattr(Desk, "start", started)
+        settings.llm_mode = "live"
+        assert api.post("/samples/EV-0007/stream", headers=headers).status_code == 409
+
+
+def test_the_eval_results_are_live_runs_newest_first(api: TestClient) -> None:
+    runs = api.get("/evals", headers=login(api)).json()["runs"]
+    assert runs[0]["name"] == "phase09/final"
+    assert runs[0]["total"] == {"passed": 96, "runs": 99}
+    assert [f["event_id"] for f in runs[0]["unsafe_failures"]] == ["EV-0032"]
+    assert runs[0]["failed_because"]
+    assert not {"mock", "phase09/redteam"} & {r["name"] for r in runs}
+    # note: text of a model has no place in this answer
+    assert "reasoning" not in json.dumps(runs)
+
+
+def test_the_costs_are_the_ones_in_the_report(api: TestClient) -> None:
+    costs = api.get("/costs", headers=login(api)).json()
+    text = (repo_root() / "docs" / "benchmarks" / "cost.md").read_text(encoding="utf-8")
+    assert f"${costs['uncached_usd']:.6f} to ${costs['cached_usd']:.6f}" in text
+    assert f"caching saves {costs['caching_saves']:.0%}" in text
+    assert f"Routing saves {costs['routing_saves']:.0%}" in text
+    assert costs == bench_numbers().model_dump(mode="json")
+
+
+def test_missing_reports_are_no_error(tmp_path: Path) -> None:
+    assert eval_results(tmp_path).runs == []
+    assert costs_file(tmp_path / "cost.json") is None
 
 
 def test_a_watched_run_gives_the_same_result() -> None:

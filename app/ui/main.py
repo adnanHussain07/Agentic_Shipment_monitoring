@@ -9,9 +9,10 @@ from shipdesk_core.schemas import CarrierId
 
 from app.api.desk import LIST_LIMIT
 from app.api.main import Me
-from app.graph.runner import RunView
+from app.graph.runner import Progress, RunView
 from app.graph.state import DecisionValue
-from app.ui.client import ApiProblem, Conflict, DeskClient, NotAllowed, SignedOut
+from app.ui.client import ApiProblem, Conflict, DeskClient, NotAllowed, NotFound, SignedOut
+from app.ui.reports import costs_screen, evals_screen
 from app.ui.rows import STATUS_NAMES, Row, rows_of
 
 API_URL: Final = os.environ.get("SHIPDESK_API_URL", "http://127.0.0.1:8000")
@@ -34,13 +35,32 @@ EXCEPTIONS: Final = {
     "carrier_delay": "Carrier delay",
     "other": "Other",
 }
+STEPS: Final = {
+    "pre_classify": "The event was checked and sent to its carrier's specialist.",
+    "model": "The model answered.",
+    "human_approval": "Our code decided whether a person has to approve.",
+    "executor": "The action was carried out.",
+    "close_case": "The case was closed.",
+}
+EVENTS: Final = {
+    "PU": "picked up",
+    "DE": "delay",
+    "AR": "arrived",
+    "DL": "delivered",
+    "RT": "rerouted",
+    "HE": "held at customs",
+    "AD": "new arrival time",
+    "XL": "late, no clear reason",
+    "CC": "cold chain broken",
+}
+PAGES: Final = ("Runs", "Start a run", "Evals", "Costs")
 OUTCOMES: Final = {
     "queued": "The message is queued.",
     "recorded": "The action is recorded on the case.",
     "recorded_stub": "The reroute is recorded. No carrier was contacted, this is a demo system.",
     "failed": "The action failed.",
 }
-WIDTHS: Final = (5, 4, 6, 7, 8, 7, 4)
+WIDTHS: Final = (4, 4, 6, 7, 8, 7, 4)
 
 # note: text from a model, a carrier or a person only ever goes through st.text. everything else
 # reads markdown, and a planted link or picture would work there
@@ -58,6 +78,11 @@ def open_run(thread_id: str | None) -> None:
     st.session_state.thread_id = thread_id
     for key in ("asked", "notice"):
         st.session_state.pop(key, None)
+
+
+def all_runs() -> None:
+    open_run(None)
+    st.session_state.page = PAGES[0]
 
 
 def sign_in_screen() -> None:
@@ -87,7 +112,10 @@ def side_bar(me: Me) -> None:
     with st.sidebar:
         st.caption("Signed in as")
         st.text(me.name)
-        st.caption("You can approve and reject." if me.can_approve else "You can only read.")
+        st.caption(
+            "You can approve and reject." if me.can_approve else "You can't approve or reject."
+        )
+        st.radio("Page", PAGES, key="page", on_change=open_run, args=(None,))
         st.button("Sign out", on_click=sign_out)
 
 
@@ -132,12 +160,44 @@ def runs_screen(client: DeskClient) -> None:
     if not shown:
         st.info("No runs match these filters." if rows else "There are no runs yet.")
         return
-    titles = ("Event or run", "Shipment", "Carrier", "Status", "Recommendation", "Decision")
+    titles = ("Event", "Shipment", "Carrier", "Status", "Recommendation", "Decision")
     for column, title in zip(st.columns(WIDTHS), titles, strict=False):
         column.caption(title)
     for number, row in enumerate(shown):
         _line(row, number)
     st.caption(f"At most {LIST_LIMIT} of each kind are listed.")
+
+
+def start_screen(client: DeskClient) -> None:
+    st.title("Start a run")
+    samples = client.samples()
+    if samples.mode != "mock":
+        st.info("This API uses the real model. Samples are turned off here, they would cost money.")
+        return
+    st.caption("Triages a made-up event with scripted model answers. It costs nothing.")
+    events = {event.event_id: event for event in samples.events}
+    chosen = st.selectbox(
+        "Sample event",
+        events,
+        format_func=lambda e: (
+            f"{e}: {events[e].shipment_id}, {CARRIERS[events[e].carrier]}, "
+            f"{EVENTS[events[e].event_code]}"
+        ),
+    )
+    event = events[chosen]
+    if event.raw_payload.notes:
+        st.caption("The carrier wrote")
+        st.text(event.raw_payload.notes)
+    if not st.button("Start", type="primary"):
+        return
+    with st.status("The run is going on") as status:
+        for news in client.start_sample(chosen):
+            if isinstance(news, Progress):
+                st.text(STEPS.get(news.step, "The specialist is done."))
+                continue
+            status.update(label="The run is done", state="complete")
+            st.session_state.thread_id = news.thread_id
+    st.rerun()
 
 
 def _warnings(run: RunView) -> None:
@@ -241,7 +301,7 @@ def _approval(client: DeskClient, me: Me, run: RunView) -> None:
 
 
 def run_screen(client: DeskClient, me: Me, thread_id: str) -> None:
-    st.button("← All runs", on_click=open_run, args=(None,))
+    st.button("← All runs", on_click=all_runs)
     if notice := st.session_state.pop("notice", None):
         kind, text = notice
         {"success": st.success, "warning": st.warning, "error": st.error}[kind](text)
@@ -270,11 +330,19 @@ def main() -> None:
         side_bar(me)
         if thread_id := st.session_state.get("thread_id"):
             run_screen(client, me, thread_id)
+        elif st.session_state.page == "Start a run":
+            start_screen(client)
+        elif st.session_state.page == "Evals":
+            evals_screen(client.evals())
+        elif st.session_state.page == "Costs":
+            costs_screen(client.costs())
         else:
             runs_screen(client)
     except SignedOut as exc:
         sign_out(str(exc))
         st.rerun()
+    except NotFound:
+        st.info("There is nothing to show here.")
     except ApiProblem as exc:
         st.error(str(exc))
         st.button("Try again")

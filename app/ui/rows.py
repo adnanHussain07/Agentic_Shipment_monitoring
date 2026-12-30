@@ -32,15 +32,11 @@ class Row(Contract):
     at: dt.datetime | None = None
 
 
-def _run_name(thread_id: str) -> str:
-    return thread_id.removeprefix("event-") if thread_id.startswith("event-") else thread_id[:8]
-
-
 def _open_row(run: RunView) -> Row:
     finding = run.findings[0] if run.findings else None
     return Row(
         status=run.status,
-        name=_run_name(run.thread_id),
+        name=run.event_id,
         shipment_id=run.result.shipment_id if run.result else None,
         carrier=finding.carrier if finding else None,
         action=run.result.recommended_action if run.result else None,

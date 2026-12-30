@@ -1,4 +1,4 @@
-# note: main is protected, so whatever gets here has passed agent-ci
+# note: this relies on main being protected (infra/RUNBOOK.md), it doesn't repeat agent-ci
 name: deploy
 
 on:
@@ -64,7 +64,15 @@ jobs:
         with:
           context: .
           push: true
+          target: app
           tags: ${{ steps.name.outputs.image }}:${{ github.sha }}
+      # note: the page is an image of its own
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          target: ui
+          tags: ${{ steps.name.outputs.image }}-ui:${{ github.sha }}
 
   # note: a placeholder on purpose, there is no public host. infra/RUNBOOK.md has the steps by hand,
   # infra/rollout/canary.md how the traffic would move over

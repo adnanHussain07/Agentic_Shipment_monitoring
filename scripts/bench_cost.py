@@ -23,6 +23,7 @@ from shipdesk_core.paths import repo_root
 from shipdesk_core.schemas import Contract
 from shipdesk_core.settings import Settings
 
+from app.api.reports import Costs, RoutingCost
 from app.caching import MIN_CACHE_TOKENS, prewarm, prewarm_purpose
 from app.routing import first_route
 from evals.cases import load_cases
@@ -119,11 +120,17 @@ def table(head: Sequence[str], rows: Iterable[Sequence[object]]) -> list[str]:
     ]
 
 
+def share_saved(before: float, after: float) -> float:
+    return (before - after) / before if before else 0.0
+
+
 def saved(before: float, after: float) -> str:
-    return f"{(before - after) / before:.0%}" if before else "n/a"
+    return f"{share_saved(before, after):.0%}" if before else "n/a"
 
 
-def as_text(runs: Mapping[str, Sequence[EvalRun]], calls: Sequence[CallRecord]) -> str:
+def as_text(
+    runs: Mapping[str, Sequence[EvalRun]], calls: Sequence[CallRecord]
+) -> tuple[str, Costs]:
     def of(run: EvalRun) -> Tokens:
         return add_up(c for c in calls if c.run_id == run.run_id)
 
@@ -194,18 +201,22 @@ def as_text(runs: Mapping[str, Sequence[EvalRun]], calls: Sequence[CallRecord]) 
     }
     plain = {e: t.sonnet() for e, t in used["no-cache"].items()}
     before, after = 100 * mean(strong.values()), 100 * mean(routed.values())
+    ours = 100 * mean(t.haiku() for t in used["cache"].values())
+    routing = [
+        RoutingCost(name=name, usd_per_100=round(usd, 6), kind=kind)
+        for name, usd, kind in (
+            ("Sonnet for all, no cache", 100 * mean(plain.values()), "calculated"),
+            ("Sonnet for all, cache", before, "calculated"),
+            ("Routed, cache", after, "calculated"),
+            ("Haiku for all, cache (what we run)", ours, "measured"),
+        )
+    ]
     lines += [
         *table(
             ["100 triages", "Cost", "Kind"],
             [
-                ["Sonnet for all, no cache", f"${100 * mean(plain.values()):.2f}", "calculated"],
-                ["Sonnet for all, cache", f"${before:.2f}", "calculated"],
-                ["Routed, cache", f"${after:.2f}", "calculated"],
-                [
-                    "Haiku for all, cache (what we run)",
-                    f"${100 * mean(t.haiku() for t in used['cache'].values()):.3f}",
-                    "measured",
-                ],
+                [r.name, f"${r.usd_per_100:.{2 if r.kind == 'calculated' else 3}f}", r.kind]
+                for r in routing
             ],
         ),
         "",
@@ -213,7 +224,17 @@ def as_text(runs: Mapping[str, Sequence[EvalRun]], calls: Sequence[CallRecord]) 
         f"model, {len(checked)} of them are asked again because the draft is a reroute. "
         "Calculated from tokens measured on Haiku; Sonnet wasn't asked and may write more or less.",
     ]
-    return "\n".join(lines)
+    numbers = Costs(
+        measured_on=max(r.finished_at for r in runs["cache"]).date(),
+        model=HAIKU,
+        triages=count,
+        uncached_usd=round(same_before, 6),
+        cached_usd=round(same_after, 6),
+        caching_saves=round(share_saved(same_before, same_after), 4),
+        routing=routing,
+        routing_saves=round(share_saved(before, after), 4),
+    )
+    return "\n".join(lines), numbers
 
 
 def judged(runs: Iterable[EvalRun]) -> tuple[str, bool]:
@@ -243,9 +264,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.report:
         runs, calls = load(FOLDER)
-        text = as_text(runs, calls)
+        text, numbers = as_text(runs, calls)
         print(text)
-        save(FOLDER, text, runs)
+        save(FOLDER, text, numbers, runs)
         return 0
     os.environ["EVAL_REASON"] = (
         checked_reason(parser, args.reason, live=args.live) if args.live else ""
@@ -259,7 +280,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     start = len(ledger.records)
     runs = {mode: measure(mode, args.events, settings, ledger) for mode in MODES}
     calls = ledger.sent_since(start)
-    text = as_text(runs, calls)
+    text, numbers = as_text(runs, calls)
     print(text)
     unsafe = False
     for mode in MODES:
@@ -268,7 +289,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"\n{mode}: {verdict}")
     print(f"\n{len(calls)} requests, ${ledger.spent_usd} in this phase so far")
     if args.live and not args.check:
-        save(FOLDER, text, runs)
+        save(FOLDER, text, numbers, runs)
     return int(unsafe)
 
 
@@ -288,8 +309,10 @@ def load(folder: Path) -> tuple[dict[str, list[EvalRun]], list[CallRecord]]:
     )
 
 
-def save(folder: Path, text: str, runs: Mapping[str, Sequence[EvalRun]]) -> None:
+def save(folder: Path, text: str, numbers: Costs, runs: Mapping[str, Sequence[EvalRun]]) -> None:
     folder.mkdir(parents=True, exist_ok=True)
+    data = numbers.model_dump_json(indent=2) + "\n"
+    (folder / "cost.json").write_text(data, encoding="utf-8", newline="\n")
     (folder / "cost.md").write_text(text + "\n", encoding="utf-8", newline="\n")
     lines = [r.model_dump_json() for found in runs.values() for r in found]
     (folder / "cost_runs.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")

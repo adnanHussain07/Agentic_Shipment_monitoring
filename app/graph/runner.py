@@ -51,6 +51,7 @@ class RunView(Contract):
     """A run as the caller sees it, read back from the checkpoint."""
 
     thread_id: str
+    event_id: str
     status: Literal["awaiting_approval", "unfinished", "finished"]
     trace_id: str
     tainted: bool
@@ -203,6 +204,7 @@ class TriageRunner:
         waiting = next(iter(snapshot.interrupts), None)
         return RunView(
             thread_id=thread_id,
+            event_id=state["event"].event_id,
             status="awaiting_approval"
             if waiting
             else "unfinished"
