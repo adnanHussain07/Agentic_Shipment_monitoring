@@ -20,12 +20,14 @@ not decide.
 | `POST /triage/{id}/resume` | `{"decision": "approved"}` or `rejected`, approvers only. The name comes from the token |
 | `POST /triage/{id}/continue` | Finishes a run that an error stopped |
 | `GET /cases` | Waiting events, open runs, closed cases |
+| `GET /samples`, `POST /samples/{event_id}/stream` | The made-up events, and a run with one of them. Refused in live mode |
+| `GET /evals`, `GET /costs` | Saved results of the live evals and the cost benchmark |
 | `GET /me` | Name of the token's owner, and whether they can decide |
 | `GET /healthz` | No token needed |
 
 **The page** lists all runs and shows one run with its approval. The token stays in the memory of the page's server, so reloading signs you out. It only
-uses the API above. Without containers: `uv run python -m app.ui`, with `SHIPDESK_API_URL` if the API isn't on port 8000. Starting runs,
-evals and costs aren't on the page yet.
+uses the API above. Without containers: `uv run python -m app.ui`, with `SHIPDESK_API_URL` if the API isn't on port 8000. It also starts sample
+runs (mock mode only) and shows the saved eval results and costs.
 
 **Live mode costs money.** Set `API_LLM_MODE=live` and `API_LIVE_REASON` in `.env`. `LLM_MODE` has no effect on the container. Every request is
 logged in `docs/live_calls` and stops at `LIVE_BUDGET`. On Linux, user 10001 needs write access to that folder.
@@ -35,9 +37,9 @@ logged in `docs/live_calls` and stops at `LIVE_BUDGET`. On Linux, user 10001 nee
 | What you see | What to do |
 |---|---|
 | "still has the old default password" or "no database password" | `uv run python -m scripts.setup_env`, then `docker compose up -d` |
-| An event has the status `failed` in `/cases` | It failed three times. Read `docker compose logs api`, fix the cause, then send it to `/triage/stream` |
+| An event has the status `failed` in `/cases` | It failed three times, outages not counted. Read `docker compose logs api`, fix the cause, then send it to `/triage/stream` |
 | A run is `unfinished` | `POST /triage/{id}/continue`. It goes on after the last saved step |
-| The model is down | Runs stop and stay open. The strong model is never replaced by the fast one |
+| The model is down | Runs stop and stay open, events that were handed in wait. The strong model is never replaced by the fast one |
 | A run goes to a person with `run_limit` | More than 5 runs for this shipment within an hour |
 
 ## Deploy by hand
@@ -81,7 +83,7 @@ The dump holds shipment data and the hashes of API tokens. Runs that waited for 
 
 ## Protect main
 
-Not set up by this repository, because it changes the GitHub settings. On GitHub: Settings → Rules → Rulesets → New branch ruleset, for `main`:
+**Not done yet**, checked on 2026-12-30. Until then a red check doesn't block a merge, and `verify_capstone.py` stays at 7 of 8. On GitHub: Settings → Rules → Rulesets → New branch ruleset, for `main`:
 
 - Require a pull request before merging, and block force pushes.
 - Require these checks, with branches up to date: `lint-types`, `schema-tests`, `unit-and-integration-tests`,

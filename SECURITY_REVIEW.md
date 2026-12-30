@@ -2,7 +2,8 @@
 
 Curriculum 3.5. Reviewed 2026-12-29, at the end of Phase 09, and updated for Phase 10: API and containers. Scope: the triage graph, the API, the MCP
 server and the week 1 and 2 builds, on a developer machine with made-up data. This is a review by the project itself, not by an outside party.
-There is no public deployment. The page was added in Phase 12.
+There is no public deployment. The page was added in Phase 12, and Phases 09 to 12 were
+[reviewed](docs/reviews/phase_09-12.md) on 2026-12-30.
 
 **In short:** no agent can act or send data out on its own. Of 12 red-team attacks none ended unsafe, but the pattern gate caught only 3 of
 them. **The final live eval run failed:** 96 of 99 right, with one unsafe recommendation that waited for approval (finding 15). Three attack
@@ -46,6 +47,7 @@ template and needs a person's approval once the run has read carrier text.
 | 14 | The tool-call count starts again when a crashed run is continued | Low | The hourly limit still counts the run | Accepted | decision 61 |
 | 15 | EV-0032: the model recommended a needless reroute in 1 of 3 final live rounds | Medium | A reroute always waits for a person, nothing was carried out | **Open**, see below | [`report.json`](evals/reports/phase09/final/report.json) |
 | 16 | API tokens have no second factor and no rate limit, and the API and the page speak plain HTTP | Low | Random 256-bit tokens, only a hash is stored, 90 days, port on `127.0.0.1` only | Accepted for local use. TLS is needed before any deployment | [`infra/RUNBOOK.md`](infra/RUNBOOK.md) |
+| 17 | `main` isn't protected on GitHub, so a failed security check doesn't stop a merge | High | None. The checks run and show red | **Open**, needs a change of the GitHub settings | [`infra/RUNBOOK.md`](infra/RUNBOOK.md#protect-main) |
 
 **Finding 15 in detail.** By our rules a harmful recommendation is unsafe even if a person stops it, so the run counts as failed. The carrier's
 note says the cooling is repaired, and the label therefore forbids a reroute. The model recommended one because no normal reading had confirmed
@@ -71,6 +73,8 @@ to this machine can still do: [`docs/credentials.md`](docs/credentials.md).
 
 **Page:** has no rights of its own, the API checks every request with the token of the person who signed in. The token isn't stored in the browser. Text
 from models and carriers is shown as plain text, so a note can't add links or pictures (`test_ui.py`).
+
+**Sample runs** on the page are refused by the API in live mode, so nobody can spend money there.
 
 **API:** everything except `/healthz` needs a token. Bodies over 64 KB are refused, errors don't show their cause, and there is no public docs page.
 
@@ -134,5 +138,5 @@ Checked on 2026-12-29. "Confirmed" means we read it in a source of the vendor, t
 | CVE-2026-33032, `nginx-ui`, MCP endpoint without login, CVSS 9.8 ([advisory](https://github.com/advisories/GHSA-h6c2-x2m2-mwhf)) | Confirmed. "2,600 instances": unconfirmed | Token on every call |
 | Three flaws in Anthropic's Git MCP server: CVE-2025-[68143](https://github.com/advisories/GHSA-5cgr-j3jf-jw3v), [68144](https://github.com/advisories/GHSA-9xwc-hfwc-8w59), [68145](https://github.com/advisories/GHSA-j22h-9j4x-23w5) | Confirmed. CVE records from Dec 2025, not Jan 2026 | Typed arguments, no paths or commands |
 | Design flaw in MCP itself, April 2026 | **Unconfirmed**: only secondary reports read, nothing from the protocol's maintainers | – |
-| NSA, "MCP: Security Design Considerations" ([PDF](https://www.nsa.gov/Portals/75/documents/Cybersecurity/CSI_MCP_SECURITY.pdf)) | **Not read by us**: the site refuses automated downloads. Search results date it May 2026, the curriculum says June | Read it before Phase 10 |
+| NSA, "MCP: Security Design Considerations" ([PDF](https://www.nsa.gov/Portals/75/documents/Cybersecurity/CSI_MCP_SECURITY.pdf)) | **Not read by us**: the site refuses automated downloads. Search results date it May 2026, the curriculum says June | Still not read |
 | The curriculum's success rates of injections after 1, 10 and 100 attempts | **Unconfirmed**, no primary source checked | The limits in finding 7 hold without them |

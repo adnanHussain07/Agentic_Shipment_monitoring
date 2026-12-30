@@ -2,7 +2,7 @@
 
 Curriculum 2.6. The first three columns are our own builds: [Phase 04](../../app/graph/) and
 [Phase 05](../../weeks/week2/crewai/COMPARISON.md). The last two are **not measured**. They come from the curriculum and
-the [Week 1 sources](week1_architecture.md#sources). We build with Microsoft Agent Framework in Phase 13.
+the [Week 1 sources](week1_architecture.md#sources). We didn't build with Microsoft Agent Framework, Phase 13 was skipped.
 
 | | LangGraph | CrewAI Flow | CrewAI Crew | Agent SDK subagents (not measured) | Microsoft Agent Framework (not measured) |
 |---|---|---|---|---|---|
