@@ -163,7 +163,7 @@ Someone without the right to approve [sees no buttons](docs/screenshots/4-cannot
 | 4.1 Deployment & cost theory | [`docs/notes/week4_theory.md`](docs/notes/week4_theory.md) | 10 | done |
 | 4.2 Build 8 container/cache/route/parallel | [`Dockerfile`](Dockerfile), [`app/api/`](app/api/), [`app/caching.py`](app/caching.py), [`app/routing.py`](app/routing.py), [`app/concurrency.py`](app/concurrency.py), [`docs/benchmarks.md`](docs/benchmarks.md) | 10 | done |
 | 4.3 Build 9 CI/CD eval-gated rollout | [`.github/workflows/`](.github/workflows/), [`infra/rollout/`](infra/rollout/canary.md) | 11 | done. No public deployment, the canary is a plan |
-| 4.4 Capstone | whole repo, [`app/ui/`](app/ui/), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`verify_capstone.py`](scripts/verify_capstone.py) | 12 | 8 of 8 checks passed on 2026-12-30. Open: the same check on the final code |
+| 4.4 Capstone | whole repo, [`app/ui/`](app/ui/), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`verify_capstone.py`](scripts/verify_capstone.py) | 12 | done, 8 of 8 checks pass |
 | 4.5 Decision framework | [`docs/comparisons/decision_framework.md`](docs/comparisons/decision_framework.md) | 12 | done |
 | Bonus: MAF interop over MCP | – | 13 | skipped |
 

@@ -14,8 +14,8 @@ Curriculum 4.6. Short answers, each with its evidence. This is a self-check, nob
 
 ## The capstone
 
-`uv run python -m scripts.verify_capstone` checks the eight requirements of 4.4 on the running containers, in about a minute. **8 of 8 passed** on
-2026-12-30. Open: the same check on the final code.
+`uv run python -m scripts.verify_capstone` checks the eight requirements of 4.4 on the running containers, in about a minute. **8 of 8 pass**, last run on
+2026-12-30.
 
 ## What we learned
 

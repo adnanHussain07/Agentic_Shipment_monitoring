@@ -21,7 +21,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked` · `Skipped
 | 09 | Build 7 security review + controls + Week 3 write-ups + checkpoint | 3.5–3.8 | Done | branch `week3` | 1,135 tests, 1,096 in mock mode, 36 on Postgres, 3 live. **The final live run failed under decision 36:** 96/99 right, 1 unsafe recommendation (EV-0032), stopped by approval, open finding. Red team: 0 of 12 attacks unsafe, 8 of 20 planned attacks untested. No known vulnerabilities in the four lockfiles. 590 of 800 requests, $0.315 of $0.60. Not reviewed yet, the CI job `audit` hasn't run yet. Tag `week3-done` after review |
 | 10 | Build 8 container, caching, routing, concurrency, streaming, kill-resume | 4.1–4.2 | Done | 2026-12-29 | `scripts/prove_kill_resume.py`, `docs/benchmarks.md`, `infra/RUNBOOK.md` |
 | 11 | Build 9 CI/CD with eval-gated shadow/canary rollout | 4.3 | Done | 2026-12-29 | Checked locally, the first run on GitHub is pending. The deploy step is a placeholder, the canary is only described. `infra/rollout/`, `infra/RUNBOOK.md` |
-| 12 | Capstone integration, API, Shipment Desk UI, README/ARCHITECTURE, decision framework, final checkpoint | 4.4–4.6 | In Progress | branch `week4` | `scripts/verify_capstone.py` passed 8 of 8 on 2026-12-30, `main` is protected. Open: the same check on the final code. Phases 09 to 12 reviewed, see `docs/reviews/phase_09-12.md` |
+| 12 | Capstone integration, API, Shipment Desk UI, README/ARCHITECTURE, decision framework, final checkpoint | 4.4–4.6 | Done | branch `week4` | 2026-12-30: `scripts/verify_capstone.py` 8 of 8 on the final code, `main` is protected. Phases 09 to 12 reviewed, see `docs/reviews/phase_09-12.md` |
 | 13 | Bonus: Microsoft Agent Framework agent over our MCP server | — | Skipped | | Decided 2026-12-30. The framework stays "not measured" in the comparisons |
 
 ## Curriculum activity tracker (from the document)
@@ -54,7 +54,7 @@ Status values: `Not Started` · `In Progress` · `Done` · `Blocked` · `Skipped
 | 4.1 | Theory: deployment, CI/CD gating, cost/latency | 3 | Done | `docs/notes/week4_theory.md` |
 | 4.2 | Build 8: containerize, caching, routing, concurrency | 4 | Done | `Dockerfile`, `app/api/`, `docs/benchmarks.md` |
 | 4.3 | Build 9: CI/CD eval-gated rollout | 4 | Done | `.github/workflows/`, `infra/rollout/` |
-| 4.4a | Capstone end to end | 6 | In Progress | `scripts/verify_capstone.py`, 8 of 8, open: once more on the final code |
+| 4.4a | Capstone end to end | 6 | Done | `scripts/verify_capstone.py`, 8 of 8 |
 | 4.4b | Capstone docs | 2 | Done | `README.md`, `ARCHITECTURE.md`, `SECURITY_REVIEW.md` |
 | 4.5 | Decision-framework reflection | 1 | Done | `docs/comparisons/decision_framework.md` |
 | 4.6 | Final checkpoint | 1 | Done | `docs/checkpoints/week4.md` |
@@ -359,7 +359,7 @@ Record every place the real library API or a decision differs from the document,
 
 ## Open questions / manual steps for the developer
 
-- **Phase 12:** run `uv run python -m scripts.verify_capstone` on the final code. By hand after that: merge pull request 6, then tag `v1.0.0`.
+- **Phase 12, by hand:** merge pull request 6, then tag `v1.0.0`.
 - **Phases 09 to 12, open low findings:** `docs/reviews/phase_09-12.md`, 7 to 10 and 12 to 15.
 - **Phase 11:** all seven jobs are green on GitHub since 2026-12-30. `deploy` runs only after a merge to `main` and hasn't run yet. The acceptance test, a broken golden case, was done locally.
 - **Phase 11, before a live run on GitHub:** set `LIVE_BUDGET`. What is left of the Phase 10 limit isn't enough for a full round.

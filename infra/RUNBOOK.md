@@ -84,7 +84,7 @@ The dump holds shipment data and the hashes of API tokens. Runs that waited for 
 ## Protect main
 
 Done on 2026-12-30 with the ruleset `protect-main`, and `verify_capstone.py` checks it. It is under Settings → Rules → Rulesets and applies to admins too, so
-nobody can push to `main` directly. If CI itself is broken and a fix has to get in, an admin can disable the ruleset there for a moment. The rules:
+nobody can push to `main` directly. (The capstone check starts runs of its own, so more than five within an hour hit the limit per shipment and fail. Wait, don't raise the limit.) If CI itself is broken and a fix has to get in, an admin can disable the ruleset there for a moment. The rules:
 
 - Require a pull request before merging, with 0 approving reviews, and block force pushes.
 - Require these checks, with branches up to date: `lint-types`, `schema-tests`, `unit-and-integration-tests`,
