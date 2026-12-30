@@ -1,9 +1,10 @@
 """Environment-driven settings, so no module reads os.environ on its own."""
 
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
+from urllib.parse import quote
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from shipdesk_core.paths import repo_root
@@ -32,7 +33,10 @@ class Settings(BaseSettings):
     sdk_auth: Literal["subscription", "api_key"] = "subscription"
     sdk_model: str = "claude-haiku-5-5"
 
-    database_url: SecretStr = SecretStr("postgresql://agent:agent@127.0.0.1:5432/agentdb")
+    # note: made by scripts.setup_env, there is no default password
+    postgres_password: SecretStr | None = None
+    # note: worked out from the password unless it is set
+    database_url: SecretStr = SecretStr("")
     checkpointer_backend: Literal["postgres", "sqlite", "memory"] = "postgres"
     sqlite_path: Path = Path("data/shipdesk.sqlite")
     # note: per process. each run also holds one postgres connection for its lock
@@ -41,6 +45,12 @@ class Settings(BaseSettings):
     max_tool_calls: int = Field(default=12, ge=1)
     max_tries_per_call: int = Field(default=2, ge=1)
     max_runs_per_shipment_per_hour: int = Field(default=5, ge=1)
+    # note: lookups of one model reply that run side by side
+    max_parallel_lookups: int = Field(default=4, ge=1)
+    prompt_cache: bool = True
+    pending_poll_seconds: float = Field(default=2.0, gt=0)
+    # note: for the api in live mode, every live request needs a reason
+    live_reason: str = ""
 
     mcp_transport: Literal["stdio", "http"] = "stdio"
     # note: 127.0.0.1, on windows localhost tries ipv6 first and that costs time
@@ -65,6 +75,13 @@ class Settings(BaseSettings):
         if self.llm_provider == "openrouter":
             return self.openrouter_model_fast if tier == "fast" else self.openrouter_model_strong
         return self.model_fast if tier == "fast" else self.model_strong
+
+    @model_validator(mode="after")
+    def _database_url(self) -> Self:
+        if not self.database_url.get_secret_value() and self.postgres_password:
+            password = quote(self.postgres_password.get_secret_value(), safe="")
+            self.database_url = SecretStr(f"postgresql://agent:{password}@127.0.0.1:5432/agentdb")
+        return self
 
     @field_validator("trace_jsonl_path", "mcp_auth_dir", "sqlite_path")
     @classmethod

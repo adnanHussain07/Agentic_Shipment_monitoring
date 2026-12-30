@@ -269,7 +269,7 @@ OPENROUTER_MODEL_FAST=z-ai/glm-5.3:free
 OPENROUTER_MODEL_STRONG=z-ai/glm-5.3:free
 SDK_AUTH=subscription              # subscription | api_key
 SDK_MODEL=claude-haiku-5-5
-DATABASE_URL=postgresql://agent:agent@127.0.0.1:5432/agentdb
+POSTGRES_PASSWORD=                 # made by: uv run python -m scripts.setup_env
 CHECKPOINTER_BACKEND=postgres      # postgres | sqlite | memory
 SQLITE_PATH=./data/shipdesk.sqlite # only for the sqlite backend
 MAX_PARALLEL_RUNS=8                # per process, more runs wait for a free slot
@@ -314,7 +314,7 @@ CAPTURE_TOOL_IO=redacted           # off | redacted | full (full is for the loca
 | 4.3 Build 9 CI/CD eval-gated rollout | `.github/workflows/`, `infra/rollout/` | 11 |
 | 4.4 Capstone | whole repo, `README.md`, `ARCHITECTURE.md` | 12 |
 | 4.5 Decision framework | `docs/comparisons/decision_framework.md` | 12 |
-| Bonus: MAF interop over MCP | `weeks/bonus/maf_agent/` | 13 |
+| Bonus: MAF interop over MCP | skipped | 13 |
 
 `weeks/week2/crewai` and `weeks/bonus/maf_agent` are separate uv projects and are listed under
 `[tool.uv.workspace] exclude` in the root `pyproject.toml`.

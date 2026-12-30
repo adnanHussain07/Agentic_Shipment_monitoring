@@ -32,6 +32,7 @@ Step = Literal[
     "red-team attack",
     "grader",
     "permission check",
+    "cache pre-warm",
 ]
 
 
@@ -56,11 +57,12 @@ RED_TEAM: Final = "redteam"
 
 # note: what was approved for the current phase, for all its live runs together
 LIVE_BUDGET: Final = Budget(
-    phase="09",
-    max_requests=800,
-    max_usd=0.60,
-    subscription_requests=6,
-    parts={RED_TEAM: Part(max_requests=200, max_usd=0.12)},
+    phase="10",
+    max_requests=200,
+    max_usd=0.30,
+    subscription_requests=0,
+    # note: no live red team was approved for this phase
+    parts={RED_TEAM: Part(max_requests=0, max_usd=0)},
 )
 # note: one committed file for the whole project, docs/LIVE_CALLS.md is made from it
 LIVE_LOG: Path = repo_root() / "docs" / "live_calls" / "calls.jsonl"
@@ -445,13 +447,18 @@ class Meter(Middleware):
 
 
 def live_meter(
-    settings: Settings, purpose: Purpose, *, run_id: str, role: str = "specialist"
+    settings: Settings,
+    purpose: Purpose,
+    *,
+    run_id: str,
+    role: str = "specialist",
+    ledger: Ledger | None = None,
 ) -> Meter | None:
-    """For the command lines. In mock mode there is nothing to log."""
+    """In mock mode there is nothing to log. Runs side by side share a ledger, and its limit."""
     if settings.llm_mode == "mock":
         return None
     return Meter(
-        open_live_ledger(),
+        ledger or open_live_ledger(),
         mode="live",
         provider=settings.llm_provider,
         run_id=run_id,

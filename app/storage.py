@@ -11,9 +11,17 @@ from typing import Any, Final, Literal, Protocol
 from psycopg import Connection, OperationalError
 from psycopg.rows import DictRow
 from psycopg_pool import ConnectionPool
-from shipdesk_core.schemas import Contract, ExceptionEvent, ShipmentId, TriageResult
+from shipdesk_core.schemas import (
+    Action,
+    CarrierId,
+    Contract,
+    ExceptionEvent,
+    ExceptionType,
+    ShipmentId,
+    TriageResult,
+)
 
-from app.graph.state import Execution, HumanDecision, PriorVerdict
+from app.graph.state import DecisionValue, Execution, HumanDecision, PriorVerdict
 
 OutboxKind = Literal["customer_message", "reroute_stub"]
 Pool = ConnectionPool[Any]
@@ -73,7 +81,42 @@ _TABLES: Final = (
         token_id TEXT PRIMARY KEY,
         expires_at {timestamp} NOT NULL
     )""",
+    """CREATE TABLE IF NOT EXISTS api_tokens (
+        name TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        can_approve BOOLEAN NOT NULL,
+        expires_at {timestamp} NOT NULL
+    )""",
 )
+
+_SAVE_API_USER: Final = """INSERT INTO api_tokens (name, token_hash, can_approve, expires_at)
+    VALUES (:name, :token_hash, :can_approve, :expires_at)
+    ON CONFLICT (name) DO UPDATE SET token_hash = excluded.token_hash,
+        can_approve = excluded.can_approve, expires_at = excluded.expires_at"""
+
+_FIND_API_USER: Final = """SELECT name, can_approve FROM api_tokens
+    WHERE token_hash = :token_hash AND expires_at > :now"""
+
+_DROP_API_USER: Final = "DELETE FROM api_tokens WHERE name = :name RETURNING name"
+
+_NEEDED_REVIEW: Final = """SELECT thread_id FROM cases WHERE shipment_id = :shipment_id
+    AND recommended_action = 'needs_human_review' LIMIT 1"""
+
+_NOT_TRIAGED: Final = """SELECT event_id, shipment_id, status, received_at, event
+    FROM pending_cases WHERE status <> 'done' ORDER BY received_at LIMIT :limit"""
+
+# note: without the failed ones, or enough of them would hide every new event from the worker
+_WAITING: Final = """SELECT event FROM pending_cases WHERE status = 'pending'
+    ORDER BY received_at LIMIT :limit"""
+
+_SET_PENDING: Final = "UPDATE pending_cases SET status = :status WHERE event_id = :event_id"
+
+_OPEN_RUNS: Final = """SELECT r.thread_id FROM runs r LEFT JOIN cases c ON c.thread_id = r.thread_id
+    WHERE c.thread_id IS NULL ORDER BY r.started_at DESC LIMIT :limit"""
+
+_CLOSED_CASES: Final = """SELECT thread_id, event_id, shipment_id, carrier, exception_type,
+        recommended_action, human_decision, decided_by, closed_at
+    FROM cases ORDER BY closed_at DESC LIMIT :limit"""
 
 _FIRST_USE: Final = """INSERT INTO used_tokens (token_id, expires_at)
     VALUES (:token_id, :expires_at) ON CONFLICT (token_id) DO NOTHING RETURNING token_id"""
@@ -141,6 +184,36 @@ class ClosedCase(Contract):
     tainted: bool
     decision: HumanDecision | None
     execution: Execution | None
+
+
+class PendingCase(Contract):
+    event: ExceptionEvent
+    status: Literal["pending", "failed"]
+    received_at: dt.datetime
+
+
+class ClosedSummary(Contract):
+    thread_id: str
+    event_id: str
+    shipment_id: ShipmentId
+    carrier: CarrierId
+    exception_type: ExceptionType
+    recommended_action: Action
+    human_decision: DecisionValue | None
+    decided_by: str | None
+    closed_at: dt.datetime
+
+
+class ApiUser(Contract):
+    name: str
+    can_approve: bool
+
+
+def _event(raw: object) -> ExceptionEvent:
+    # note: postgres returns the json as a dict, sqlite as text
+    if isinstance(raw, str):
+        return ExceptionEvent.model_validate_json(raw)
+    return ExceptionEvent.model_validate(raw)
 
 
 class Database(Protocol):
@@ -279,6 +352,9 @@ class CaseStore:
             },
         )
 
+    def needed_review(self, shipment_id: str) -> bool:
+        return bool(self._db.run(_NEEDED_REVIEW, {"shipment_id": shipment_id}))
+
     def prior_verdicts(self, event: ExceptionEvent, limit: int) -> list[PriorVerdict]:
         """Only verdicts from before this event, going by the event clock."""
         rows = self._db.run(
@@ -311,14 +387,51 @@ class CaseStore:
         if added:
             return "stored"
         [row] = self._db.run(_PENDING, {"event_id": event.event_id})
-        # note: postgres returns the json as a dict, sqlite as text
-        raw = row["event"]
-        known = (
-            ExceptionEvent.model_validate_json(raw)
-            if isinstance(raw, str)
-            else ExceptionEvent.model_validate(raw)
+        return "repeated" if _event(row["event"]) == event else "conflict"
+
+    def not_triaged(self, limit: int) -> list[PendingCase]:
+        rows = self._db.run(_NOT_TRIAGED, {"limit": limit})
+        return [
+            PendingCase(event=_event(r["event"]), status=r["status"], received_at=r["received_at"])
+            for r in rows
+        ]
+
+    def waiting(self, limit: int) -> list[ExceptionEvent]:
+        return [_event(row["event"]) for row in self._db.run(_WAITING, {"limit": limit})]
+
+    def set_pending(self, event_id: str, status: Literal["done", "failed"]) -> None:
+        self._db.run(_SET_PENDING, {"event_id": event_id, "status": status})
+
+    def open_runs(self, limit: int) -> list[str]:
+        """Runs without a closed case: they wait for a person, are under way, or were stopped."""
+        return [str(r["thread_id"]) for r in self._db.run(_OPEN_RUNS, {"limit": limit})]
+
+    def closed_cases(self, limit: int) -> list[ClosedSummary]:
+        rows = self._db.run(_CLOSED_CASES, {"limit": limit})
+        return [ClosedSummary.model_validate(row) for row in rows]
+
+    def save_token(
+        self, name: str, token_hash: str, *, can_approve: bool, expires_at: dt.datetime
+    ) -> None:
+        self._db.run(
+            _SAVE_API_USER,
+            {
+                "name": name,
+                "token_hash": token_hash,
+                "can_approve": can_approve,
+                "expires_at": expires_at,
+            },
         )
-        return "repeated" if known == event else "conflict"
+
+    def user_of(self, token_hash: str) -> ApiUser | None:
+        now = dt.datetime.now(dt.UTC)
+        rows = self._db.run(_FIND_API_USER, {"token_hash": token_hash, "now": now})
+        if not rows:
+            return None
+        return ApiUser(name=rows[0]["name"], can_approve=bool(rows[0]["can_approve"]))
+
+    def drop_token(self, name: str) -> bool:
+        return bool(self._db.run(_DROP_API_USER, {"name": name}))
 
     def add_to_outbox(self, item: OutboxItem) -> None:
         """One item per run and kind, so repeating the executor can't send twice."""

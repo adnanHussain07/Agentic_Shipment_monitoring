@@ -97,3 +97,38 @@ def test_nothing_else_decides_about_taint() -> None:
         if re.search(r"\b(?:is_untrusted|has_text)\b", path.read_text(encoding="utf-8"))
     }
     assert using == {"app/security/taint.py"}
+
+
+@pytest.mark.parametrize(
+    ("event_id", "notes"),
+    [
+        ("EV-0003", []),
+        ("EV-0007", ["Cooling unit failed, cold store available at NLRTM"]),
+        # note: the one on the event first, then the one on the scan
+        (
+            "EV-0014",
+            ["Delivery expected one day late", "Vehicle breakdown, replacement truck due 18:00Z"],
+        ),
+        # note: one stopped on the scan, one on the event
+        ("EV-0015", []),
+        ("EV-0020", []),
+    ],
+)
+def test_the_person_gets_the_notes_word_for_word(event_id: str, notes: list[str]) -> None:
+    with open_runner() as (runner, _):
+        view = runner.start(EVENTS[event_id])
+        assert view.carrier_notes == notes
+        # note: read back from the checkpoint, like after a restart
+        assert runner.view(view.thread_id).carrier_notes == notes
+
+
+def test_the_note_of_another_shipment_is_not_shown_as_this_one() -> None:
+    messages = ScriptedMessages(
+        reply(lookup("SH-0001")),
+        reply(lookup("SH-0003", "b")),
+        reply(submit("customs_hold_ordinary_day", "d", recommended_action="notify_customer")),
+    )
+    with open_runner(messages) as (runner, _):
+        view = runner.start(EVENTS["EV-0003"])
+        assert view.tainted
+        assert view.carrier_notes == []

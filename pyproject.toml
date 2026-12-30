@@ -9,7 +9,7 @@ dependencies = ["shipdesk-core", "shipdesk-app", "shipdesk-observability"]
 
 [tool.uv]
 package = false
-default-groups = ["dev", "week1", "evals"]
+default-groups = ["dev", "week1", "evals", "ui"]
 
 [tool.uv.workspace]
 members = ["packages/core", "app", "observability"]
@@ -26,6 +26,8 @@ shipdesk-observability = { workspace = true }
 week1 = ["claude-agent-sdk>=0.2.194,<0.3", "instructor>=1.18,<1.19"]
 # note: only for the evals, the app container must never get this
 evals = ["deepeval>=4.3.7,<4.4"]
+# note: an image of its own, the api container must not grow because of it
+ui = ["streamlit>=1.69,<1.70"]
 dev = [
     "langgraph-checkpoint-sqlite>=3.2,<3.3",
     "mypy>=2.4",
@@ -43,6 +45,7 @@ types = { cmd = "mypy", help = "Type check" }
 test = { cmd = "pytest", help = "Run tests in mock mode" }
 live-calls = { cmd = "python -m scripts.live_calls", help = "Write docs/LIVE_CALLS.md from the log of live requests" }
 evals = { cmd = "python -m evals.run_evals", help = "All eval layers in mock mode, fails on any regression" }
+shadow = { cmd = "python infra/rollout/shadow_compare.py", help = "Compare this version with the promoted one, case by case" }
 audit = { cmd = "python -m scripts.audit_deps", help = "Known vulnerabilities in every lockfile, high and critical fail" }
 integration = { cmd = "pytest -m integration", help = "Tests that need Postgres, in their own database" }
 fmt = { sequence = [{ cmd = "ruff check --fix ." }, { cmd = "ruff format ." }], help = "Format and autofix" }
@@ -71,7 +74,7 @@ packages = ["shipdesk_core", "app", "weeks", "scripts", "evals", "observability"
 exclude = ["weeks/week2/crewai"]
 
 [[tool.mypy.overrides]]
-module = "psutil"
+module = ["psutil", "yaml"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

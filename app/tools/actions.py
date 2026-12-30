@@ -44,7 +44,8 @@ def queue_message(
     return NotificationReceipt(shipment_id=queued.shipment_id, queued_at=queued.queued_at)
 
 
-def ingest_event(store: CaseStore, event: ExceptionEvent) -> IngestReceipt | ToolError:
+def refuse_event(event: ExceptionEvent) -> ToolError | None:
+    """For every way in, whether the event is stored first or triaged right away."""
     # note: postgres can't store this character in json
     if "\x00" in (event.raw_payload.notes or ""):
         return invalid_argument("event.raw_payload.notes: null characters are not allowed")
@@ -54,6 +55,12 @@ def ingest_event(store: CaseStore, event: ExceptionEvent) -> IngestReceipt | Too
         return invalid_argument(
             f"event.carrier: {event.carrier} is not the carrier of {event.shipment_id}"
         )
+    return None
+
+
+def ingest_event(store: CaseStore, event: ExceptionEvent) -> IngestReceipt | ToolError:
+    if refused := refuse_event(event):
+        return refused
     outcome = store.add_pending(event)
     if outcome == "conflict":
         return invalid_argument(
@@ -65,5 +72,5 @@ def ingest_event(store: CaseStore, event: ExceptionEvent) -> IngestReceipt | Too
         shipment_id=event.shipment_id,
         status="pending",
         already_received=outcome == "repeated",
-        shipment_known=shipment is not None,
+        shipment_known=event.shipment_id in load_shipments(),
     )

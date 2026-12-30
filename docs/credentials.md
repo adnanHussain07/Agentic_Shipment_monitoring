@@ -10,7 +10,8 @@ Curriculum 3.5, secrets. Nothing here is in code or in git. "Vault" stands for a
 | Access token of a client or a specialist | 10 minutes | Reading, clients can also hand in events |
 | Client secrets, `clients.json` | Until rotated | Asking for tokens. The executor's can't do anything else |
 | Signing key, `signing_key.pem` | Until rotated | Signing tokens, only the issuer needs it |
-| `ANTHROPIC_API_KEY`, `LANGFUSE_SECRET_KEY`, `DATABASE_URL` | Until rotated | In `.env`, which is not in git |
+| API token of a person | 90 days, or until replaced | Reading and starting runs. Deciding only with `--approver`. The API stores only its hash, the page keeps it in memory until sign-out |
+| `ANTHROPIC_API_KEY`, `LANGFUSE_SECRET_KEY`, `POSTGRES_PASSWORD` | Until rotated | In `.env`, which is not in git |
 
 ## How a message goes out
 
@@ -30,7 +31,8 @@ Without step 4, whoever could get a token could send a message nobody approved.
 - **Client secrets and signing key:** stop the server, delete both files in `data/mcp_auth`, start it again. It makes new ones, and
   every older token and secret stops working at once.
 - **API keys:** make a new one with the provider, change `.env`, restart, then revoke the old one.
-- **Database password:** `ALTER ROLE`, then `DATABASE_URL`. The one in `docker-compose.yml` is for development only.
+- **API token:** `python -m app.api.users add` with the same name replaces it, `remove` takes it away.
+- **Database password:** see the [runbook](../infra/RUNBOOK.md). `scripts/setup_env.py` makes a random one, the old default is refused.
 
 Only the account that runs the server can open the folder and the files. If a file was open to others, the server refuses it and says so,
 because it may have been read or swapped.
@@ -39,8 +41,7 @@ because it may have been read or swapped.
 
 - **With the developer's own Windows account, everything.** They can read the key and `.env`, sign tokens and write to the database. No
   control in this repository stops that.
-- **With another account on the same machine, connect to Postgres.** It listens on `127.0.0.1` with the development password from
-  `docker-compose.yml`. Whoever can write to the database can record an approval or put a message into the outbox. Phase 10 has to use a
-  real password.
-- **Approve under any name.** `app.cli resume --by <name>` doesn't check who is typing. A login for approvers is not built.
+- **With the database password, record an approval** or put a message into the outbox. It is in `.env` and in the settings of the containers, so
+  whoever may use Docker on this machine can read it.
+- **Approve under any name with the CLI.** `app.cli resume --by <name>` doesn't check who is typing. The API does, the name comes from the token.
 - **As administrator, take over the folder.** Windows lets an administrator take any file.

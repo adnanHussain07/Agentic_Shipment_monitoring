@@ -1,20 +1,126 @@
+# note: the password comes from .env, uv run python -m scripts.setup_env makes one
+x-app: &app
+  build:
+    context: .
+    target: app
+  image: shipdesk:local
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+  cpus: 1.0
+  mem_limit: 768m
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+x-environment: &environment
+  DATABASE_URL: postgresql://agent:${POSTGRES_PASSWORD:?run uv run python -m scripts.setup_env}@postgres:5432/agentdb
+  CHECKPOINTER_BACKEND: postgres
+  MCP_TRANSPORT: http
+  MCP_HTTP_URL: http://mcp:8765/mcp
+  MCP_AUTH_ISSUER: http://mcp:8765
+  MCP_AUTH_DIR: /var/lib/shipdesk/mcp_auth
+  TRACE_EXPORT: ${TRACE_EXPORT:-none}
+  # note: on every span, see infra/rollout/canary.md
+  OTEL_RESOURCE_ATTRIBUTES: rollout.variant=${ROLLOUT_VARIANT:-stable}
+  LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
+  LANGFUSE_PROJECT_ID: ${LANGFUSE_PROJECT_ID:-}
+  LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+  # note: no trace file in the container, it would grow without a limit
+  TRACE_JSONL_PATH: /dev/null
+
 services:
-  postgres:
-    image: postgres:16
+  api:
+    <<: *app
     environment:
-      # note: local dev only, the port is bound to localhost
+      <<: *environment
+      # note: a variable of its own, so LLM_MODE=live in .env can't make the container spend money
+      LLM_MODE: ${API_LLM_MODE:-mock}
+      LIVE_REASON: ${API_LIVE_REASON:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      MODEL_FAST: ${MODEL_FAST:-claude-haiku-5-5}
+      MODEL_STRONG: ${MODEL_STRONG:-claude-haiku-5-5}
+      MAX_RUNS_PER_SHIPMENT_PER_HOUR: ${MAX_RUNS_PER_SHIPMENT_PER_HOUR:-5}
+    volumes:
+      - mcp_auth:/var/lib/shipdesk/mcp_auth
+      # note: only used in live mode, every live request is logged there
+      - ./docs/live_calls:/srv/docs/live_calls
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: [inside, outside, page]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mcp:
+        condition: service_healthy
+
+  # note: gets no secret and no database. whoever uses it signs in with a token of their own
+  ui:
+    <<: *app
+    build:
+      context: .
+      target: ui
+    image: shipdesk-ui:local
+    environment:
+      SHIPDESK_API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:8501:8501"
+    networks: [page]
+    depends_on:
+      api:
+        condition: service_healthy
+
+  mcp:
+    <<: *app
+    command: ["python", "-m", "app.mcp_server.main", "--transport", "http", "--host", "0.0.0.0"]
+    environment:
+      <<: *environment
+      # note: no way out of this container, so it can't send traces either
+      TRACE_EXPORT: none
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8765/.well-known/oauth-authorization-server', timeout=4)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - mcp_auth:/var/lib/shipdesk/mcp_auth
+    networks: [inside]
+
+  postgres:
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    environment:
       POSTGRES_USER: agent
-      POSTGRES_PASSWORD: agent
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run uv run python -m scripts.setup_env}
       POSTGRES_DB: agentdb
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    cpus: 1.0
+    mem_limit: 512m
+    restart: unless-stopped
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    networks: [inside, outside]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U agent -d agentdb"]
       interval: 5s
       timeout: 3s
       retries: 10
 
+networks:
+  # note: no route to the internet
+  inside:
+    internal: true
+  outside:
+  # note: only the page and the api
+  page:
+
 volumes:
   pgdata:
+  mcp_auth:

@@ -2,7 +2,7 @@
 
 Curriculum 1.6. The first two columns are our own experience from [Build 1](../../weeks/week1/raw_loop/README.md)
 and [Build 2](../../weeks/week1/sdk_agent/README.md). The other three come from their documentation; we
-build with them in Phases 04, 05 and 13. Versions and maturity were checked on **2026-12-26**.
+built with LangGraph and CrewAI in Phases 04 and 05. Versions and maturity were checked on **2026-12-26**.
 
 | | Raw loop | Claude Agent SDK | LangGraph | CrewAI | Microsoft Agent Framework |
 |---|---|---|---|---|---|

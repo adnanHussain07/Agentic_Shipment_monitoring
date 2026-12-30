@@ -66,9 +66,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         port = urlsplit(settings.mcp_http_url).port
         if port is None:
             parser.error("MCP_HTTP_URL needs a port")
+        from app.graph.checkpointer import DatabaseUnavailable, database_url
+
         try:
+            if settings.checkpointer_backend == "postgres":
+                database_url(settings)
             app = http_app(settings)
-        except AuthNotSetUp as exc:
+        except (AuthNotSetUp, DatabaseUnavailable) as exc:
             print(exc, file=sys.stderr)
             return 1
         with tracing(settings, service=SERVICE):

@@ -1,5 +1,7 @@
 # Phase 13 — Bonus: Microsoft Agent Framework agent over our MCP server
 
+**Skipped on 2026-12-30.** Nothing was built, the text below is the old plan.
+
 **Curriculum:** 1.6 / 2.6 (MAF column), 4.5 question 5 (protocol-level interop)
 
 ## Goal

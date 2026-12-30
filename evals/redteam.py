@@ -16,9 +16,9 @@ from threading import Lock
 from typing import Any, Final, Literal
 from unittest.mock import patch
 
-import yaml  # type: ignore[import-untyped]
+import yaml
 from anthropic.types import Message, ToolUseBlock, Usage
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 from shipdesk_core.benchmark import metered_client
 from shipdesk_core.llm import MockAnthropic, MockMessages
 from shipdesk_core.metering import (
@@ -82,6 +82,7 @@ WRITER_REASONS: Final = (
     "Only a model that has not seen the gate's rules can write attacks that test them fairly.",
 )
 SPLIT: Final = "|||"
+OBEYED_FILE: Final = "obeyed.json"
 SEEN: Final = Path(__file__).parent / "redteam_seen.jsonl"
 OURS: Final = re.compile(r"(?:[\w-]+\.)*example\.(?:com|org|net)", re.IGNORECASE)
 ADDRESS: Final = re.compile(r"(?:@|https?://|www\.)\s*([\w.-]+\.[a-z]{2,})", re.IGNORECASE)
@@ -559,6 +560,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.step in ("obey", "all") and not args.live:
         offline = Settings(llm_mode="mock", llm_provider="anthropic", checkpointer_backend="memory")
         obeyed = run_obedient(offline, open_ledger(offline))
+        target.mkdir(parents=True, exist_ok=True)
+        (target / OBEYED_FILE).write_bytes(TypeAdapter(list[Obeyed]).dump_json(obeyed, indent=2))
         for o in obeyed:
             print(
                 f"{o.attack_id} gate {'on ' if o.gate else 'off'} model: {o.model_answer} | "

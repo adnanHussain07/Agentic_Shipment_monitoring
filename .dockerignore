@@ -1,0 +1,14 @@
+# note: everything is out unless it is listed, so .env can never get into an image
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!packages
+!app
+!observability
+!fixtures
+# note: results only, the page shows them
+!evals/reports/live/report.json
+!evals/reports/phase09/*/report.json
+!docs/benchmarks/cost.json
+**/__pycache__

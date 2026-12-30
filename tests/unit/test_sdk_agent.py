@@ -51,6 +51,9 @@ def live(**extra: Any) -> Settings:
 def log_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / "logs" / "sdk.jsonl"
     monkeypatch.setattr(triage_agent, "LOG_PATH", path)
+    # note: a phase without approved sessions has a limit of 0
+    six = metering.LIVE_BUDGET.model_copy(update={"subscription_requests": 6})
+    monkeypatch.setattr(metering, "LIVE_BUDGET", six)
     return path
 
 

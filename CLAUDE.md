@@ -99,14 +99,14 @@ spec and the section→path map. `docs/PROGRESS.md` is the live tracker.
 | Storage | Postgres 16 (checkpoints, cases); SQLite allowed only as a dev fallback |
 | Container / CI | Docker + docker compose, GitHub Actions |
 | Quality | ruff (lint + format), mypy (app + core), pytest, poethepoet task runner |
-| Bonus | Microsoft Agent Framework (Python) agent consuming our MCP server — isolated project |
+| Bonus | Skipped (Phase 13): Microsoft Agent Framework |
 
 ## Repository map (target)
 
 ```
 packages/core/        shipdesk_core: schemas, settings, fixtures loader, tool impls, LLM factory (live|mock), redaction
 fixtures/             synthetic shipments, customs calendar, carrier scorecards, sample events
-weeks/                learning builds that are NOT part of production (raw loop, Agent SDK, structured outputs, CrewAI, MAF bonus)
+weeks/                learning builds that are NOT part of production (raw loop, Agent SDK, structured outputs, CrewAI)
 app/                  production system: graph/, mcp_server/, api/, ui/, routing.py, caching.py, concurrency.py
 evals/                promptfoo/, deepeval/, golden_cases/, run_evals.py
 observability/        otel_config.py, instrumentation, bug-injection demo
@@ -127,10 +127,20 @@ uv run poe test                 # pytest only
 uv run poe lint                 # ruff check + format check
 uv run poe types                # mypy (strict)
 uv run poe fmt                  # ruff format + fix
+uv run python -m scripts.setup_env   # makes the database password in .env, once
 docker compose up -d postgres   # local Postgres
+docker compose up -d --build    # page on 127.0.0.1:8501, API on 127.0.0.1:8000, MCP server and Postgres
+uv run python -m app.ui         # the page without a container, needs the API (Phase 12)
+docker compose exec api python -m app.api.users add --name <name> --approver   # prints an API token once
+uv run python -m scripts.prove_kill_resume                  # kill the API container while a run waits, then approve it
+uv run python -m scripts.verify_capstone                    # the 8 capstone checks on the running containers, asks GitHub about main
+uv run python -m scripts.bench_cost                         # caching and routing, --live costs money
+uv run python -m scripts.bench_latency                      # lookups side by side, no model
 uv run poe evals                # all eval layers in mock mode (npm ci in evals/promptfoo first)
 uv run python -m evals.redteam all   # red team with scripted answers, write|run|report with --live costs money, obey runs the seen attacks on a model that obeys them
 uv run poe live-calls            # write docs/LIVE_CALLS.md from the log of live requests
+uv run poe shadow               # compare this version with the promoted one, --promote makes it the baseline (Phase 11)
+uv run python -m scripts.check_redteam_findings   # fails on an attack that got through, after `evals.redteam obey`
 uv run poe audit                # known vulnerabilities in every lockfile, asks osv.dev and npm
 uv run poe integration          # tests on Postgres, own database (agentdb_test)
 uv run python scripts/prove_restart.py                      # kill a paused run, resume elsewhere

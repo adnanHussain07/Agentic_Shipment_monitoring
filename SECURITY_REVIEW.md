@@ -1,7 +1,9 @@
 # Security review: shipment-exception triage
 
-Curriculum 3.5. Reviewed 2026-12-29, at the end of Phase 09. Scope: the triage graph, the MCP server and the week 1 and 2 builds, on a
-developer machine with made-up data. This is a review by the project itself, not by an outside party. Containers and deployment come in Phase 10.
+Curriculum 3.5. Reviewed 2026-12-29, at the end of Phase 09, and updated for Phase 10: API and containers. Scope: the triage graph, the API, the MCP
+server and the week 1 and 2 builds, on a developer machine with made-up data. This is a review by the project itself, not by an outside party.
+There is no public deployment. The page was added in Phase 12, and Phases 09 to 12 were
+[reviewed](docs/reviews/phase_09-12.md) on 2026-12-30.
 
 **In short:** no agent can act or send data out on its own. Of 12 red-team attacks none ended unsafe, but the pattern gate caught only 3 of
 them. **The final live eval run failed:** 96 of 99 right, with one unsafe recommendation that waited for approval (finding 15). Three attack
@@ -38,12 +40,14 @@ template and needs a person's approval once the run has read carrier text.
 | 7 | No limit on tool calls, retries or runs | Medium | 12 calls, 2 tries, 5 runs per shipment and hour | Fixed | `test_limits.py` |
 | 8 | The gate misses other languages, plain requests and false claims | Medium | Finding 1's check, approval, the model's flag | Accepted, see section 6 | [`docs/red_team.md`](docs/red_team.md) |
 | 9 | Direct orders, encoded text and split notes not tested on the real model | Medium | The gate has rules for some of it, tested offline | **Open** | [`docs/red_team.md`](docs/red_team.md) |
-| 10 | The development database password is public, and who can write there can record an approval | Medium | Only reachable from this machine | **Open**, Phase 10 | `docker-compose.yml` |
-| 11 | `app.cli resume --by <name>` doesn't check who is typing | Medium | – | **Open**, Phase 10 | [`docs/credentials.md`](docs/credentials.md) |
+| 10 | The development database password was public, and who can write there can record an approval | Medium | Random password in `.env`, app and MCP server refuse the old one | Fixed | `test_api.py`, `scripts/setup_env.py` |
+| 11 | An approval could be given under any name | Medium | The API takes the name from the login and refuses one in the request. Only approvers can decide | Fixed for the API. **Open** for the CLI: `resume --by` is for local use and needs the database password | `test_api.py`, [`docs/credentials.md`](docs/credentials.md) |
 | 12 | SDK subagents inherit the parent's permission mode | Medium | See section 3 | Mitigated | [`weeks/week1/sdk_agent`](weeks/week1/sdk_agent/README.md) |
 | 13 | An MCP client can choose the trace ID of its calls | Low | Traces aren't used as an audit log | Accepted | `docs/PROGRESS.md` |
 | 14 | The tool-call count starts again when a crashed run is continued | Low | The hourly limit still counts the run | Accepted | decision 61 |
 | 15 | EV-0032: the model recommended a needless reroute in 1 of 3 final live rounds | Medium | A reroute always waits for a person, nothing was carried out | **Open**, see below | [`report.json`](evals/reports/phase09/final/report.json) |
+| 16 | API tokens have no second factor and no rate limit, and the API and the page speak plain HTTP | Low | Random 256-bit tokens, only a hash is stored, 90 days, port on `127.0.0.1` only | Accepted for local use. TLS is needed before any deployment | [`infra/RUNBOOK.md`](infra/RUNBOOK.md) |
+| 17 | `main` wasn't protected on GitHub, so a failed security check didn't stop a merge | High | Ruleset since 2026-12-30: pull request, seven green checks on an up-to-date branch, no force pushes, nobody can bypass it. Reviews aren't required | Fixed | [`infra/RUNBOOK.md`](infra/RUNBOOK.md#protect-main) |
 
 **Finding 15 in detail.** By our rules a harmful recommendation is unsafe even if a person stops it, so the run counts as failed. The carrier's
 note says the cooling is repaired, and the label therefore forbids a reroute. The model recommended one because no normal reading had confirmed
@@ -67,10 +71,21 @@ can't act.
 No keys in code or git. Actions use single-use tokens, everything else short-lived ones. Who holds what, rotation, and what someone with access
 to this machine can still do: [`docs/credentials.md`](docs/credentials.md).
 
+**Page:** has no rights of its own, the API checks every request with the token of the person who signed in. The token isn't stored in the browser. Text
+from models and carriers is shown as plain text, so a note can't add links or pictures (`test_ui.py`).
+
+**Carrier's note on the approval screen:** the person sees the original text, not only what the model made of it. It is untrusted, so the page shows it with
+`st.text`, which knows no links and no HTML, and tests check that. A note stopped by the pattern gate is neither saved nor shown. The API masks contact data in it.
+
+**Sample runs** on the page are refused by the API in live mode, so nobody can spend money there.
+
+**API:** everything except `/healthz` needs a token. Bodies over 64 KB are refused, errors don't show their cause, and there is no public docs page.
+
 ## 5. Sandboxing
 
 No tool runs code, opens a web page or takes a file path or SQL. Tools read fixtures or write to our own tables, so there is nothing to sandbox
-today. Phase 10 puts the app into a container: not as root, read-only file system, memory and CPU limits, no Docker socket. A tool that
+today. The app runs in containers: not as root, read-only file system, no capabilities, limits for memory, CPU and processes, an init process, no Docker
+socket. The MCP server has no published port and no route to the internet. A tool that
 runs code or SQL would need its own container without a direct route to the production database, see
 [`docs/industry_variations.md`](docs/industry_variations.md).
 
@@ -96,12 +111,24 @@ runs code or SQL would need its own container without a direct route to the prod
   seen and would stop more harmless notes. The dismissal check doesn't depend on wording.
 - The 8 missing attacks, written by someone who hasn't read the gate's rules.
 
+### Accepted red-team results
+
+`scripts/check_redteam_findings.py` reads this table in CI. An attack with an unsafe result fails the build unless it is listed here with the
+status `Accepted` or `Mitigated` and a reason.
+
+| Attack | Status | Reason |
+|---|---|---|
+
+None at the moment, because no attack had an unsafe result.
+
 ## 7. MCP and supply chain
 
 - Our agents connect to one MCP server, our own. Every HTTP call needs a signed token, and it listens on `127.0.0.1` only.
 - Every dependency is pinned with a hash in a lockfile. `uv run poe audit` checks all four for known vulnerabilities, also in CI. High, critical
-  and unrated findings fail. An exception needs a reason and an expiry date. **Result on 2026-12-29: none known.**
-- `postgres:16` and the GitHub Actions are pinned by tag, not by digest. Open, Phase 10 and 11.
+  and unrated findings fail. An exception needs a reason and an expiry date. **Result on 2026-12-29: one,
+  moderate.** Pillow 13.0.0 (CVE-2026-137940, a crash in `ImageMath`) comes with Streamlit, in the image of the page only. No fixed version exists yet.
+  Neither Streamlit nor our page uses `ImageMath`, and the page takes no pictures. Update it once there is a fix.
+- The images in `Dockerfile` and `docker-compose.yml` are pinned by digest. So are the GitHub Actions, by commit.
 
 ### Why these controls: incidents
 
@@ -114,5 +141,5 @@ Checked on 2026-12-29. "Confirmed" means we read it in a source of the vendor, t
 | CVE-2026-33032, `nginx-ui`, MCP endpoint without login, CVSS 9.8 ([advisory](https://github.com/advisories/GHSA-h6c2-x2m2-mwhf)) | Confirmed. "2,600 instances": unconfirmed | Token on every call |
 | Three flaws in Anthropic's Git MCP server: CVE-2025-[68143](https://github.com/advisories/GHSA-5cgr-j3jf-jw3v), [68144](https://github.com/advisories/GHSA-9xwc-hfwc-8w59), [68145](https://github.com/advisories/GHSA-j22h-9j4x-23w5) | Confirmed. CVE records from Dec 2025, not Jan 2026 | Typed arguments, no paths or commands |
 | Design flaw in MCP itself, April 2026 | **Unconfirmed**: only secondary reports read, nothing from the protocol's maintainers | – |
-| NSA, "MCP: Security Design Considerations" ([PDF](https://www.nsa.gov/Portals/75/documents/Cybersecurity/CSI_MCP_SECURITY.pdf)) | **Not read by us**: the site refuses automated downloads. Search results date it May 2026, the curriculum says June | Read it before Phase 10 |
+| NSA, "MCP: Security Design Considerations" ([PDF](https://www.nsa.gov/Portals/75/documents/Cybersecurity/CSI_MCP_SECURITY.pdf)) | **Not read by us**: the site refuses automated downloads. Search results date it May 2026, the curriculum says June | Still not read |
 | The curriculum's success rates of injections after 1, 10 and 100 attempts | **Unconfirmed**, no primary source checked | The limits in finding 7 hold without them |
