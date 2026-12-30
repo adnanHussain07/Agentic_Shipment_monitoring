@@ -2,7 +2,7 @@
 
 import datetime as dt
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Final
 
 from anthropic import Anthropic, APIError
@@ -37,7 +37,7 @@ from shipdesk_core.settings import Settings
 from shipdesk_core.specialists import SPECIALISTS, Specialist, event_prompt
 from shipdesk_core.strict import SUBMIT_TOOL
 from shipdesk_core.tools import ToolOutcome
-from shipdesk_core.untrusted import check_history, data_block
+from shipdesk_core.untrusted import check_history, data_block, scan_notes
 
 from app.caching import system_of, tools_of
 from app.concurrency import run_parallel, without_repeats
@@ -88,6 +88,8 @@ class Answer:
     review_reason: ReviewReason | None
     # note: before any control changed it. none when the model gave no usable answer
     model_answer: TriageResult | None = None
+    # note: only what the model got too. a note that was stopped is saved nowhere
+    scan_notes: list[str] = field(default_factory=list)
 
 
 def _usage(response: Message, settings: Settings) -> ModelUsage:
@@ -229,6 +231,7 @@ def triage(
     limits = CallLimits(settings)
     flagged = False
     evidence = Evidence(event, tools)
+    notes: list[str] = []
     model_answer: TriageResult | None = None
     taint = Taint()
     taint.event_sent(event)
@@ -244,12 +247,12 @@ def triage(
             why: ReviewReason | None = None
             if problems := evidence.against(outcome):
                 outcome, why = refuse_dismissal(outcome, problems), "dismissal_refused"
-            return Answer(outcome, lookups, usage, bool(taint), why, model_answer)
+            return Answer(outcome, lookups, usage, bool(taint), why, model_answer, notes)
         reason, detail = outcome
         result = review_result(event, reason, detail)
         if flagged:
             result = result.model_copy(update={"injection_suspected": True})
-        return Answer(result, lookups, usage, bool(taint), reason, model_answer)
+        return Answer(result, lookups, usage, bool(taint), reason, model_answer, notes)
 
     for _ in range(max_turns):
         with chat_span(
@@ -309,6 +312,9 @@ def triage(
                     answers[call.id] = _tool_result(call, outcome)
                     outcomes.append(outcome)
                     evidence.add(outcome)
+                    own = event.shipment_id
+                    if isinstance(outcome, ShipmentHistory) and outcome.shipment_id == own:
+                        notes[:] = dict.fromkeys([*notes, *scan_notes(outcome)])
             if stop := refused or over:
                 # note: no retry, and the model never gets these results
                 return finish(stop)
@@ -361,6 +367,7 @@ def routed_triage(
         lookups=[*first.lookups, *second.lookups],
         usage=[*first.usage, *second.usage],
         tainted=first.tainted or second.tainted,
+        scan_notes=list(dict.fromkeys([*first.scan_notes, *second.scan_notes])),
     )
     return both, route
 
@@ -405,6 +412,7 @@ def make_agent(
             prior_verdicts=priors,
             result=answer.result,
             review_reason=answer.review_reason,
+            scan_notes=answer.scan_notes,
             model_answer=answer.model_answer,
             route=route,
         )

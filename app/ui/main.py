@@ -243,6 +243,21 @@ def _recommendation(run: RunView) -> None:
                 st.text(f"{call.name}{failed}: {json.dumps(call.input, ensure_ascii=False)}")
 
 
+def _notes(run: RunView) -> None:
+    stopped = any(f.review_reason == "injection_detected" for f in run.findings)
+    if not (run.carrier_notes or run.tainted or stopped):
+        return
+    st.subheader("Carrier's note (unverified)")
+    if stopped:
+        st.caption("Held back, because a note may try to give orders.")
+    elif not run.carrier_notes:
+        st.caption("No note of this shipment was saved with this run.")
+    for note in run.carrier_notes:
+        # note: a box for each, so a note can't look like a part of the page
+        with st.container(border=True):
+            st.text(note)
+
+
 def _decided(run: RunView) -> None:
     if run.decision is None:
         return
@@ -312,6 +327,7 @@ def run_screen(client: DeskClient, me: Me, thread_id: str) -> None:
         st.warning("This run stopped before it was done. Whoever runs the desk can continue it.")
     _warnings(run)
     _recommendation(run)
+    _notes(run)
     _decided(run)
     _approval(client, me, run)
     with st.expander("IDs for support"):

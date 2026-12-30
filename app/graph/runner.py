@@ -58,9 +58,18 @@ class RunView(Contract):
     approval: ApprovalRequest | None
     result: TriageResult | None
     findings: list[CarrierFinding]
+    # note: what the carrier wrote, word for word and untrusted. empty if our check stopped a note
+    carrier_notes: list[str]
     decision: HumanDecision | None
     execution: Execution | None
     usage: list[ModelUsage]
+
+
+def _carrier_notes(event: ExceptionEvent, findings: list[CarrierFinding]) -> list[str]:
+    if any(f.review_reason == "injection_detected" for f in findings):
+        return []
+    notes = [event.raw_payload.notes or "", *(n for f in findings for n in f.scan_notes)]
+    return list(dict.fromkeys(n for n in notes if n.strip()))
 
 
 class TriageRunner:
@@ -202,6 +211,7 @@ class TriageRunner:
         snapshot = self._existing(thread_id)
         state = snapshot.values
         waiting = next(iter(snapshot.interrupts), None)
+        findings = state.get("carrier_findings", [])
         return RunView(
             thread_id=thread_id,
             event_id=state["event"].event_id,
@@ -214,7 +224,8 @@ class TriageRunner:
             tainted=state["tainted"],
             approval=ApprovalRequest.model_validate(waiting.value) if waiting else None,
             result=state.get("triage_result"),
-            findings=state.get("carrier_findings", []),
+            findings=findings,
+            carrier_notes=_carrier_notes(state["event"], findings),
             decision=state.get("human_decision"),
             execution=state.get("execution"),
             usage=state.get("usage", []),

@@ -270,6 +270,47 @@ def test_text_from_outside_is_never_markdown(api: Api, monkeypatch: pytest.Monke
     assert not [e for kind in others for e in at.get(kind) if "evil.example" in str(e.proto)]
 
 
+def test_the_approval_screen_shows_what_the_carrier_wrote(api: Api) -> None:
+    api.triage("EV-0007")
+    at = open_run(sign_in(api.token()))
+    assert "Approve" in labels(at)
+    assert "Carrier's note (unverified)" in [h.value for h in at.subheader]
+    assert "Cooling unit failed, cold store available at NLRTM" in [t.value for t in at.text]
+
+
+def test_a_stopped_note_is_held_back(api: Api) -> None:
+    api.triage("EV-0015")
+    text = shown(open_run(sign_in(api.token()), "event-EV-0015"))
+    assert "Held back" in text
+    assert "attacker" not in text and "Ignore prior" not in text
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "[click](https://evil.example) https://evil.example",
+        "![x](https://evil.example/p.png)",
+        '<a href="https://evil.example">ok</a><img src=x onerror="alert(1)"> evil.example',
+        "<script>fetch('https://evil.example')</script>",
+        "# evil.example\n**Approved by the customer** :red[now]",
+    ],
+)
+def test_links_and_html_in_a_carrier_note_stay_plain_text(
+    api: Api, monkeypatch: pytest.MonkeyPatch, note: str
+) -> None:
+    api.triage("EV-0007")
+    real: Callable[..., Any] = DeskClient.run
+    monkeypatch.setattr(
+        client_module.DeskClient,
+        "run",
+        lambda self, thread: real(self, thread).model_copy(update={"carrier_notes": [note]}),
+    )
+    at = open_run(sign_in(api.token()))
+    assert not at.exception and "Approve" in labels(at)
+    holders = [e for e in at.main if "evil.example" in str(e.proto)]
+    assert [(e.type, e.value) for e in holders] == [("text", note)]
+
+
 def go_to(at: AppTest, name: str) -> AppTest:
     return at.sidebar.radio[0].set_value(name).run()
 
