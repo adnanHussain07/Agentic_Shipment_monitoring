@@ -102,7 +102,7 @@ against about 300. Details: [comparison](docs/comparisons/week2_orchestration.md
 - **On every pull request** all 33 cases run with scripted answers (33 of 33). A case that was right before and is wrong now fails the check.
   Live runs are started by hand.
 
-There are also 1,212 automated tests in mock mode and 36 against Postgres. More: [`evals/`](evals/README.md).
+There are also 1,225 automated tests in mock mode and 36 against Postgres. More: [`evals/`](evals/README.md).
 
 ## Security
 
@@ -112,9 +112,11 @@ read carrier notes but can only look things up. Only the executor can send, and 
 - **12 red-team attacks, none ended unsafe.** The filter for suspicious notes caught only 3 of them. What held was the design: approvals, and code
   that compares a "no problem" verdict with the data.
 - **Approvals carry the name from the login.** Tokens are stored as hashes, and each message to a customer needs a token of its own.
+- **The approver sees the carrier's own words**, as plain text and marked as unverified. A note that tries to give orders is held back.
+- **`main` is protected.** Changes need a pull request and seven green checks, for admins too.
 - **Containers** run without root, with a read-only disk. The MCP server and its tools can't reach the internet.
 
-**Still open:** EV-0032, 8 of 20 planned attacks (never tested), `main` isn't protected on GitHub yet, the command line doesn't check who approves,
+**Still open:** EV-0032, 8 of 20 planned attacks (never tested), the command line doesn't check who approves,
 and anyone with access to the developer's account can do everything. All findings and their status: [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md).
 
 ## Costs
@@ -161,7 +163,7 @@ Someone without the right to approve [sees no buttons](docs/screenshots/4-cannot
 | 4.1 Deployment & cost theory | [`docs/notes/week4_theory.md`](docs/notes/week4_theory.md) | 10 | done |
 | 4.2 Build 8 container/cache/route/parallel | [`Dockerfile`](Dockerfile), [`app/api/`](app/api/), [`app/caching.py`](app/caching.py), [`app/routing.py`](app/routing.py), [`app/concurrency.py`](app/concurrency.py), [`docs/benchmarks.md`](docs/benchmarks.md) | 10 | done |
 | 4.3 Build 9 CI/CD eval-gated rollout | [`.github/workflows/`](.github/workflows/), [`infra/rollout/`](infra/rollout/canary.md) | 11 | done. No public deployment, the canary is a plan |
-| 4.4 Capstone | whole repo, [`app/ui/`](app/ui/), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`verify_capstone.py`](scripts/verify_capstone.py) | 12 | 7 of 8 checks pass. Open: `main` isn't protected on GitHub |
+| 4.4 Capstone | whole repo, [`app/ui/`](app/ui/), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`verify_capstone.py`](scripts/verify_capstone.py) | 12 | 8 of 8 checks passed on 2026-12-30. Open: the same check on the final code |
 | 4.5 Decision framework | [`docs/comparisons/decision_framework.md`](docs/comparisons/decision_framework.md) | 12 | done |
 | Bonus: MAF interop over MCP | – | 13 | skipped |
 

@@ -83,9 +83,10 @@ The dump holds shipment data and the hashes of API tokens. Runs that waited for 
 
 ## Protect main
 
-**Not done yet**, checked on 2026-12-30. Until then a red check doesn't block a merge, and `verify_capstone.py` stays at 7 of 8. On GitHub: Settings → Rules → Rulesets → New branch ruleset, for `main`:
+Done on 2026-12-30 with the ruleset `protect-main`, and `verify_capstone.py` checks it. It is under Settings → Rules → Rulesets and applies to admins too, so
+nobody can push to `main` directly. If CI itself is broken and a fix has to get in, an admin can disable the ruleset there for a moment. The rules:
 
-- Require a pull request before merging, and block force pushes.
+- Require a pull request before merging, with 0 approving reviews, and block force pushes.
 - Require these checks, with branches up to date: `lint-types`, `schema-tests`, `unit-and-integration-tests`,
   `trajectory-and-regression-evals`, `security-scan`, `docker-build`, `crewai`.
 - **Don't** require `live-evals`. It only runs by hand, so a merge would wait for it forever.

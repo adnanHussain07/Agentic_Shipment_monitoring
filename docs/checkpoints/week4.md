@@ -10,12 +10,12 @@ Curriculum 4.6. Short answers, each with its evidence. This is a self-check, nob
 | **Write evals that catch a bad process** | The lookups are scored too, so a right answer without evidence fails: [`scoring.py`](../../evals/scoring.py) |
 | **Debug from a trace alone** | Two readers without the code [found a planted bug](../trace_debugging.md), the second one down to the step |
 | **Write a real security review** | [17 findings](../../SECURITY_REVIEW.md), each with a status. 12 attacks, none unsafe. **Gap:** 8 more were never tested |
-| **Ship through a pipeline that gates on evals** | Seven jobs per pull request, all green on GitHub on 2026-12-30. One broken case turns it red. **Gap:** `main` isn't protected yet, so red doesn't block a merge |
+| **Ship through a pipeline that gates on evals** | Seven jobs per pull request, all green on GitHub on 2026-12-30. One broken case turns it red. `main` is protected, so red blocks a merge |
 
 ## The capstone
 
-`uv run python -m scripts.verify_capstone` checks the eight requirements of 4.4 on the running containers, in about a minute. **7 of 8 pass.** Number 6 fails
-until `main` is protected on GitHub ([how](../../infra/RUNBOOK.md#protect-main)).
+`uv run python -m scripts.verify_capstone` checks the eight requirements of 4.4 on the running containers, in about a minute. **8 of 8 passed** on
+2026-12-30. Open: the same check on the final code.
 
 ## What we learned
 
